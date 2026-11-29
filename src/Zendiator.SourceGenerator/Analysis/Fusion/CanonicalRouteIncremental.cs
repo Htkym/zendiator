@@ -47,7 +47,7 @@ internal sealed record CanonicalRouteText(string Key, string Namespace, string R
 // Semantic binding refreshes current symbols/locations. Structural values stop unrelated graph/template work.
 internal static class CanonicalRouteIncremental
 {
-    private static string Key(CompositionSelectionModel c, BoundPipelineModel r) => c.Identity + "|" + r.Family + "|" + r.Request + "|" + r.Anchor;
+    internal static string Key(CompositionSelectionModel c, BoundPipelineModel r) => c.Identity + "|" + r.Family + "|" + r.Request + "|" + r.Anchor;
     internal static IEnumerable<CanonicalRouteInput> Project(CompositionSelectionModel c)
     {
         foreach (var r in c.Pipelines)

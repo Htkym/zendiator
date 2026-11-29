@@ -57,7 +57,7 @@ internal static class GeneratedHandlerCatalog
         foreach (var (type, fingerprint) in exports.OrderBy(x => CatalogSignatureV1.TypeId(x.Type, false), StringComparer.Ordinal))
         {
             var declaration = HasParameters(type) ? type.ConstructUnboundGenericType() : type;
-            b.Append("[assembly:global::Zendiator.ZendiatorHandlerExportAttribute(typeof(").Append(Name(declaration)).Append("),")
+            b.Append("[assembly:global::Zendiator.ZendiatorHandlerExportAttribute(typeof(").Append(CanonicalSymbolName.Display(declaration, compilation)).Append("),")
                 .Append(Literal(fingerprint)).AppendLine(")]");
         }
         return new(b.ToString(), ImmutableArray<Diagnostic>.Empty);

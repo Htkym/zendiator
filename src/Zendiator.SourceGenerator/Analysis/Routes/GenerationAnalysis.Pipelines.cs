@@ -59,7 +59,7 @@ internal sealed partial class GenerationAnalysis
                         if (!SatisfiesConstraints(definition, new[] { route.Request, route.Response }, compilation))
                             continue;
                         route.Behaviors.Add(definition);
-                        route.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay, route.ResponseDisplay }));
+                        route.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay, route.ResponseDisplay }, compilation));
                         route.BehaviorContractDisplays.Add($"global::Zendiator.IPipelineBehavior<{route.RequestDisplay}, {route.ResponseDisplay}>");
                         matched = true;
                         continue;
@@ -93,7 +93,7 @@ internal sealed partial class GenerationAnalysis
                         if (!SatisfiesConstraints(definition, new[] { route.Request }, compilation))
                             continue;
                         route.Behaviors.Add(definition);
-                        route.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay }));
+                        route.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay }, compilation));
                         route.BehaviorContractDisplays.Add($"global::Zendiator.IPipelineBehavior<{route.RequestDisplay}>");
                         matchedVoid = true;
                         continue;
@@ -129,7 +129,7 @@ internal sealed partial class GenerationAnalysis
                             if (!SatisfiesConstraints(definition, new[] { route.Request }, compilation))
                                 continue;
                             branch.Behaviors.Add(definition);
-                            branch.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay }));
+                            branch.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay }, compilation));
                             branch.BehaviorContractDisplays.Add($"global::Zendiator.IPipelineBehavior<{route.RequestDisplay}>");
                             matchedMulti = true;
                         }
@@ -162,7 +162,7 @@ internal sealed partial class GenerationAnalysis
                             if (!SatisfiesConstraints(definition, new[] { route.Request, route.Response }, compilation))
                                 continue;
                             branch.Behaviors.Add(definition);
-                            branch.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay, route.ResponseDisplay }));
+                            branch.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay, route.ResponseDisplay }, compilation));
                             branch.BehaviorContractDisplays.Add($"global::Zendiator.IPipelineBehavior<{route.RequestDisplay}, {route.ResponseDisplay}>");
                             matchedMulti = true;
                         }
@@ -199,7 +199,7 @@ internal sealed partial class GenerationAnalysis
                         if (route.Request.IsRefLikeType && !definition.TypeParameters[0].AllowsRefLikeType)
                             continue;
                         route.Behaviors.Add(definition);
-                        route.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay }));
+                        route.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay }, compilation));
                         route.BehaviorContractDisplays.Add($"global::Zendiator.ISyncPipelineBehavior<{route.RequestDisplay}>");
                         matchedSync = true;
                     }
@@ -233,7 +233,7 @@ internal sealed partial class GenerationAnalysis
                         if (route.Request.IsRefLikeType && !definition.TypeParameters[0].AllowsRefLikeType)
                             continue;
                         route.Behaviors.Add(definition);
-                        route.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay, route.ResponseDisplay }));
+                        route.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay, route.ResponseDisplay }, compilation));
                         route.BehaviorContractDisplays.Add($"global::Zendiator.ISyncPipelineBehavior<{route.RequestDisplay}, {route.ResponseDisplay}>");
                         matchedSync = true;
                     }
@@ -272,7 +272,7 @@ internal sealed partial class GenerationAnalysis
                             if (route.Request.IsRefLikeType && !definition.TypeParameters[0].AllowsRefLikeType)
                                 continue;
                             branch.Behaviors.Add(definition);
-                            branch.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay }));
+                            branch.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay }, compilation));
                             branch.BehaviorContractDisplays.Add($"global::Zendiator.ISyncPipelineBehavior<{route.RequestDisplay}>");
                             matchedSync = true;
                         }
@@ -309,7 +309,7 @@ internal sealed partial class GenerationAnalysis
                             if (route.Request.IsRefLikeType && !definition.TypeParameters[0].AllowsRefLikeType)
                                 continue;
                             branch.Behaviors.Add(definition);
-                            branch.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay, route.ResponseDisplay }));
+                            branch.BehaviorDisplays.Add(ClosedGenericName(definition, new[] { route.RequestDisplay, route.ResponseDisplay }, compilation));
                             branch.BehaviorContractDisplays.Add($"global::Zendiator.ISyncPipelineBehavior<{route.RequestDisplay}, {route.ResponseDisplay}>");
                             matchedSync = true;
                         }

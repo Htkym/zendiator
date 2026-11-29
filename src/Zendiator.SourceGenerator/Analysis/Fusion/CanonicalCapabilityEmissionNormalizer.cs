@@ -62,7 +62,7 @@ internal static class CanonicalCapabilityEmissionNormalizer
             var hf = h.Sessions.Count == 0 ? null : Factory(h.Sessions[0], sync);
             if (invalid || h.Sessions.Count != 0 && hf == null || h.Sessions.Count == 0 && h.ServiceOwnership != FusionOwnership.BorrowedService)
                 continue;
-            var handler = sync ? h.SyncEmission! : new BoundSyncHandlerEmission(h.AsyncEmission!.RequestName, h.AsyncEmission.HandlerName, h.AsyncEmission.ContractName, h.AsyncEmission.MethodName, h.AsyncEmission.ResultName) { RequestIsValueType = h.AsyncEmission.RequestIsValueType, HandlerIsValueType = h.AsyncEmission.HandlerIsValueType };
+            var handler = sync ? h.SyncEmission! : CanonicalAsyncEmissionNormalizer.RegistrationHandler(h.AsyncEmission!);
             var registration = new CanonicalSyncCompositionEmission(i, c.GeneratedNamespace, c.MarkerName, c.UseLocalHandlers, handler,
                 hf == null ? null : new(hf.FactoryName, hf.ContractName, hf.MethodName, hf.CleanupContractName)
                 {
@@ -71,6 +71,7 @@ internal static class CanonicalCapabilityEmissionNormalizer
             {
                 ExplicitHandlerTypes = c.ExplicitHandlerTypes,
                 CatalogMarkerTypes = c.CatalogMarkerTypes,
+                RequestUnionTypes = c.RequestUnionTypes,
                 ExternAliases = c.ExternAliases,
                 RegistrationStages = new(hooks.Select(s => new RegistrationStageEmission(s.HookName, "Hook", s.Factory?.FactoryName))),
                 RouteDependencyTypes = UsesDependencyCarrier(route, c.EagerDependencies)

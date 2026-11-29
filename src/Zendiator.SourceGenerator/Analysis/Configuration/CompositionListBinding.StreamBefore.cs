@@ -151,7 +151,7 @@ internal sealed partial class CompositionListBinding
         string BoundName(ITypeSymbol type) => open?.Display(type) ?? Name(type);
         return new(BoundName(receiver), BoundName(contract), member.Name, receiver.IsValueType)
         {
-            CallTarget = CanonicalAsyncCallBinding.Bind(receiver, member, implementation, _compilation, BoundName)
+            CallTarget = CanonicalAsyncCallBinding.Bind(receiver, member, implementation, _compilation, BoundName, BoundName)
         };
 
         bool Signature(IMethodSymbol method) => (method.Name == "BeforeAsync" || !method.ExplicitInterfaceImplementations.IsEmpty) &&

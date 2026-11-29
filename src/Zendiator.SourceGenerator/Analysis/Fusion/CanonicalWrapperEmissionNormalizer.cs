@@ -139,13 +139,14 @@ internal static class CanonicalWrapperEmissionNormalizer
             }
             else if (h.ServiceOwnership != FusionOwnership.BorrowedService)
                 continue;
-            var handler = sync ? h.SyncEmission! : new BoundSyncHandlerEmission(h.AsyncEmission!.RequestName, h.AsyncEmission.HandlerName, h.AsyncEmission.ContractName, h.AsyncEmission.MethodName, h.AsyncEmission.ResultName) { RequestIsValueType = h.AsyncEmission.RequestIsValueType, HandlerIsValueType = h.AsyncEmission.HandlerIsValueType };
+            var handler = sync ? h.SyncEmission! : CanonicalAsyncEmissionNormalizer.RegistrationHandler(h.AsyncEmission!);
             var registration = new CanonicalSyncCompositionEmission(i, c.GeneratedNamespace, c.MarkerName, c.UseLocalHandlers, handler, sf, false, route.PipelineFamily, c.MicrosoftDiProviderName ?? "")
             {
                 Generic = route.SendGeneric,
                 OpenRegistration = route.SendOpenRegistration,
                 ExplicitHandlerTypes = c.ExplicitHandlerTypes,
                 CatalogMarkerTypes = c.CatalogMarkerTypes,
+                RequestUnionTypes = c.RequestUnionTypes,
                 ExternAliases = c.ExternAliases,
                 RegistrationStages = new(route.Stages.Select(s => new RegistrationStageEmission(s.Name, s.Kind == FusionStageKind.Wrapper ? "Wrapper" : "Hook", s.Sessions.Count == 0 ? null : CanonicalCapabilityEmissionNormalizer.Factory(s.Sessions[0], sync)!.FactoryName)))
             };

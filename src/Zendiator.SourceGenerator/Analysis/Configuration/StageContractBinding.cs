@@ -44,10 +44,13 @@ internal static class StageContractBinding
 
     internal static BoundStageModel Bind(INamedTypeSymbol type, FusionStageKind kind, string anchor,
         INamedTypeSymbol request, BoundDispatchFamily family, FusionResultKind resultKind, ITypeSymbol? result,
-        Compilation compilation, List<CompositionDiagnosticFact> facts, CanonicalStreamOpenBinding? open = null, bool typedStream = false)
+        Compilation compilation, List<CompositionDiagnosticFact> facts, CanonicalStreamOpenBinding? open = null,
+        bool typedStream = false, bool validateAsyncNullability = false)
     {
         var before = facts.Count;
-        string Name(ITypeSymbol symbol) => open?.Display(symbol) ?? CanonicalSymbolName.Display(symbol, compilation);
+        string Name(ITypeSymbol symbol) => open?.Display(symbol) ?? CanonicalSymbolName.Display(symbol, compilation, preserveOblivious: validateAsyncNullability);
+        string ServiceName(INamedTypeSymbol symbol) => open?.DisplayService(symbol) ?? CanonicalSymbolName.DisplayService(symbol, compilation);
+        var typeName = ServiceName(type);
         var hierarchy = DescribeHierarchy(type);
         var callbacks = new List<BoundCallbackModel>();
         var syncCallbacks = new Dictionary<BoundCallbackPhase, BoundSyncHookCallbackEmission>();
@@ -107,13 +110,25 @@ internal static class StageContractBinding
             }
             relevant = compatible;
         }
+        var nullableBefore = validateAsyncNullability && relevant.Any(m => m.Role.Phase == BoundCallbackPhase.Before &&
+            m.Contract.TypeArguments[0] is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.Annotated });
         foreach (var (contract, role) in relevant)
         {
+            var stageRequest = contract.TypeArguments[0];
+            if (validateAsyncNullability && !MatchesGuardedRequest(compilation, request, stageRequest))
+            {
+                Reject("StageTypeMismatch", $"Stage {Name(type)} has no compatible contract for request {Name(request)}.");
+                continue;
+            }
+            if (nullableBefore && role.Phase is (BoundCallbackPhase.Exception or BoundCallbackPhase.Finally) &&
+                stageRequest.NullableAnnotation == NullableAnnotation.NotAnnotated)
+                Reject("StageTypeMismatch", $"Stage {Name(type)} must accept a null request in {role.Phase} when its Before returns null.");
             if ((role.ResponseOnly && resultKind == FusionResultKind.Void) || (role.VoidOnly && resultKind != FusionResultKind.Void))
                 Reject("CapabilityResultShapeMismatch", $"Stage {Name(type)} has a capability for a different response/void shape.");
             else if (contract.TypeArguments.Length >= 2 && (result == null || (typedStream && role.Stream
                 ? !SymbolEqualityComparer.IncludeNullability.Equals(contract.TypeArguments[1], result)
-                : RegistrationIdentity(contract.TypeArguments[1], compilation) != RegistrationIdentity(result, compilation))))
+                : RegistrationIdentity(contract.TypeArguments[1], compilation) != RegistrationIdentity(result, compilation) ||
+                    validateAsyncNullability && !CompatibleNullability(contract.TypeArguments[1], result))))
                 Reject("StageTypeMismatch", $"Stage {Name(type)} has a response/item type different from this route.");
             if (role.Stream && contract.TypeArguments.Length == 3 && !typedStream)
                 Reject("UnsupportedGenerationShape", "A type-changing Stream map requires StreamPipeline<TRequest,TFinal>.");
@@ -160,14 +175,16 @@ internal static class StageContractBinding
                     compilerOwned = true;
                 scopedCallbacks[role.Phase] = new(Name(contract), members[0].Name);
             }
+            var requestName = family == BoundDispatchFamily.SendAsync ? Name(stageRequest) : null;
             if (role.Wrapper)
-                wrapperEmission = new(Name(type), Name(contract), members[0].Name, role.Completion)
+                wrapperEmission = new(typeName, Name(contract), members[0].Name, role.Completion)
                 {
+                    RequestName = requestName,
                     StructStreamCall = structStreamCall,
-                    CallTarget = role.Stream ? null : CanonicalAsyncCallBinding.BindWrapper(type, members[0], implementation, compilation, Name)
+                    CallTarget = role.Stream ? null : CanonicalAsyncCallBinding.BindWrapper(type, members[0], implementation, compilation, ServiceName)
                 };
             if (role.Stream && !role.Wrapper && (role.Completion is BoundCompletionKind.Synchronous or BoundCompletionKind.ValueTask))
-                streamEmission = new(Name(type), Name(contract), members[0].Name, role.Phase, type.IsValueType, role.Completion)
+                streamEmission = new(typeName, Name(contract), members[0].Name, role.Phase, type.IsValueType, role.Completion)
                 {
                     InputItemName = typedStream ? streamItems?.Input.Name : null,
                     OutputItemName = typedStream ? streamItems?.Output.Name : null
@@ -175,10 +192,11 @@ internal static class StageContractBinding
             var callTarget = family == BoundDispatchFamily.SendAsync && kind == FusionStageKind.Hook &&
                 (role.Completion == BoundCompletionKind.ValueTask ||
                     role.Completion == BoundCompletionKind.Synchronous && role.Phase == BoundCallbackPhase.Before)
-                ? CanonicalAsyncCallBinding.Bind(type, members[0], implementation, compilation, Name) : null;
+                ? CanonicalAsyncCallBinding.Bind(type, members[0], implementation, compilation, ServiceName, Name) : null;
             if (!role.Wrapper && !role.Stream && !role.ScopedObserver)
                 capabilityCalls[role.Phase] = new(Name(contract), members[0].Name, role.Completion)
                 {
+                    RequestName = requestName,
                     CallTarget = callTarget
                 };
             if (role.Completion == BoundCompletionKind.Synchronous && !role.ScopedObserver)
@@ -186,6 +204,7 @@ internal static class StageContractBinding
             else if (role.Completion == BoundCompletionKind.ValueTask)
                 asyncCallbacks[role.Phase] = new(Name(contract), members[0].Name)
                 {
+                    RequestName = requestName,
                     CallTarget = callTarget
                 };
             callbacks.Add(new(role.Phase, role.Completion, Identity(contract),
@@ -200,13 +219,13 @@ internal static class StageContractBinding
             Reject("AmbiguousStageContract", $"Stage {Name(type)} has multiple contracts for one phase, or both Stream Filter and Map. Declare separate stage types.");
         return Value();
 
-        BoundStageModel Value() => new(anchor, Identity(type), Name(type), kind, hierarchy,
+        BoundStageModel Value() => new(anchor, Identity(type), typeName, kind, hierarchy,
             new(callbacks.OrderBy(c => c.Phase).ThenBy(c => c.Interface, StringComparer.Ordinal)), FusionOwnership.BorrowedService, compilerOwned)
         {
             ReceiverIsGeneric = type.IsGenericType,
             ReceiverIsPublic = open?.Public(type) ?? Public(type),
             ScopedObserver = facts.Count == before && !compilerOwned && callbacks.Count == 4 && scopedCallbacks.Count == 4
-                ? new(Name(type), scopedCallbacks[BoundCallbackPhase.ObserveBefore], scopedCallbacks[BoundCallbackPhase.ObserveSuccess],
+                ? new(typeName, scopedCallbacks[BoundCallbackPhase.ObserveBefore], scopedCallbacks[BoundCallbackPhase.ObserveSuccess],
                     scopedCallbacks[BoundCallbackPhase.ObserveException], scopedCallbacks[BoundCallbackPhase.ObserveFinally])
                 {
                     ObserverIsValueType = type.IsValueType
@@ -225,7 +244,7 @@ internal static class StageContractBinding
                 callbacks.Count == 4 && syncCallbacks.Count == 4 &&
                 syncCallbacks.ContainsKey(BoundCallbackPhase.Before) && syncCallbacks.ContainsKey(BoundCallbackPhase.Success) &&
                 syncCallbacks.ContainsKey(BoundCallbackPhase.Exception) && syncCallbacks.ContainsKey(BoundCallbackPhase.Finally)
-                    ? new(Name(type), syncCallbacks[BoundCallbackPhase.Before], syncCallbacks[BoundCallbackPhase.Success],
+                    ? new(typeName, syncCallbacks[BoundCallbackPhase.Before], syncCallbacks[BoundCallbackPhase.Success],
                         syncCallbacks[BoundCallbackPhase.Exception], syncCallbacks[BoundCallbackPhase.Finally])
                     {
                         HookIsValueType = type.IsValueType
@@ -235,7 +254,7 @@ internal static class StageContractBinding
                 callbacks.Count == 4 && asyncCallbacks.Count == 4 &&
                 asyncCallbacks.ContainsKey(BoundCallbackPhase.Before) && asyncCallbacks.ContainsKey(BoundCallbackPhase.Success) &&
                 asyncCallbacks.ContainsKey(BoundCallbackPhase.Exception) && asyncCallbacks.ContainsKey(BoundCallbackPhase.Finally)
-                    ? new(Name(type), asyncCallbacks[BoundCallbackPhase.Before], asyncCallbacks[BoundCallbackPhase.Success],
+                    ? new(typeName, asyncCallbacks[BoundCallbackPhase.Before], asyncCallbacks[BoundCallbackPhase.Success],
                         asyncCallbacks[BoundCallbackPhase.Exception], asyncCallbacks[BoundCallbackPhase.Finally])
                     {
                         HookIsValueType = type.IsValueType
@@ -250,7 +269,7 @@ internal static class StageContractBinding
             Capabilities = facts.Count == before && !compilerOwned && kind == FusionStageKind.Hook &&
                 (family is BoundDispatchFamily.SendSync or BoundDispatchFamily.SendAsync or BoundDispatchFamily.SendAllSync or BoundDispatchFamily.SendAllAsync) && type.TypeKind is (TypeKind.Class or TypeKind.Struct) && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly) &&
                 capabilityCalls.Count > 0 && capabilityCalls.Count <= 4
-                    ? new(Name(type), Capability(BoundCallbackPhase.Before), Capability(BoundCallbackPhase.Success), Capability(BoundCallbackPhase.Exception), Capability(BoundCallbackPhase.Finally))
+                    ? new(typeName, Capability(BoundCallbackPhase.Before), Capability(BoundCallbackPhase.Success), Capability(BoundCallbackPhase.Exception), Capability(BoundCallbackPhase.Finally))
                     {
                         HookIsValueType = type.IsValueType
                     } : null

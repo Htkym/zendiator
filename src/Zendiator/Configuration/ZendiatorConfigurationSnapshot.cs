@@ -9,6 +9,8 @@ namespace Zendiator.DependencyInjection;
 /// </summary>
 public sealed class ZendiatorConfigurationSnapshot
 {
+    private readonly Type[]? _requestUnions;
+
     internal ZendiatorConfigurationSnapshot(
         string? @namespace,
         ServiceLifetime serviceLifetime,
@@ -24,7 +26,8 @@ public sealed class ZendiatorConfigurationSnapshot
         List<(Type Request, DispatchFamily Family, IReadOnlyList<HandlerEntry> Handlers)>? routeHandlers = null,
         List<Type>? catalogMarkers = null,
         List<(Type Request, Type Item)>? streamOutputs = null,
-        List<(Type Request, IReadOnlyList<Type> BeforeTypes)>? streamBefore = null)
+        List<(Type Request, IReadOnlyList<Type> BeforeTypes)>? streamBefore = null,
+        Type[]? requestUnions = null)
     {
         Namespace = @namespace;
         ServiceLifetime = serviceLifetime;
@@ -41,6 +44,7 @@ public sealed class ZendiatorConfigurationSnapshot
         RouteHandlers = (routeHandlers ?? new()).AsReadOnly();
         StreamOutputs = (streamOutputs ?? new()).AsReadOnly();
         StreamBefore = (streamBefore ?? new()).AsReadOnly();
+        _requestUnions = requestUnions;
     }
 
     /// <summary>Gets the generation namespace, or null for the default.</summary>
@@ -161,6 +165,9 @@ public sealed class ZendiatorConfigurationSnapshot
         if (StreamBefore.Count != 0)
             parts.Add("streamBefore=" + string.Join("|", StreamBefore.Select(static p => p.Request.AssemblyQualifiedName + ":" +
                 string.Join(",", p.BeforeTypes.Select(static type => type.AssemblyQualifiedName)))));
+        if (_requestUnions is { Length: > 0 })
+            parts.Add("requestUnions=" + string.Join("|", _requestUnions.Select(static type => type.AssemblyQualifiedName)
+                .OrderBy(static name => name, StringComparer.Ordinal)));
         return string.Join(";", parts);
     }
 }

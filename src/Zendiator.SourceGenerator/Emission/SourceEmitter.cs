@@ -70,6 +70,7 @@ internal sealed partial class SourceEmitter
     internal string Emit()
     {
         var b = CreateSourceBuilder();
+        b.Append(CanonicalSymbolName.Declarations(_model.Target.Directives));
         var capacity = _singleServiceTypeName is null ? InitialPageCapacity() : 32;
         var capacityArgument = capacity == 32 ? "" : ", " + capacity.ToString(System.Globalization.CultureInfo.InvariantCulture);
         b.AppendLine("""using global::Microsoft.Extensions.DependencyInjection;""");

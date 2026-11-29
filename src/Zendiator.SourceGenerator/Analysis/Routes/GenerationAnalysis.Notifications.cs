@@ -126,15 +126,15 @@ internal sealed partial class GenerationAnalysis
                     MergeHandlerParam(merged[binding.HandlerToDef[j]], binding.Definition.TypeParameters[j], binding.Definition, mapArgs, compilation);
                 var hArgs = new string[binding.Definition.TypeParameters.Length];
                 for (var j = 0; j < hArgs.Length; j++)
-                    hArgs[j] = def.TypeParameters[binding.HandlerToDef[j]].Name;
+                    hArgs[j] = CanonicalSymbolName.Identifier(def.TypeParameters[binding.HandlerToDef[j]].Name);
                 route.Subscribers.Add(new Subscriber(binding.Definition, SubscriberOrder(binding.Definition), binding.Definition.ContainingAssembly.Identity.ToString(), Name(binding.Definition)));
-                route.HandlerDisplays.Add(ClosedGenericName(binding.Definition, hArgs));
+                route.HandlerDisplays.Add(ClosedGenericName(binding.Definition, hArgs, compilation));
                 route.HandlerContractDisplays.Add($"global::Zendiator.INotificationHandler<{Name(def)}>");
             }
             foreach (var p in def.TypeParameters)
                 route.OpenTypeParams.Add(p.Name);
             foreach (var m in merged)
-                route.MethodConstraints.Add(RenderConstraints(m));
+                route.MethodConstraints.Add(RenderConstraints(m, compilation));
             route.NotificationDisplay = Name(def);
             notifications.Add(route);
         }

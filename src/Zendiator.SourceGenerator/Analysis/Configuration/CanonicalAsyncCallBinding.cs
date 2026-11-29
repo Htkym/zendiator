@@ -7,12 +7,12 @@ namespace Zendiator.SourceGenerator;
 internal static class CanonicalAsyncCallBinding
 {
     internal static BoundAsyncCallTargetEmission? BindStreamSource(INamedTypeSymbol receiver, IMethodSymbol contract,
-        IMethodSymbol implementation, Compilation compilation, Func<ITypeSymbol, string> name) =>
+        IMethodSymbol implementation, Compilation compilation, Func<INamedTypeSymbol, string> serviceName, Func<ITypeSymbol, string> name) =>
         CanonicalStreamContractBinding.Matches(contract.ContainingType, implementation, compilation)
-            ? Bind(receiver, contract, implementation, compilation, name) : null;
+            ? Bind(receiver, contract, implementation, compilation, serviceName, name) : null;
 
     internal static BoundAsyncCallTargetEmission? Bind(INamedTypeSymbol receiver, IMethodSymbol contract,
-        IMethodSymbol implementation, Compilation compilation, Func<ITypeSymbol, string> name)
+        IMethodSymbol implementation, Compilation compilation, Func<INamedTypeSymbol, string> serviceName, Func<ITypeSymbol, string> name)
     {
         if (receiver.TypeKind != TypeKind.Class || implementation.ContainingType.TypeKind != TypeKind.Class ||
             implementation.MethodKind != MethodKind.Ordinary || implementation.DeclaredAccessibility != Accessibility.Public ||
@@ -32,13 +32,13 @@ internal static class CanonicalAsyncCallBinding
             .Where(m => !m.IsStatic && m.Arity == 0 && Signature(m, contract)).ToArray();
         if (matches.Length != 1 || !SymbolEqualityComparer.Default.Equals(matches[0], implementation))
             return null;
-        return new(name(receiver), name(implementation.ContainingType), implementation.Name,
+        return new(serviceName(receiver), serviceName(implementation.ContainingType), implementation.Name,
             new(implementation.Parameters.Select(p => name(p.Type))), !receiver.IsSealed);
     }
 
     // A Send wrapper contract is a generic interface method; a direct call avoids runtime generic virtual dispatch.
     internal static BoundAsyncCallTargetEmission? BindWrapper(INamedTypeSymbol receiver, IMethodSymbol contract,
-        IMethodSymbol implementation, Compilation compilation, Func<ITypeSymbol, string> name)
+        IMethodSymbol implementation, Compilation compilation, Func<INamedTypeSymbol, string> serviceName)
     {
         if (receiver.TypeKind != TypeKind.Class || implementation.ContainingType.TypeKind != TypeKind.Class ||
             implementation.MethodKind != MethodKind.Ordinary || implementation.DeclaredAccessibility != Accessibility.Public ||
@@ -59,7 +59,7 @@ internal static class CanonicalAsyncCallBinding
         var members = implementation.ContainingType.GetMembers(implementation.Name);
         if (members.Length != 1 || !SymbolEqualityComparer.Default.Equals(members[0], implementation))
             return null;
-        return new(name(receiver), name(implementation.ContainingType), implementation.Name,
+        return new(serviceName(receiver), serviceName(implementation.ContainingType), implementation.Name,
             new(Array.Empty<string>()), !receiver.IsSealed);
     }
 

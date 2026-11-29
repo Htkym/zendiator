@@ -2,6 +2,10 @@ namespace Zendiator.SourceGenerator;
 
 internal sealed record CapabilityCallbackEmission(string ContractName, string MethodName, BoundCompletionKind Completion)
 {
+    public string? RequestName
+    {
+        get; init;
+    }
     public BoundAsyncCallTargetEmission? CallTarget
     {
         get; init;

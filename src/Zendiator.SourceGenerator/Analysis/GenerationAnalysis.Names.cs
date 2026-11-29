@@ -11,7 +11,7 @@ internal sealed partial class GenerationAnalysis
     {
         if (!_names.TryGetValue(symbol, out var name))
         {
-            name = SymbolUtilities.Name(symbol);
+            name = CanonicalSymbolName.Display(symbol, compilation);
             _names.Add(symbol, name);
         }
         return name;

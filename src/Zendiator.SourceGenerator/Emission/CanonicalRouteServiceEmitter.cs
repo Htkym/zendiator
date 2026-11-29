@@ -22,6 +22,7 @@ internal static class CanonicalRouteServiceEmitter
         method.ParameterList.Parameters[0].Type);
     private static string TypeKey(TypeSyntax type) => type.WithoutTrivia().NormalizeWhitespace().ToFullString();
     private static string TypeId(TypeSyntax type) => CanonicalSplitSourceEmitter.Id(TypeKey(type));
+    internal static string TypeId(string type) => TypeId(SyntaxFactory.ParseTypeName(type));
     private static bool Closed(TypeSyntax type) => !type.DescendantNodesAndSelf().OfType<OmittedTypeArgumentSyntax>().Any();
     private static bool ProviderField(MemberDeclarationSyntax member) => member is FieldDeclarationSyntax field &&
         field.Declaration.Type.ToString() == "global::System.IServiceProvider" &&
@@ -167,7 +168,7 @@ internal static class CanonicalRouteServiceEmitter
         carried.ExceptWith(direct);
         carried.ExceptWith(eager);
         var dependencies = Dependencies(ns).Where(type => !carried.Contains(TypeKey(type))).ToArray();
-        return new(ns.Name.ToString(), registrar.ToFullString(), new(root.Externs.Select(e => e.WithLeadingTrivia().WithTrailingTrivia().ToString())),
+        return new(ns.Name.ToString(), registrar.ToFullString(), CanonicalSymbolName.Directives(root, ns),
             new(dependencies.Select(type => new CanonicalServiceDependency(TypeKey(type), !Closed(type), boxed.Contains(TypeKey(type))))), closedCache, eagerDependencies);
     }
 

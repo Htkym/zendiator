@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -56,17 +57,32 @@ internal static class GenericConstraints
     internal static ITypeSymbol Substitute(ITypeSymbol symbol, INamedTypeSymbol owner, ITypeSymbol[] args, Compilation compilation)
     {
         if (symbol is ITypeParameterSymbol p && Same(p.ContainingSymbol, owner))
-            return args[p.Ordinal];
+            return p.NullableAnnotation == NullableAnnotation.Annotated
+                ? args[p.Ordinal].WithNullableAnnotation(NullableAnnotation.Annotated) : args[p.Ordinal];
         if (symbol is IArrayTypeSymbol array)
-            return compilation.CreateArrayTypeSymbol(Substitute(array.ElementType, owner, args, compilation), array.Rank);
+        {
+            var element = Substitute(array.ElementType, owner, args, compilation);
+            return compilation.CreateArrayTypeSymbol(element, array.Rank, element.NullableAnnotation)
+                .WithNullableAnnotation(array.NullableAnnotation);
+        }
         if (symbol is INamedTypeSymbol named && named.IsGenericType)
-            return named.OriginalDefinition.Construct(named.TypeArguments.Select(t => Substitute(t, owner, args, compilation)).ToArray());
+        {
+            var definition = named.ContainingType == null ? named.OriginalDefinition :
+                ((INamedTypeSymbol)Substitute(named.ContainingType, owner, args, compilation)).GetTypeMembers(named.Name, named.Arity)
+                    .Single(member => Same(member.OriginalDefinition, named.OriginalDefinition));
+            if (named.Arity != 0)
+            {
+                var arguments = named.TypeArguments.Select(t => Substitute(t, owner, args, compilation)).ToImmutableArray();
+                definition = definition.Construct(arguments, arguments.Select(t => t.NullableAnnotation).ToImmutableArray());
+            }
+            return definition.WithNullableAnnotation(named.NullableAnnotation);
+        }
         return symbol;
     }
 
     internal static MergedParam FromTypeParam(ITypeParameterSymbol p)
     {
-        var m = new MergedParam(p.Name)
+        var m = new MergedParam(CanonicalSymbolName.Identifier(p.Name))
         {
             Class = p.HasReferenceTypeConstraint,
             ClassNullable = p.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.Annotated,
@@ -83,7 +99,8 @@ internal static class GenericConstraints
 
     internal static string PrimaryOf(MergedParam m) => m.Class ? "class" : m.Unmanaged ? "unmanaged" : m.Struct ? "struct" : "";
 
-    internal static bool MergeHandlerParam(MergedParam target, ITypeParameterSymbol source, INamedTypeSymbol handlerDef, ITypeSymbol[] mapArgs, Compilation compilation)
+    internal static bool MergeHandlerParam(MergedParam target, ITypeParameterSymbol source, INamedTypeSymbol handlerDef, ITypeSymbol[] mapArgs,
+        Compilation compilation, bool preserveObliviousConstraints = false)
     {
         var sourcePrimary = source.HasReferenceTypeConstraint ? "class" : source.HasUnmanagedTypeConstraint ? "unmanaged" : source.HasValueTypeConstraint ? "struct" : "";
         var targetPrimary = PrimaryOf(target);
@@ -105,19 +122,24 @@ internal static class GenericConstraints
             target.HasPrimary = true;
         }
         if (source.HasReferenceTypeConstraint)
-            target.ClassNullable = target.ClassNullable && source.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.Annotated;
+            target.ClassNullable = target.ClassNullable &&
+                (source.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.Annotated ||
+                    preserveObliviousConstraints && source.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.None);
         target.NotNull = target.NotNull || source.HasNotNullConstraint;
         target.New = target.New || source.HasConstructorConstraint;
         foreach (var constraint in source.ConstraintTypes)
         {
             var mapped = Substitute(constraint, handlerDef, mapArgs, compilation);
-            if (!target.Types.Any(t => Same(t, mapped)))
+            var existing = target.Types.FindIndex(t => Same(t, mapped));
+            if (existing < 0)
                 target.Types.Add(mapped);
+            else if (mapped.NullableAnnotation == NullableAnnotation.NotAnnotated)
+                target.Types[existing] = target.Types[existing].WithNullableAnnotation(NullableAnnotation.NotAnnotated);
         }
         return true;
     }
 
-    internal static string RenderConstraints(MergedParam m)
+    internal static string RenderConstraints(MergedParam m, Compilation compilation)
     {
         var parts = new List<string>();
         if (m.Class)
@@ -129,7 +151,7 @@ internal static class GenericConstraints
         if (m.NotNull && !m.Class && !m.Struct && !m.Unmanaged)
             parts.Add("notnull");
         foreach (var t in m.Types)
-            parts.Add(Name(t));
+            parts.Add(CanonicalSymbolName.Display(t, compilation));
         if (m.New && !m.Struct && !m.Unmanaged)
             parts.Add("new()");
         if (m.AllowsRefLike)

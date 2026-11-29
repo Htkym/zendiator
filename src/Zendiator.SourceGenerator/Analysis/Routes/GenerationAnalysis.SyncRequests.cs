@@ -58,7 +58,7 @@ internal sealed partial class GenerationAnalysis
             var hArgs = new string[binding.Definition.TypeParameters.Length];
             for (var j = 0; j < hArgs.Length; j++)
                 hArgs[j] = Name(request.TypeArguments[binding.HandlerPosition[j]]);
-            var display = ClosedGenericName(binding.Definition, hArgs);
+            var display = ClosedGenericName(binding.Definition, hArgs, compilation);
             var mapArgs = new ITypeSymbol[binding.Definition.TypeParameters.Length];
             for (var j = 0; j < mapArgs.Length; j++)
                 mapArgs[j] = request.TypeArguments[binding.HandlerPosition[j]];
@@ -92,7 +92,7 @@ internal sealed partial class GenerationAnalysis
             if (binds.All(b => b.PatternMap[i] >= 0))
             {
                 varying.Add(i);
-                reqArgs[i] = def.TypeParameters[i].Name;
+                reqArgs[i] = CanonicalSymbolName.Identifier(def.TypeParameters[i].Name);
             }
             else if (binds.All(b => b.PatternMap[i] < 0 && Same(b.PatternFixed[i], binds[0].PatternFixed[i])))
             {
@@ -104,7 +104,7 @@ internal sealed partial class GenerationAnalysis
                 return;
             }
         }
-        var reqDisplay = ClosedGenericName(def, reqArgs);
+        var reqDisplay = ClosedGenericName(def, reqArgs, compilation);
         var merged = def.TypeParameters.Select(FromTypeParam).ToArray();
         for (var i = 0; i < merged.Length; i++)
             merged[i].AllowsRefLike = def.TypeParameters[i].AllowsRefLikeType;
@@ -131,9 +131,9 @@ internal sealed partial class GenerationAnalysis
             for (var j = 0; j < hArgs.Length; j++)
             {
                 var pos = binding.HandlerPosition[j];
-                hArgs[j] = binding.PatternMap[pos] >= 0 ? def.TypeParameters[pos].Name : Name(binding.PatternFixed[pos]);
+                hArgs[j] = binding.PatternMap[pos] >= 0 ? CanonicalSymbolName.Identifier(def.TypeParameters[pos].Name) : Name(binding.PatternFixed[pos]);
             }
-            var display = ClosedGenericName(binding.Definition, hArgs);
+            var display = ClosedGenericName(binding.Definition, hArgs, compilation);
             string respDisplay = "";
             if (!isVoid)
                 respDisplay = Name(Substitute(binding.ResponsePattern, binding.Definition, mapArgs, compilation));
@@ -144,8 +144,8 @@ internal sealed partial class GenerationAnalysis
         }
         foreach (var vi in varying)
         {
-            route.OpenTypeParams.Add(def.TypeParameters[vi].Name);
-            route.MethodConstraints.Add(RenderConstraints(merged[vi]));
+            route.OpenTypeParams.Add(CanonicalSymbolName.Identifier(def.TypeParameters[vi].Name));
+            route.MethodConstraints.Add(RenderConstraints(merged[vi], compilation));
         }
         route.RequestDisplay = reqDisplay;
         if (!isVoid)

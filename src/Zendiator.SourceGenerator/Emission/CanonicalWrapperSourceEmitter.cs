@@ -42,14 +42,14 @@ internal static class CanonicalWrapperSourceEmitter
             var constraints = r.Generic?.TypeConstraints ?? "";
             b.AppendLine($$"""
                 namespace {{r.Namespace}} {
-                    public interface IZendiator { {{result}} {{send}}{{typeParameters}}({{h.RequestName}} request,global::System.Threading.CancellationToken cancellationToken=default){{constraints}}; }
+                    public interface IZendiator { {{result}} {{send}}{{typeParameters}}({{h.PublicRequestName}} request,{{h.Framework.Token}} cancellationToken=default){{constraints}}; }
                     public sealed class Zendiator:IZendiator {
                         private readonly global::System.IServiceProvider _provider;
                         public Zendiator(global::System.IServiceProvider provider) {
                             global::System.ArgumentNullException.ThrowIfNull(provider);
                             _provider=provider;
                         }
-                        public {{result}} {{send}}{{typeParameters}}({{h.RequestName}} request,global::System.Threading.CancellationToken cancellationToken=default){{constraints}} {
+                        public {{result}} {{send}}{{typeParameters}}({{h.PublicRequestName}} request,{{h.Framework.Token}} cancellationToken=default){{constraints}} {
                             {{CanonicalCapabilitySourceEmitter.RequestGuard(h.RequestIsValueType, "global::System.ArgumentNullException.ThrowIfNull(request);")}}
                             {{(async || h.ResultName != null ? "return " : "")}}{{(c.Regions.Count == 0 ? "ExecuteOuter" : "ExecuteRegion0")}}{{typeParameters}}(request,cancellationToken);
                         }
@@ -65,12 +65,13 @@ internal static class CanonicalWrapperSourceEmitter
             }
             Region(b, c, true);
             Region(b, c, false);
-            var continuation = "global::Zendiator." + (async ? "IAsyncSendContinuation" : "ISendContinuation") + "<" + h.RequestName + (h.ResultName == null ? "" : ", " + h.ResultName) + ">";
+            var nextRequest = c.Wrapper.RequestName ?? h.RequestName;
+            var continuation = "global::Zendiator." + (async ? "IAsyncSendContinuation" : "ISendContinuation") + "<" + nextRequest + (h.ResultName == null ? "" : ", " + h.ResultName) + ">";
             b.AppendLine($$"""
                 private readonly struct WrapperNext{{typeParameters}}:{{continuation}}{{constraints}} {
                     private readonly Zendiator _owner;
                     public WrapperNext(Zendiator owner){_owner=owner;}
-                    public {{result}} {{(async ? "InvokeAsync" : "Invoke")}}({{h.RequestName}} request,global::System.Threading.CancellationToken token) {
+                    public {{result}} {{(async ? "InvokeAsync" : "Invoke")}}({{nextRequest}} request,{{h.Framework.Token}} token) {
                         {{CanonicalCapabilitySourceEmitter.RequestGuard(h.RequestIsValueType, "global::System.ArgumentNullException.ThrowIfNull(request);")}}
                         {{(async || h.ResultName != null ? "return " : "")}}_owner.ExecuteInner{{typeParameters}}(request,token);
                     }
@@ -83,7 +84,7 @@ internal static class CanonicalWrapperSourceEmitter
         return b.ToString();
     }
     private static string Result(BoundSyncHandlerEmission h, bool async) => async ?
-        (h.ResultName == null ? "global::System.Threading.Tasks.ValueTask" : "global::System.Threading.Tasks.ValueTask<" + h.ResultName + ">") : h.ResultName ?? "void";
+        h.Framework.Result(h.ResultName) : h.ResultName ?? "void";
     private static string Call(string expression, bool async) => async ? "await " + expression + ".ConfigureAwait(false)" : expression;
     private static string WrapperCall(BoundWrapperEmission w, string input, string next)
     {
@@ -112,7 +113,7 @@ internal static class CanonicalWrapperSourceEmitter
             return;
         }
         var input = hook == null ? "request" : "saved";
-        b.AppendLine($"private {(async ? "async " : "")}{Result(h, async)} ExecuteRegion{index}({h.RequestName} request,global::System.Threading.CancellationToken cancellationToken){{cancellationToken.ThrowIfCancellationRequested();");
+        b.AppendLine($"private {(async ? "async " : "")}{Result(h, async)} ExecuteRegion{index}({h.RequestName} request,{h.Framework.Token} cancellationToken){{cancellationToken.ThrowIfCancellationRequested();");
         if (hook != null)
         {
             CanonicalCapabilitySourceEmitter.Acquire(b, null, hook.HookName, "hook", "request", hook.HookIsValueType);
@@ -159,20 +160,24 @@ internal static class CanonicalWrapperSourceEmitter
         }
         b.AppendLine("}");
         if (region.Wrapper != null)
+        {
+            var nextRequest = region.Wrapper.RequestName ?? h.RequestName;
             b.AppendLine($$"""
-            private readonly struct WrapperNext{{index}}:global::Zendiator.{{(async ? "IAsyncSendContinuation" : "ISendContinuation")}}<{{h.RequestName}}{{(h.ResultName == null ? "" : ", " + h.ResultName)}}>{
+            private readonly struct WrapperNext{{index}}:global::Zendiator.{{(async ? "IAsyncSendContinuation" : "ISendContinuation")}}<{{nextRequest}}{{(h.ResultName == null ? "" : ", " + h.ResultName)}}>{
                 private readonly Zendiator _owner;public WrapperNext{{index}}(Zendiator owner){_owner=owner;}
-                public {{Result(h, async)}} {{(async ? "InvokeAsync" : "Invoke")}}({{h.RequestName}} request,global::System.Threading.CancellationToken token){{{CanonicalCapabilitySourceEmitter.RequestGuard(h.RequestIsValueType, "global::System.ArgumentNullException.ThrowIfNull(request);")}}{{(async || h.ResultName != null ? "return " : "")}}_owner.ExecuteRegion{{index + 1}}(request,token);}
+                public {{Result(h, async)}} {{(async ? "InvokeAsync" : "Invoke")}}({{nextRequest}} request,{{h.Framework.Token}} token){{{CanonicalCapabilitySourceEmitter.RequestGuard(h.RequestIsValueType, "global::System.ArgumentNullException.ThrowIfNull(request);")}}{{(async || h.ResultName != null ? "return " : "")}}_owner.ExecuteRegion{{index + 1}}(request,token);}
             }
             """);
+        }
     }
     private static void LightweightRegion(StringBuilder b, CanonicalWrapperCompositionEmission c, int index)
     {
         var h = c.Registration.Handler;
         var wrapper = c.Regions[index].Wrapper!;
+        var nextRequest = wrapper.RequestName ?? h.RequestName;
         var result = Result(h, true);
         b.AppendLine($$"""
-            private {{result}} ExecuteRegion{{index}}({{h.RequestName}} request, global::System.Threading.CancellationToken cancellationToken) {
+            private {{result}} ExecuteRegion{{index}}({{h.RequestName}} request, {{h.Framework.Token}} cancellationToken) {
                 var state = new WrapperBoundary{{index}} { Owner = this, Request = request, Token = cancellationToken };
                 global::System.Runtime.CompilerServices.AsyncValueTaskMethodBuilder.Create().Start(ref state);
                 return state.Operation;
@@ -180,14 +185,14 @@ internal static class CanonicalWrapperSourceEmitter
             private struct WrapperBoundary{{index}} : global::System.Runtime.CompilerServices.IAsyncStateMachine {
                 internal Zendiator Owner;
                 internal {{h.RequestName}} Request;
-                internal global::System.Threading.CancellationToken Token;
+                internal {{h.Framework.Token}} Token;
                 internal {{result}} Operation;
                 public void MoveNext() {
                     try {
                         Token.ThrowIfCancellationRequested();
                         var request = Request;
                         var cancellationToken = Token;
-                        var wrapper = {{"Owner.Required_" + CanonicalSplitSourceEmitter.Id(wrapper.WrapperName) + "()"}};
+                        var wrapper = {{"Owner.Required_" + CanonicalRouteServiceEmitter.TypeId(wrapper.WrapperName) + "()"}};
                         var pending = {{WrapperCall(wrapper, "request", "new WrapperNext" + index + "(Owner)")}};
                         // Start restores the caller's context; pending and faulted values retain an await boundary.
                         Operation = pending.IsCompletedSuccessfully
@@ -201,10 +206,10 @@ internal static class CanonicalWrapperSourceEmitter
                 public void SetStateMachine(global::System.Runtime.CompilerServices.IAsyncStateMachine machine) { }
             }
             private static async {{result}} AwaitWrapper{{index}}({{result}} pending) => await pending.ConfigureAwait(false);
-            private readonly struct WrapperNext{{index}} : global::Zendiator.IAsyncSendContinuation<{{h.RequestName}}, {{h.ResultName}}> {
+            private readonly struct WrapperNext{{index}} : global::Zendiator.IAsyncSendContinuation<{{nextRequest}}, {{h.ResultName}}> {
                 private readonly Zendiator _owner;
                 public WrapperNext{{index}}(Zendiator owner) { _owner = owner; }
-                public {{result}} InvokeAsync({{h.RequestName}} request, global::System.Threading.CancellationToken token) {
+                public {{result}} InvokeAsync({{nextRequest}} request, {{h.Framework.Token}} token) {
                     {{CanonicalCapabilitySourceEmitter.RequestGuard(h.RequestIsValueType, "global::System.ArgumentNullException.ThrowIfNull(request);")}}
                     return _owner.ExecuteRegion{{index + 1}}(request, token);
                 }
@@ -215,20 +220,23 @@ internal static class CanonicalWrapperSourceEmitter
     {
         var h = c.Registration.Handler;
         var async = c.Family == BoundDispatchFamily.SendAsync;
-        b.AppendLine($"private {(async ? "async " : "")}{Result(h, async)} ExecuteRegion{index}({h.RequestName} request,global::System.Threading.CancellationToken cancellationToken){{cancellationToken.ThrowIfCancellationRequested();");
+        b.AppendLine($"private {(async ? "async " : "")}{Result(h, async)} ExecuteRegion{index}({h.RequestName} request,{h.Framework.Token} cancellationToken){{cancellationToken.ThrowIfCancellationRequested();");
         if (h.ResultName != null)
             b.AppendLine(h.ResultName + " response;");
         HookScope(b, c, index, 0, "request");
         if (h.ResultName != null)
             b.AppendLine("return response;");
         b.AppendLine("}");
-        if (c.Regions[index].Wrapper != null)
+        if (c.Regions[index].Wrapper is { } wrapper)
+        {
+            var nextRequest = wrapper.RequestName ?? h.RequestName;
             b.AppendLine($$"""
-            private readonly struct WrapperNext{{index}}:global::Zendiator.{{(async ? "IAsyncSendContinuation" : "ISendContinuation")}}<{{h.RequestName}}{{(h.ResultName == null ? "" : ", " + h.ResultName)}}>{
+            private readonly struct WrapperNext{{index}}:global::Zendiator.{{(async ? "IAsyncSendContinuation" : "ISendContinuation")}}<{{nextRequest}}{{(h.ResultName == null ? "" : ", " + h.ResultName)}}>{
                 private readonly Zendiator _owner;public WrapperNext{{index}}(Zendiator owner){_owner=owner;}
-                public {{Result(h, async)}} {{(async ? "InvokeAsync" : "Invoke")}}({{h.RequestName}} request,global::System.Threading.CancellationToken token){{{CanonicalCapabilitySourceEmitter.RequestGuard(h.RequestIsValueType, "global::System.ArgumentNullException.ThrowIfNull(request);")}}{{(async || h.ResultName != null ? "return " : "")}}_owner.ExecuteRegion{{index + 1}}(request,token);}
+                public {{Result(h, async)}} {{(async ? "InvokeAsync" : "Invoke")}}({{nextRequest}} request,{{h.Framework.Token}} token){{{CanonicalCapabilitySourceEmitter.RequestGuard(h.RequestIsValueType, "global::System.ArgumentNullException.ThrowIfNull(request);")}}{{(async || h.ResultName != null ? "return " : "")}}_owner.ExecuteRegion{{index + 1}}(request,token);}
             }
             """);
+        }
     }
     private static void HookScope(StringBuilder b, CanonicalWrapperCompositionEmission c, int regionIndex, int index, string input)
     {
@@ -297,7 +305,7 @@ internal static class CanonicalWrapperSourceEmitter
         }
         var hookName = async ? ah?.HookName : sh?.HookName;
         b.AppendLine($$"""
-            private {{(async ? "async " : "")}}{{Result(h, async)}} Execute{{(outer ? "Outer" : "Inner")}}{{typeParameters}}({{h.RequestName}} request,global::System.Threading.CancellationToken cancellationToken){{constraints}} {
+            private {{(async ? "async " : "")}}{{Result(h, async)}} Execute{{(outer ? "Outer" : "Inner")}}{{typeParameters}}({{h.RequestName}} request,{{h.Framework.Token}} cancellationToken){{constraints}} {
                 cancellationToken.ThrowIfCancellationRequested();
             """);
         if (hookName != null)
@@ -361,7 +369,7 @@ internal static class CanonicalWrapperSourceEmitter
         var async = c.Family == BoundDispatchFamily.SendAsync;
         var hf = c.Registration.Factory;
         var af = c.AsyncFactory;
-        b.AppendLine($"private {(async ? "async " : "")}{Result(h, async)} Execute{(outer ? "Outer" : "Inner")}({h.RequestName} request,global::System.Threading.CancellationToken cancellationToken){{cancellationToken.ThrowIfCancellationRequested();");
+        b.AppendLine($"private {(async ? "async " : "")}{Result(h, async)} Execute{(outer ? "Outer" : "Inner")}({h.RequestName} request,{h.Framework.Token} cancellationToken){{cancellationToken.ThrowIfCancellationRequested();");
         b.AppendLine($"var hook={CanonicalServiceResolution.Emit(hook.HookName, hook.HookIsValueType)};var saved=request;" + (hook.Finally == null ? "" : "var success=false;global::System.Exception? error=null;") + "try{");
         if (hook.Before != null)
             b.AppendLine("saved=" + CanonicalCapabilitySourceEmitter.Call(hook.Before, "hook", "saved,cancellationToken") + ";");

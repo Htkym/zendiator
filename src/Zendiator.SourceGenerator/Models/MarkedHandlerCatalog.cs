@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace Zendiator.SourceGenerator;
 
 // These values match ClosedServiceCacheMode in the abstractions assembly.
@@ -18,6 +20,7 @@ internal sealed record MarkedHandlerCatalog(
     EquatableArray<MarkedHandlerModel> Handlers);
 
 internal sealed record SelectedHandlerModel(string Identity, MarkedHandlerModel Definition);
+internal sealed record RequestUnionDeclaration(string Name, string EmissionName, string Anchor);
 internal sealed record CompositionSelectionModel(string Identity, string Key,
     EquatableArray<SelectedHandlerModel> Handlers, EquatableArray<string> Errors, bool CompilerOwnsHandlerError,
     EquatableArray<BoundPipelineModel> Pipelines = default, EquatableArray<CompositionDiagnosticFact> Facts = default)
@@ -50,6 +53,12 @@ internal sealed record CompositionSelectionModel(string Identity, string Key,
     {
         get; init;
     }
+    public EquatableArray<RequestUnionDeclaration> RequestUnions
+    {
+        get; init;
+    }
+    public EquatableArray<string> RequestUnionTypes => RequestUnions.Count == 0
+        ? default : new(RequestUnions.Select(union => union.EmissionName));
     public string? MicrosoftDiProviderName
     {
         get; init;

@@ -33,7 +33,11 @@ internal sealed record CanonicalRegistrationPlan(CanonicalSyncCompositionEmissio
         BoundStreamOpenRegistration? open, string? finalItemName, EquatableArray<RegistrationStageEmission> stages) =>
         new(c, new(new[] { new CanonicalRouteRegistration(c, family, 0, 0, open, finalItemName, stages) }));
 
-    internal static CanonicalRegistrationPlan Multi(CanonicalMultiCompositionEmission c) => new(c.Routes[0].Registration,
+    internal static CanonicalRegistrationPlan Multi(CanonicalMultiCompositionEmission c) => new(
+        c.Routes[0].Registration with
+        {
+            RequestUnionTypes = c.RequestUnionTypes
+        },
         new(c.Routes.Select(r => new CanonicalRouteRegistration(r.Registration, r.Family!.Value, r.HandlerOrdinal, r.PipelineOrdinal,
             r.Stream != null ? r.Stream.OpenRegistration : r.Registration.OpenRegistration, r.Stream?.FinalItemName, r.Stream?.DeclaredStages ?? default)
         {

@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using static Zendiator.SourceGenerator.SymbolUtilities;
 using static Zendiator.SourceGenerator.MarkedHandlerDiscovery;
@@ -48,9 +49,7 @@ internal sealed partial class CompositionListBinding
         var typedStream = method.Name == "StreamPipeline";
         ITypeSymbol? streamFinal = typedStream ? method.Arity == 2 ? method.TypeArguments[1] :
             arguments.Count >= 2 && arguments[1].Expression is TypeOfExpressionSyntax finalType ? _semantic.GetTypeInfo(finalType.Type, _ct).Type : null : null;
-        var request = method.Arity is 1 or 2 ? method.TypeArguments[0] as INamedTypeSymbol :
-            method.Arity == 0 && arguments.Count > 0 && arguments[0].Expression is TypeOfExpressionSyntax requestType
-                ? _semantic.GetTypeInfo(requestType.Type, _ct).Type as INamedTypeSymbol : null;
+        var request = RequestType(call, method, _semantic, _ct);
         if (request == null)
         {
             Reject("UnsupportedGenerationShape", anchor, "The request must be a known type argument or literal typeof request definition.");
@@ -169,7 +168,40 @@ internal sealed partial class CompositionListBinding
         _declarations.Add(new(anchor, request, family, handlerList, entries.ToImmutable(), streamFinal));
     }
 
-    internal EquatableArray<BoundPipelineModel> Bind(IEnumerable<INamedTypeSymbol> selected)
+    internal static INamedTypeSymbol? RequestType(InvocationExpressionSyntax call, IMethodSymbol method, SemanticModel semantic, CancellationToken ct) =>
+        method.Arity is 1 or 2 ? method.TypeArguments[0] as INamedTypeSymbol :
+        method.Arity == 0 && call.ArgumentList.Arguments.FirstOrDefault()?.Expression is TypeOfExpressionSyntax requestType
+            ? semantic.GetTypeInfo(requestType.Type, ct).Type as INamedTypeSymbol : null;
+
+    internal sealed record AsyncHandler(INamedTypeSymbol Type, IMethodSymbol Contract, IMethodSymbol Implementation)
+    {
+        internal AsyncHandler? BindUnionCase(INamedTypeSymbol request, IMethodSymbol route, CSharpCompilation compilation)
+        {
+            var type = route.IsGenericMethod
+                ? CanonicalStreamTypeClosure.CloseUnionHandler(Type, Contract.Parameters[0].Type, request, route.TypeArgumentNullableAnnotations, compilation)
+                : Type;
+            if (type == null)
+                return null;
+
+            IMethodSymbol? contract = Contract;
+            IMethodSymbol? implementation = Implementation;
+            if (route.IsGenericMethod)
+            {
+                contract = type.AllInterfaces.Where(i => Same(i.OriginalDefinition, Contract.ContainingType.OriginalDefinition) &&
+                        MatchesGuardedRequest(compilation, request, i.TypeArguments[0]))
+                    .SelectMany(i => i.GetMembers().OfType<IMethodSymbol>()).SingleOrDefault();
+                implementation = contract == null ? null : type.FindImplementationForInterfaceMember(contract) as IMethodSymbol;
+            }
+            return contract != null && implementation is { Parameters.Length: 2 } &&
+                MatchesGuardedRequest(compilation, request, contract.ContainingType.TypeArguments[0]) &&
+                MatchesGuardedRequest(compilation, request, implementation.Parameters[0].Type) &&
+                compilation.ClassifyConversion(contract.ReturnType, implementation.ReturnType).IsIdentity &&
+                CompatibleNullability(contract.ReturnType, implementation.ReturnType) ? new(type, contract, implementation) : null;
+        }
+    }
+
+    internal EquatableArray<BoundPipelineModel> Bind(IEnumerable<INamedTypeSymbol> selected, ImmutableArray<ITypeSymbol> unionCases,
+        Dictionary<string, AsyncHandler>? asyncHandlers)
     {
         var selectedTypes = selected.ToArray();
         var output = new List<BoundPipelineModel>();
@@ -206,7 +238,12 @@ internal sealed partial class CompositionListBinding
             var request = declaration.Request;
             var beforeDeclaration = FindStreamBefore(request, family, out var beforeAnchors);
             CanonicalStreamOpenBinding? open = null;
+            var singleAsyncSend = family == BoundDispatchFamily.SendAsync;
             string BoundName(ITypeSymbol type) => open?.Display(type) ?? Name(type);
+            string AsyncName(ITypeSymbol type) => open == null && singleAsyncSend
+                ? CanonicalSymbolName.Display(type, _compilation, preserveOblivious: true)
+                : BoundName(type);
+            string ServiceName(INamedTypeSymbol type) => open?.DisplayService(type) ?? CanonicalSymbolName.DisplayService(type, _compilation);
             if (family == null)
             {
                 output.Add(Model(null, null, Array.Empty<BoundHandlerModel>(), Array.Empty<BoundStageModel>(), declaration.HandlerList));
@@ -240,7 +277,8 @@ internal sealed partial class CompositionListBinding
                 else if (family is (BoundDispatchFamily.SendSync or BoundDispatchFamily.SendAsync) && handlerEntries.Length == 1)
                     open = CanonicalStreamOpenBinding.CreateSend(request, handlerEntries[0].Type, _compilation, asyncSend, out error,
                         allowReferenceResponse: family == BoundDispatchFamily.SendAsync && handlerEntries[0].Factory == null &&
-                            (declaration.HandlerList || declaration.Entries.Length == 0));
+                            (declaration.HandlerList || declaration.Entries.Length == 0),
+                        preserveObliviousConstraints: singleAsyncSend);
                 else if (family is (BoundDispatchFamily.SendAllSync or BoundDispatchFamily.SendAllAsync) && handlerEntries.Length == 2 && handlerEntries.All(e => IsOpenDefinition(e.Type)))
                     open = CanonicalStreamOpenBinding.CreateSend(request, handlerEntries[0].Type, _compilation, asyncSend, out error);
                 if (open == null)
@@ -251,6 +289,9 @@ internal sealed partial class CompositionListBinding
                 }
                 request = open.Request;
             }
+            var validateAsyncNullability = singleAsyncSend && !unionCases.IsDefaultOrEmpty && unionCases.Any(type => open == null
+                ? _compilation.ClassifyCommonConversion(type, request).IsIdentity
+                : CanonicalStreamOpenBinding.MayOverlap(open.Request, type, _compilation));
             var openSend = open != null && family is (BoundDispatchFamily.SendSync or BoundDispatchFamily.SendAsync or BoundDispatchFamily.SendAllSync or BoundDispatchFamily.SendAllAsync);
             if (!Eligible(request, declaration.Anchor, "Request", concrete: false, open: open, scopedRequest: family == BoundDispatchFamily.SendSync))
             {
@@ -380,7 +421,8 @@ internal sealed partial class CompositionListBinding
                     continue;
                 }
                 var requestReferenceResponse = nextResult is ITypeParameterSymbol && open?.IsRequestReferenceResponse(nextResult) == true;
-                var handlerModel = new BoundHandlerModel(entry.Anchor, Identity(entry.Type), BoundName(entry.Type), Identity(contract), nextResult == null ? null : Identity(nextResult),
+                var handlerName = ServiceName(entry.Type);
+                var handlerModel = new BoundHandlerModel(entry.Anchor, Identity(entry.Type), handlerName, Identity(contract), nextResult == null ? null : Identity(nextResult),
                     implementation == null ? "<missing>" : implementation.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat) +
                     "/return=" + Identity(implementation.ReturnType) + "/constraints=" + Constraints(implementation.TypeParameters),
                     FusionOwnership.BorrowedService, implementation == null, implementation == null ? null : new(
@@ -399,12 +441,13 @@ internal sealed partial class CompositionListBinding
                 };
                 if ((family is BoundDispatchFamily.SendSync or BoundDispatchFamily.SendAllSync or BoundDispatchFamily.SendAsync or BoundDispatchFamily.SendAllAsync) && declaration.Request.TypeKind is TypeKind.Class or TypeKind.Struct &&
                     entry.Type.TypeKind is (TypeKind.Class or TypeKind.Struct) && _compilation.IsSymbolAccessibleWithin(entry.Type, _compilation.Assembly) && implementation != null && member != null &&
-                    (nextResult == null || nextResult is INamedTypeSymbol or IArrayTypeSymbol || requestReferenceResponse))
+                    (nextResult == null || nextResult is INamedTypeSymbol or IArrayTypeSymbol ||
+                        family is (BoundDispatchFamily.SendAsync or BoundDispatchFamily.SendAllAsync) && nextResult is IDynamicTypeSymbol || requestReferenceResponse))
                 {
                     if (family is BoundDispatchFamily.SendSync or BoundDispatchFamily.SendAllSync)
                         handlerModel = handlerModel with
                         {
-                            SyncEmission = new(BoundName(request), BoundName(entry.Type),
+                            SyncEmission = new(BoundName(request), handlerName,
                             BoundName(contract), member.Name, nextResult == null ? null : BoundName(nextResult))
                             {
                                 RequestIsValueType = request.IsValueType,
@@ -413,30 +456,47 @@ internal sealed partial class CompositionListBinding
                             }
                         };
                     else
+                    {
+                        if (family == BoundDispatchFamily.SendAsync && asyncHandlers != null)
+                            asyncHandlers[declaration.Anchor] = new(entry.Type, member, implementation);
+                        var executionRequest = family == BoundDispatchFamily.SendAsync && request.IsReferenceType
+                            ? request.WithNullableAnnotation(NullableAnnotation.NotAnnotated) : request;
+                        var contractName = AsyncName(contract.WithNullableAnnotation(NullableAnnotation.NotAnnotated));
+                        if (family == BoundDispatchFamily.SendAsync &&
+                            contract.TypeArguments[0] is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.Annotated })
+                        {
+                            var invocationContract = contract.ConstructedFrom.Construct(contract.TypeArguments,
+                                contract.TypeArgumentNullableAnnotations.SetItem(0, NullableAnnotation.None));
+                            contractName = open?.Display(invocationContract, preserveOblivious: true) ??
+                                CanonicalSymbolName.Display(invocationContract, _compilation, preserveOblivious: true);
+                        }
                         handlerModel = handlerModel with
                         {
-                            AsyncEmission = new(BoundName(request), BoundName(entry.Type),
-                            BoundName(contract), member.Name, nextResult == null ? null : BoundName(nextResult))
+                            AsyncEmission = new(AsyncName(executionRequest), handlerName,
+                            contractName, member.Name, nextResult == null ? null : AsyncName(nextResult))
                             {
+                                PublicRequestName = AsyncName(request),
                                 RequestIsValueType = request.IsValueType,
                                 HandlerIsValueType = entry.Type.IsValueType,
+                                Framework = AsyncFrameworkTypes.Bind(contract.ContainingAssembly, _compilation),
                                 CallTarget = family == BoundDispatchFamily.SendAsync
-                                    ? CanonicalAsyncCallBinding.Bind(entry.Type, member, implementation, _compilation, BoundName) : null
+                                    ? CanonicalAsyncCallBinding.Bind(entry.Type, member, implementation, _compilation, ServiceName, AsyncName) : null
                             }
                         };
+                    }
                 }
                 if (family == BoundDispatchFamily.Stream && implementation != null && member != null && nextResult != null &&
                     declaration.Request.TypeKind is (TypeKind.Class or TypeKind.Struct) &&
                     entry.Type.TypeKind is (TypeKind.Class or TypeKind.Struct) && _compilation.IsSymbolAccessibleWithin(entry.Type, _compilation.Assembly))
                     handlerModel = handlerModel with
                     {
-                        StreamEmission = new(BoundName(request), BoundName(nextResult), BoundName(entry.Type),
+                        StreamEmission = new(BoundName(request), BoundName(nextResult), handlerName,
                         BoundName(contract), member.Name, request.IsValueType, entry.Type.IsValueType)
                         {
                             CursorName = BoundName(cursor!),
                             CursorIsValueType = cursor!.IsValueType,
                             ReturnsEnumerable = enumerableSource,
-                            CallTarget = CanonicalAsyncCallBinding.BindStreamSource(entry.Type, member, implementation, _compilation, BoundName)
+                            CallTarget = CanonicalAsyncCallBinding.BindStreamSource(entry.Type, member, implementation, _compilation, ServiceName, BoundName)
                         }
                     };
                 if (entry.Factory != null && !handlerModel.CompilerOwnsError)
@@ -455,7 +515,7 @@ internal sealed partial class CompositionListBinding
                         };
                     }
                     var binding = SessionFactoryContractBinding.Bind(entry.Factory, entry.Type, request, family.Value,
-                        entry.Anchor, _compilation, Facts, open);
+                        entry.Anchor, _compilation, Facts, open, validateAsyncNullability);
                     handlerModel = handlerModel with
                     {
                         CompilerOwnsError = binding.CompilerOwnsError,
@@ -522,7 +582,7 @@ internal sealed partial class CompositionListBinding
                         closedStages.Add(closedKey, entry.Anchor);
                     }
                     var stageModel = StageContractBinding.Bind(entry.Type, entry.Kind, entry.Anchor, request, family.Value,
-                        resultKind.Value, result, _compilation, Facts, open, declaration.StreamFinal != null);
+                        resultKind.Value, result, _compilation, Facts, open, declaration.StreamFinal != null, validateAsyncNullability);
                     if (entry.Factory != null && !stageModel.CompilerOwnsError)
                     {
                         if (family == BoundDispatchFamily.Stream)
@@ -539,7 +599,7 @@ internal sealed partial class CompositionListBinding
                             };
                         }
                         var binding = SessionFactoryContractBinding.Bind(entry.Factory, entry.Type, request, family.Value,
-                            entry.Anchor, _compilation, Facts, open);
+                            entry.Anchor, _compilation, Facts, open, validateAsyncNullability);
                         stageModel = stageModel with
                         {
                             CompilerOwnsError = binding.CompilerOwnsError,
@@ -640,7 +700,7 @@ internal sealed partial class CompositionListBinding
                     "Dedicated callback metadata is bound. New canonical emission remains blocked pending its graph and runtime backend acceptance.");
 
             BoundPipelineModel Model(FusionResultKind? shape, ITypeSymbol? resultType, IEnumerable<BoundHandlerModel> boundHandlers,
-                IEnumerable<BoundStageModel> boundStages, bool explicitOrder) => new(declaration.Anchor, Identity(request), BoundName(request),
+                IEnumerable<BoundStageModel> boundStages, bool explicitOrder) => new(declaration.Anchor, Identity(request), AsyncName(request),
                     family, shape, resultType == null ? null : Identity(resultType), new(boundHandlers), new(boundStages), explicitOrder, FusionContractOrigin.NewCanonical)
                 {
                     HandlerListOrdinal = explicitHandlers == null ? int.MaxValue : int.Parse(explicitHandlers.Anchor.Substring(5), System.Globalization.CultureInfo.InvariantCulture),
@@ -656,6 +716,7 @@ internal sealed partial class CompositionListBinding
                         request.TypeKind == TypeKind.Struct && !request.IsRefLikeType && !request.IsGenericType && !HasOpenShape(request) ?
                             BoundRequestShape.ClosedNonGenericValue : BoundRequestShape.Unsupported,
                     RequestRuntimeIdentity = Key(request),
+                    ResultRuntimeIdentity = family == BoundDispatchFamily.SendAsync && resultType != null ? Key(resultType) : null,
                     RequestIsGeneric = request.IsGenericType,
                     StreamBeforeAnchors = beforeAnchors
                 };
@@ -700,12 +761,15 @@ internal sealed partial class CompositionListBinding
 
     private bool HasResponseContract(INamedTypeSymbol request, ITypeSymbol result, BoundDispatchFamily family)
     {
-        if (result is not (INamedTypeSymbol or IArrayTypeSymbol) || result.IsRefLikeType ||
+        if (result is not (INamedTypeSymbol or IArrayTypeSymbol) && (family is not (BoundDispatchFamily.SendAsync or BoundDispatchFamily.SendAllAsync) || result is not IDynamicTypeSymbol) || result.IsRefLikeType ||
             HasOpenShape(result) || !Public(result))
             return false;
         var contract = _compilation.GetTypeByMetadataName(family is BoundDispatchFamily.SendSync or BoundDispatchFamily.SendAllSync ? ContractNames.SyncRequest : ContractNames.Request);
         var responses = request.AllInterfaces.Where(i => Same(i.OriginalDefinition, contract)).ToArray();
-        return responses.Length == 1 && SymbolEqualityComparer.IncludeNullability.Equals(responses[0].TypeArguments[0], result);
+        return responses.Length == 1 && (family is BoundDispatchFamily.SendAsync or BoundDispatchFamily.SendAllAsync
+            ? ((CSharpCompilation)_compilation).ClassifyConversion(responses[0].TypeArguments[0], result).IsIdentity &&
+                CompatibleNullability(responses[0].TypeArguments[0], result)
+            : SymbolEqualityComparer.IncludeNullability.Equals(responses[0].TypeArguments[0], result));
     }
 
     private IEnumerable<BoundDispatchFamily> AvailableFamilies(INamedTypeSymbol handler, INamedTypeSymbol request)

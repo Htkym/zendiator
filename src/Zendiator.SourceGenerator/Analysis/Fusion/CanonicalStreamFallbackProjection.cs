@@ -11,8 +11,7 @@ internal static class CanonicalStreamFallbackProjection
         var c = row.Input.Composition;
         var route = row.Input.Route;
         if (row.Graph is not { IsValid: true, NativeStream: true } || c.GeneratedNamespace == null ||
-            c.Errors.Count != 0 || c.CompilerOwnsHandlerError || c.ExternAliases.Count != 0 ||
-            c.Facts.Count != 1 || c.Facts[0].Key != "IncompleteExecutionContract" ||
+            c.Errors.Count != 0 || c.CompilerOwnsHandlerError || c.Facts.Count != 1 || c.Facts[0].Key != "IncompleteExecutionContract" ||
             route.Family != BoundDispatchFamily.Stream || route.Handlers.Count != 1)
             return null;
         var handler = route.Handlers[0];
@@ -56,6 +55,7 @@ internal static class CanonicalStreamFallbackProjection
             call, new(segments), segments.Count - 1)
         {
             Generic = route.StreamGeneric,
+            ExternAliases = c.ExternAliases,
             ItemFlow = route.StreamItemFlow,
             HandlerFactory = Factory(handler.Sessions),
             StreamBefore = route.StreamBefore
