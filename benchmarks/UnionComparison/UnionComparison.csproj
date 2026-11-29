@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>15.0</LangVersion>
+    <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion>
+    <RollForward>Disable</RollForward>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Zendiator.Generated.Interceptors</InterceptorsNamespaces>
+    <UseZendiatorBenchmarkPackages Condition="'$(ZENDIATOR_BENCH_PACKAGE_FEED)' != '' and '$(ZENDIATOR_BENCH_PACKAGE_VERSION)' != ''">true</UseZendiatorBenchmarkPackages>
+    <RestoreConfigFile Condition="'$(UseZendiatorBenchmarkPackages)' == 'true'">$(MSBuildThisFileDirectory)PackageFeed.NuGet.Config</RestoreConfigFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="[0.15.8]" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="[10.0.0]" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseZendiatorBenchmarkPackages)' != 'true'">
+    <ProjectReference Include="../../src/Zendiator/Zendiator.csproj" />
+    <ProjectReference Include="../../src/Zendiator.Abstractions/Zendiator.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Zendiator.SourceGenerator/Zendiator.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseZendiatorBenchmarkPackages)' == 'true'">
+    <PackageReference Include="Zendiator" Version="[$(ZENDIATOR_BENCH_PACKAGE_VERSION)]" GeneratePathProperty="true" />
+    <PackageReference Include="Zendiator.Abstractions" Version="[$(ZENDIATOR_BENCH_PACKAGE_VERSION)]" GeneratePathProperty="true" />
+  </ItemGroup>
+  <Target Name="VerifyBenchmarkPackageContent" BeforeTargets="CoreCompile" Condition="'$(UseZendiatorBenchmarkPackages)' == 'true'">
+    <ItemGroup>
+      <_BenchmarkFeedPackage Include="$(ZENDIATOR_BENCH_PACKAGE_FEED)/Zendiator.$(ZENDIATOR_BENCH_PACKAGE_VERSION).nupkg"
+                             RestoredPackage="$(PkgZendiator)/zendiator.$(ZENDIATOR_BENCH_PACKAGE_VERSION).nupkg" />
+      <_BenchmarkFeedPackage Include="$(ZENDIATOR_BENCH_PACKAGE_FEED)/Zendiator.Abstractions.$(ZENDIATOR_BENCH_PACKAGE_VERSION).nupkg"
+                             RestoredPackage="$(PkgZendiator_Abstractions)/zendiator.abstractions.$(ZENDIATOR_BENCH_PACKAGE_VERSION).nupkg" />
+    </ItemGroup>
+    <GetFileHash Files="@(_BenchmarkFeedPackage)">
+      <Output TaskParameter="Items" ItemName="_HashedBenchmarkFeedPackage" />
+    </GetFileHash>
+    <VerifyFileHash File="%(_HashedBenchmarkFeedPackage.RestoredPackage)" Hash="%(_HashedBenchmarkFeedPackage.FileHash)" />
+  </Target>
+</Project>

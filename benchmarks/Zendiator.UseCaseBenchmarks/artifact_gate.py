@@ -133,7 +133,7 @@ def assembly_map(items, consumer="Zendiator.UseCaseBenchmarks"):
     return result
 
 
-def child_snapshot(row, attempt):
+def child_snapshot(row, attempt, expected_runtime=None):
     children, finals = list(glob_paths(attempt, "child-*.json")), list(glob_paths(attempt, "loaded-final-*.json"))
     if len(children) != 1 or len(finals) != 1:
         raise ValueError("Exactly one setup and one post-workload child snapshot are required")
@@ -162,6 +162,12 @@ def child_snapshot(row, attempt):
     runtime = final["runtimeEvidence"]
     if runtime["framework"] != final["runtime"] or runtime["controls"].keys() != CONTROLS:
         raise ValueError("Runtime/configuration evidence is incomplete")
+    if expected_runtime is not None and (
+        initial.get("runtime") != expected_runtime or final["runtime"] != expected_runtime or
+        f".NET {runtime['frameworkVersion']}" != expected_runtime or
+        runtime["serverGC"] is not False or runtime["architecture"] != "X64"
+    ):
+        raise ValueError(f"Expected workstation x64 {expected_runtime} in the measured child: {attempt}")
     return final, finals[0], loaded
 
 
@@ -395,7 +401,7 @@ def verify_gate(request_path, proof_path):
 
 def ensure_artifact_gate(row, attempt, session, project, run_logged, clean_env):
     attempt, project = ordinary_path(attempt), ordinary_path(project)
-    final, final_path, loaded = child_snapshot(row, attempt)
+    final, final_path, loaded = child_snapshot(row, attempt, session.get("runtime"))
     bundle, files, expected, runtime, build_root = prepare_bundle(row, attempt, final, project)
     semantic = semantic_identity(final, session, project, runtime, files, row["Case"])
     key = digest(semantic)
@@ -465,7 +471,7 @@ def check_artifact_binding(row, attempt, session, project):
     attempt, project = ordinary_path(attempt), ordinary_path(project)
     path = attempt / "artifact-binding.json"
     binding = read(path)
-    final, final_path, _ = child_snapshot(row, attempt)
+    final, final_path, _ = child_snapshot(row, attempt, session.get("runtime"))
     request_path = Path(binding["requestPath"])
     request = read(request_path)
     semantic = semantic_identity(final, session, project, request["expectedRuntime"], request["bundleFiles"], row["Case"])

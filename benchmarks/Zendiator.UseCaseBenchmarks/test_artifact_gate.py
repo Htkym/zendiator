@@ -138,6 +138,20 @@ class SyntheticArtifactGateFixture(unittest.TestCase):
 
 
 class ArtifactGateContracts(SyntheticArtifactGateFixture):
+    def test_child_runtime_and_gc_must_match_the_session(self):
+        self.session["runtime"] = ".NET 11.0.0"
+        for ordinal, (version, server_gc) in enumerate((("10.0.14", False), ("11.0.0", True)), 1):
+            with self.subTest(version=version, server_gc=server_gc):
+                self.runtime.update(framework=f".NET {version}", frameworkVersion=version, serverGC=server_gc)
+                row, attempt = self.case(ordinal)
+                child_path = next(attempt.glob("child-*.json"))
+                gate.write(child_path, dict(gate.read(child_path), runtime=self.runtime["framework"]))
+                final_path = next(attempt.glob("loaded-final-*.json"))
+                gate.write(final_path, dict(gate.read(final_path), initialEvidenceSha256=gate.sha(child_path)))
+                with self.assertRaisesRegex(ValueError, r"Expected workstation x64 \.NET 11\.0\.0"):
+                    self.validate(row, attempt)
+        self.assertFalse(self.gate_calls)
+
     def test_missing_post_workload_snapshot_is_rejected(self):
         row, attempt = self.case()
         next(attempt.glob("loaded-final-*.json")).unlink()
