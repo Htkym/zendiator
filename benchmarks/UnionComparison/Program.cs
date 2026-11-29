@@ -15,24 +15,34 @@ var net11Job = BenchmarkJob.WithRuntime(Job.Default, "net11.0", "11.0.0")
 var config = DefaultConfig.Instance.AddJob(net11Job).AddExporter(JsonExporter.Full)
     .WithOptions(ConfigOptions.DisableParallelBuild);
 
-var parseLog = new AccumulationLogger();
-var (parsed, argumentConfig, options) = ConfigParser.Parse(args, parseLog, config);
-if (!parsed)
+var parseLog = new LogCapture();
+(bool Parsed, IConfig Config, CommandLineOptions Options) parseResult;
+try
 {
-    var output = parseLog.GetLog();
-    ConsoleLogger.Default.Write(LogKind.Info, output);
-    return IsHelpOrVersion(output) ? 0 : 1;
+    parseResult = ConfigParser.Parse(args, parseLog, config);
+}
+catch when (HasArgumentErrors(parseLog))
+{
+    PrintArgumentDiagnostics(parseLog);
+    return 1;
+}
+
+var (parsed, argumentConfig, options) = parseResult;
+var hasArgumentErrors = HasArgumentErrors(parseLog);
+if (!parsed || hasArgumentErrors)
+{
+    PrintArgumentDiagnostics(parseLog);
+    return !hasArgumentErrors && IsHelpOrVersion(parseLog.CapturedOutput) ? 0 : 1;
 }
 
 var switcher = BenchmarkSwitcher.FromTypes([typeof(UnionBenchmarks)]);
-if (options.PrintInformation)
+if (options.PrintInformation || options.ListBenchmarkCaseMode != ListBenchmarkCaseMode.Disabled)
 {
-    switcher.Run(["--info"], config);
-    return 0;
-}
-if (options.ListBenchmarkCaseMode != ListBenchmarkCaseMode.Disabled)
-{
-    switcher.Run(["--list", options.ListBenchmarkCaseMode.ToString()], ManualConfig.Union(config, argumentConfig));
+    PrintArgumentDiagnostics(parseLog);
+    if (options.PrintInformation)
+        switcher.Run(["--info"], config);
+    else
+        switcher.Run(["--list", options.ListBenchmarkCaseMode.ToString()], ManualConfig.Union(config, argumentConfig));
     return 0;
 }
 
@@ -40,13 +50,21 @@ var summaries = switcher.Run(args, config).ToArray();
 return summaries.Length > 0 && summaries.All(summary => !summary.HasCriticalValidationErrors &&
     summary.Reports.Length > 0 && summary.Reports.All(report => report.Success)) ? 0 : 1;
 
-static bool IsHelpOrVersion(string output)
+static bool HasArgumentErrors(LogCapture log) => log.CapturedOutput.Any(line => line.Kind == LogKind.Error);
+
+static void PrintArgumentDiagnostics(LogCapture log)
+{
+    foreach (var line in log.CapturedOutput)
+        ConsoleLogger.Default.Write(line.Kind, line.Text);
+}
+
+static bool IsHelpOrVersion(IReadOnlyList<OutputLine> output)
 {
     foreach (var option in new[] { "--help", "--version" })
     {
-        var logger = new AccumulationLogger();
+        var logger = new LogCapture();
         ConfigParser.Parse([option], logger);
-        if (logger.GetLog() == output)
+        if (logger.CapturedOutput.SequenceEqual(output))
             return true;
     }
 
