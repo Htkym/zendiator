@@ -44,4 +44,16 @@ python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ..
 python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ../zendiator-reverse --reverse
 ```
 
+.NET 11 で測定する場合は、計測用チェックアウトの `global.json` で SDK 11.0.100 を選び、`--runtime 11.0.0 --expect-sdk 11.0.100` を指定します。どちらのランタイムでも、コミット済みのロックファイルに従ってパッケージを復元します。中断した測定を再開するには、元のコマンドに `--resume` を加えます。
+
 このコマンドはチェックアウトしたコードを測定します。1.0.1の測定には、パッケージのバージョンを更新する前に、リリースに含まれる本体とソースジェネレーターのコードを使いました。[測定に使ったソース](https://github.com/Htkym/zendiator/commit/f2973af7aba8726147a7481961f69f424cae3a78)・[1.0.1の測定結果](results/f2973af-representative-summary.csv)・[1.0.0リリース前の測定結果](results/0d53c53-representative-summary.csv)
+
+## Union の比較を実行する
+
+.NET 11 SDK を選んだチェックアウトで、.NET 11.0.0 を用意し、リポジトリのルートから実行します。
+
+```powershell
+dotnet run -c Release --project benchmarks/UnionComparison/UnionComparison.csproj -- --filter '*' --artifacts ../zendiator-union --exporters json
+```
+
+既定ではプロジェクト参照を使います。パッケージを測定する場合は、`ZENDIATOR_BENCH_PACKAGE_FEED` に平置きまたは階層型の NuGet ディレクトリか、NuGet v3 サービスインデックスの HTTPS URL を設定します。`ZENDIATOR_BENCH_PACKAGE_VERSION` には測定するバージョンを指定します。ビルド時にそのフィードから Zendiator の2つのパッケージを取得し、復元されたパッケージと SHA-256 が一致することを確認します。[NuGet パッケージの取得](https://learn.microsoft.com/ja-jp/dotnet/core/tools/dotnet-package-download)

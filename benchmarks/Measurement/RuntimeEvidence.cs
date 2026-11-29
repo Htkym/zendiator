@@ -1,8 +1,4 @@
-using BenchmarkDotNet.Environments;
 using BenchmarkDotNet.Jobs;
-using BenchmarkDotNet.Toolchains;
-using BenchmarkDotNet.Toolchains.CsProj;
-using BenchmarkDotNet.Toolchains.DotNetCli;
 using System.Runtime;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -32,7 +28,7 @@ internal static class MeasurementRuntime
 {
     public static string TargetFramework { get; } = "net" + new FrameworkName(AppContext.TargetFrameworkName!).Version.ToString(2);
     public static string PackageLockPath => TargetFramework == "net11.0"
-        ? Path.Combine("obj", "packages.net11.0.lock.json")
+        ? "packages.net11.0.lock.json"
         : Path.Combine(".", "packages.lock.json");
     private static string ExpectedVersion => Environment.GetEnvironmentVariable("ZendiatorBenchmarkRuntime")
         ?? (TargetFramework == "net11.0" ? "11.0.0" : "10.0.14");
@@ -46,19 +42,7 @@ internal static class MeasurementRuntime
                 $"{RuntimeInformation.ProcessArchitecture}, server GC: {GCSettings.IsServerGC}.");
     }
 
-    public static Job Configure(Job job)
-    {
-        var runtime = TargetFramework == "net11.0"
-            ? CoreRuntime.CreateForNewVersion(TargetFramework, ".NET 11.0")
-            : CoreRuntime.Core10_0;
-        var host = Environment.ProcessPath;
-        var dotnet = string.Equals(Path.GetFileNameWithoutExtension(host), "dotnet", StringComparison.OrdinalIgnoreCase) ? host : null;
-        var settings = new NetCoreAppSettings(TargetFramework, ExpectedVersion, runtime.Name, dotnet);
-        var toolchain = CsProjCoreToolchain.From(settings);
-        if (runtime.RuntimeMoniker == RuntimeMoniker.NotRecognized)
-            toolchain = new Toolchain(toolchain.Name, toolchain.Generator, toolchain.Builder, toolchain.Executor);
-        return job.WithRuntime(runtime).WithToolchain(toolchain).WithGcServer(false);
-    }
+    public static Job Configure(Job job) => BenchmarkJob.WithRuntime(job, TargetFramework, ExpectedVersion);
 
     public static Dictionary<string, string?> PackageVersions()
     {

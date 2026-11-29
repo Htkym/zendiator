@@ -119,14 +119,14 @@ public class UnionBenchmarks
         VerifyRequest(nameof(DirectRequest), DirectRequest);
         VerifyRequest(nameof(ManualRequest), ManualRequest);
         VerifyRequest(nameof(GeneratedRequest), GeneratedRequest);
-        var directCase = VerifyResponse(nameof(DirectResponse), DirectResponse);
-        var dispatchedCase = VerifyResponse(nameof(DispatchedResponse), DispatchedResponse);
-        if (ReferenceEquals(directCase, dispatchedCase))
-            throw new InvalidOperationException($"Expected separate response values for {Outcome}.");
+        object? handlerCase = null;
+        _responseHandler.CaptureResponse = value => handlerCase = value;
+        VerifyResponse(nameof(DirectResponse), DirectResponse);
+        VerifyResponse(nameof(DispatchedResponse), DispatchedResponse);
 
         var requestStorage = _succeeds ? "the original request reference" : "a struct boxed during setup";
         var responseStorage = _succeeds ? "boxes the response struct" : "creates the response reference";
-        Console.WriteLine($"Preflight {Outcome}: all five routes passed. The request union holds {requestStorage}. The handler {responseStorage} on both response routes.");
+        Console.WriteLine($"Preflight {Outcome}: all five routes passed. The request union holds {requestStorage}. The handler {responseStorage}, and both response routes preserve that instance.");
 
         void VerifyRequest(string method, Func<ValueTask<int>> run)
         {
@@ -137,14 +137,16 @@ public class UnionBenchmarks
                 throw new InvalidOperationException($"Unexpected result or handler calls for {method} ({Outcome}).");
         }
 
-        object? VerifyResponse(string method, Func<ValueTask<ResponseChoice>> run)
+        void VerifyResponse(string method, Func<ValueTask<ResponseChoice>> run)
         {
+            handlerCase = null;
             var (success, failure, response) = Calls;
             var value = run().GetAwaiter().GetResult().Value;
             var matches = _succeeds ? value is SuccessResponse { Value: Input } : value is FailureResponse { Value: -Input };
             if (!matches || Calls != (success, failure, response + 1))
                 throw new InvalidOperationException($"Unexpected result or handler calls for {method} ({Outcome}).");
-            return value;
+            if (!ReferenceEquals(value, handlerCase))
+                throw new InvalidOperationException($"Response storage changed during {method} ({Outcome}).");
         }
     }
 }

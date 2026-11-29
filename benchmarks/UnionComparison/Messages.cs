@@ -43,11 +43,13 @@ public sealed class FailureHandler : IRequestHandler<FailureRequest, int>
 public sealed class ResponseHandler : IRequestHandler<ResponseRequest, ResponseChoice>
 {
     public int Calls { get; private set; }
+    internal Action<object?>? CaptureResponse { get; set; }
 
     public ValueTask<ResponseChoice> HandleAsync(ResponseRequest request, CancellationToken token)
     {
         Calls++;
         ResponseChoice response = request.Succeeds ? new SuccessResponse(request.Value) : new FailureResponse(-request.Value);
+        CaptureResponse?.Invoke(response.Value);
         return ValueTask.FromResult(response);
     }
 }

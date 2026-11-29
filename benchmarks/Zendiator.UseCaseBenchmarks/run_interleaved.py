@@ -213,21 +213,17 @@ def check_resume_ownership(output):
                 check_abandoned(ordinary_path(case_dir))
 
 
-def clean_env():
-    env = os.environ.copy()
-    for name in ("COLD_RUN", "COLD_MATRIX_FILE", "COLD_PINNED",
-                 "COLD_EXPECT_CHILD_Z_SHA", "COLD_SKIP_GATE", "COLD_GATE_PROOF", "COLD_SINGLE_CASE",
-                 "ZendiatorBenchmarkRuntime"):
-        env.pop(name, None)
-    return env
+def clean_env(*excluded):
+    names = {name.casefold() for name in (
+        "COLD_RUN", "COLD_MATRIX_FILE", "COLD_PINNED", "COLD_EXPECT_CHILD_Z_SHA",
+        "COLD_SKIP_GATE", "COLD_GATE_PROOF", "COLD_SINGLE_CASE", "ZendiatorBenchmarkRuntime", *excluded)}
+    return {name: value for name, value in os.environ.items() if name.casefold() not in names}
 
 
 def measurement_env(runtime):
-    env = clean_env()
-    env.pop("RuntimeFrameworkVersion", None)
-    env.update(MSBUILDDISABLENODEREUSE="1", DOTNET_CLI_USE_MSBUILD_SERVER="0", UseSharedCompilation="false",
-               ZendiatorFormalMeasurement="true", ZendiatorBenchmarkRuntime=runtime, DOTNET_ROLL_FORWARD="Disable")
-    return env
+    settings = dict(MSBUILDDISABLENODEREUSE="1", DOTNET_CLI_USE_MSBUILD_SERVER="0", UseSharedCompilation="false",
+                    ZendiatorFormalMeasurement="true", ZendiatorBenchmarkRuntime=runtime, DOTNET_ROLL_FORWARD="Disable")
+    return clean_env("RuntimeFrameworkVersion", *settings) | settings
 
 
 def gate_valid(path, expected=389):
@@ -444,14 +440,13 @@ def main():
         session = dict(current)
         session["sessionId"] = uuid.uuid4().hex
         session["builds"] = {}
-        locked = ["--locked-mode"] if framework == "net10.0" else []
         build_flags = ["--disable-build-servers", "-p:UseSharedCompilation=false",
                        "-p:ZendiatorFormalMeasurement=true", "-nodeReuse:false"]
         for suite, project in selected_projects.items():
             project_file = project / (consumer_name(project) + ".csproj")
             build_output = output / "builds" / suite
             env = measurement_env(args.runtime)
-            run_logged(["dotnet", "restore", str(project_file), *locked, *build_flags],
+            run_logged(["dotnet", "restore", str(project_file), "--locked-mode", *build_flags],
                        build_output / "restore.log", env, cwd=project)
             run_logged(["dotnet", "build", str(project_file), "-c", "Release", "--no-restore", *build_flags],
                        build_output / "build.log", env, cwd=project)

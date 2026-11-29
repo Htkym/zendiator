@@ -28,14 +28,17 @@ class RuntimeSelectionContracts(unittest.TestCase):
                 ([], "10.0.14", "10.0.404"),
                 (["--runtime", "11.0.0"], "11.0.0", "11.0.100"),
                 (["--runtime", "11.0.0", "--expect-sdk", "11.0.101"], "11.0.0", "11.0.101")):
-            with self.subTest(flags=flags), patch.dict(os.environ, RuntimeFrameworkVersion="10.0.15",
+            with self.subTest(flags=flags), patch.dict(os.environ, RUNTIMEFRAMEWORKVERSION="10.0.15",
+                                                       ZENDIATORBENCHMARKRUNTIME="10.0.15",
                                                        DOTNET_ROLL_FORWARD="LatestMajor"):
                 args = driver.parse_args(["--output", "unused", *flags])
                 env = driver.measurement_env(args.runtime)
                 self.assertEqual((args.runtime, args.expect_sdk), (runtime, sdk))
                 self.assertEqual(env["ZendiatorBenchmarkRuntime"], runtime)
                 self.assertEqual(env["DOTNET_ROLL_FORWARD"], "Disable")
-                self.assertNotIn("RuntimeFrameworkVersion", env)
+                self.assertNotIn("runtimeframeworkversion", {name.casefold() for name in env})
+                self.assertEqual([name for name in env if name.casefold() == "zendiatorbenchmarkruntime"],
+                                 ["ZendiatorBenchmarkRuntime"])
 
     def test_net11_suite_binds_the_product_target_resolved_by_restore(self):
         with tempfile.TemporaryDirectory() as directory:
