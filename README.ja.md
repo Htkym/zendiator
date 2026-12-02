@@ -2,9 +2,7 @@
 
 [English](README.md)
 
-Zendiatorはソースジェネレーターを使った.NETとC#向けのプロセス内メディエーターライブラリです。Mediatorパターンを実装しており、ビルド時にリクエストとハンドラーを結び付けて `Microsoft.Extensions.DependencyInjection` の登録コードを生成します。`SendAsync` でリクエストを送り、`PublishAsync` で購読者に通知し、`StreamAsync` で非同期ストリームを読み取れます。MediatRの代替として使え、移行方法は[MediatRからの移行手順](docs/migrating-from-mediatr.ja.md)を参照してください。
-
-.NET 11とC# 15の名前付きリクエスト Union に対応しています。通常のリクエスト、通知、Streamは.NET 11を使わずに.NET 10とC# 14でそのまま動作します。
+Zendiatorはソースジェネレーターを使った.NETとC#向けのプロセス内メディエーターライブラリです。Mediatorパターンを実装し、.NET 11とC# 15の名前付きリクエスト Union に対応しており、通常のリクエスト、通知、Streamは.NET 11を使わずに.NET 10とC# 14でそのまま動作します。ビルド時にリクエストとハンドラーを結び付けて `Microsoft.Extensions.DependencyInjection` の登録コードを生成し、`SendAsync` でリクエストを送り、`PublishAsync` で購読者に通知し、`StreamAsync` で非同期ストリームを読み取れます。MediatRの代替として使え、移行方法は[MediatRからの移行手順](docs/migrating-from-mediatr.ja.md)を参照してください。
 
 [名前付きリクエスト Union](#名前付きリクエスト-union)・[最初のリクエストを送る](#最初のリクエストを送る)・[性能](#性能)・[MediatRからの移行手順](docs/migrating-from-mediatr.ja.md)・[Windows x64で検証したNative AOT構成（英語）](docs/release/known-limitations.md#native-aot-and-dispatch-boundaries)
 
