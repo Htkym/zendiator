@@ -77,7 +77,7 @@ python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ..
 python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ../zendiator-reverse --reverse
 ```
 
-.NET 11 で測定する場合は、計測用チェックアウトの `global.json` で SDK 11.0.100 を選び、`--runtime 11.0.0 --expect-sdk 11.0.100` を指定します。どちらのランタイムでも、コミット済みのロックファイルに従ってパッケージを復元します。中断した測定を再開するには、元のコマンドに `--resume` を加えます。
+.NET 11 で測定する場合は、別の計測用チェックアウトを用意して `global.json` で SDK 11.0.100 を選び、その変更だけをローカルにコミットしてから `--runtime 11.0.0 --expect-sdk 11.0.100` を指定します。`run_interleaved.py` は作業ツリーに未コミットの変更や未追跡ファイルがあると開始前に停止するため、変更を残さないでください。どちらのランタイムでも、コミット済みのロックファイルに従ってパッケージを復元します。中断した測定を再開するには、元のコマンドに `--resume` を加えます。
 
 このコマンドはチェックアウトしたコードを新しく測ります。1.1.0の公開表をどう組み立てたかは[測定の来歴と解釈](#測定の来歴と解釈)と[1.1.0の比較データ（JSON）](../docs/benchmarks/1.1.0/comparison.json)にまとめました。1.0.1の測定には、パッケージのバージョンを更新する前に、リリースに含まれる本体とソースジェネレーターのコードを使いました。[測定に使ったソース](https://github.com/Htkym/zendiator/commit/f2973af7aba8726147a7481961f69f424cae3a78)・[1.0.1の測定結果](results/f2973af-representative-summary.csv)・[1.0.0リリース前の測定結果](results/0d53c53-representative-summary.csv)
 
