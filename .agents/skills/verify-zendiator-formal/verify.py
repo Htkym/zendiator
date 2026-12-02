@@ -89,9 +89,44 @@ def tla(value):
     raise ValueError(f"Unsupported observation: {value!r}")
 
 
+def model_check(out, probe, model, java, jar):
+    location = out / model
+    location.mkdir()
+    raw = location / "observations.json"
+    command = ["dotnet", str(probe), str(raw)]
+    if model == "stream":
+        command.append("stream")
+    code = run(command, HERE, location / "probe.log")
+    if code:
+        return {"status": "FAIL", "probeExit": code}, code
+    obs = json.loads(raw.read_bytes())
+    if model == "stream":
+        module, measurements = "StreamClose", "StreamObservations"
+        definitions = "Streams == " + tla(obs)
+        domain = {"streamCases": len(obs)}
+    else:
+        module, measurements = "RequestUnions", "Observations"
+        registrations = [s if s in ("added", "rejected") else hashlib.sha256(s.encode()).hexdigest()
+                         for s in obs["configurations"]]
+        definitions = "Registrations == " + tla(registrations) + "\nCalls == " + tla(obs["calls"])
+        domain = {"registrations": len(registrations), "dispatches": len(obs["calls"])}
+    (location / (measurements + ".tla")).write_text(f"---- MODULE {measurements} ----\n{definitions}\n====\n", encoding="utf-8")
+    for extension in (".tla", ".cfg"):
+        shutil.copyfile(HERE / (module + extension), location / (module + extension))
+    jvm = [java, "-XX:+UseParallelGC", "-Xmx256m", "-cp", str(jar.resolve()), "tlc2.TLC", "-workers", "1",
+           "-config", module + ".cfg", module + ".tla"]
+    code = run(jvm, location, location / "tlc.log")
+    log = (location / "tlc.log").read_text(encoding="utf-8", errors="replace")
+    counts = re.search(r"([\d,]+) states generated, ([\d,]+) distinct states found", log)
+    status = "PASS" if code == 0 and counts and "No error has been found" in log else "FAIL"
+    return {"status": status, "tlcExit": code, "states": int(counts[2].replace(",", "")) if counts else None,
+            "observationsSha256": sha(raw), "tlcLogSha256": sha(location / "tlc.log"), **domain}, code or int(status != "PASS")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--model", choices=("union", "stream", "all"), default="all")
     parser.add_argument("--packages", type=Path)
     parser.add_argument("--manifest-sha256")
     parser.add_argument("--source-commit")
@@ -140,35 +175,28 @@ def main():
         for name, digest in runtime.items():
             if digest != sha(out / "packages" / (name + ".dll")):
                 raise ValueError(f"The probe loaded a different {name} assembly")
-    raw = out / "observations.json"
-    code = run(["dotnet", str(probe), str(raw)], sdk, out / "probe.log")
-    if code:
-        return code
-    obs = json.loads(raw.read_bytes())
-    registrations = [s if s in ("added", "rejected") else hashlib.sha256(s.encode()).hexdigest()
-                     for s in obs["configurations"]]
-    measured = ("---- MODULE Observations ----\nRegistrations == " + tla(registrations)
-                + "\nCalls == " + tla(obs["calls"]) + "\n====\n")
-    (out / "Observations.tla").write_text(measured, encoding="utf-8")
-    for name in ("RequestUnions.tla", "RequestUnions.cfg"):
-        shutil.copyfile(HERE / name, out / name)
-    jvm = [java, "-XX:+UseParallelGC", "-Xmx256m", "-cp", str(jar.resolve()), "tlc2.TLC", "-workers", "1",
-           "-config", "RequestUnions.cfg", "RequestUnions.tla"]
-    code = run(jvm, out, out / "tlc.log")
-    log = (out / "tlc.log").read_text(encoding="utf-8", errors="replace")
-    counts = re.search(r"([\d,]+) states generated, ([\d,]+) distinct states found", log)
-    verdict = "PASS" if code == 0 and counts and "No error has been found" in log else "FAIL"
-    receipt = {"status": verdict, "tlcExit": code, "states": int(counts[2].replace(",", "")) if counts else None,
+    receipts = {}
+    status_code = 0
+    for model in (("union", "stream") if args.model == "all" else (args.model,)):
+        receipts[model], code = model_check(out, probe, model, java, jar)
+        status_code = status_code or code
+    generated = {}
+    for path in (compiled / "obj/Probe").rglob("*.g.cs"):
+        body = file_bytes(path)
+        if b"global::StreamItems" in body and b"DisposeCoreAsync" in body:
+            generated[path.name] = hashlib.sha256(body).hexdigest()
+    if "stream" in receipts and not generated:
+        raise ValueError("No generated stream owner was found")
+    receipt = {"status": "PASS" if status_code == 0 else "FAIL", "models": receipts,
                "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-               "sdk": subprocess.check_output(["dotnet", "--version"], cwd=sdk, text=True).strip(),
-               "tlcJarSha256": JAR_SHA, "registrations": len(registrations), "dispatches": len(obs["calls"]),
-               "generatorSha256": sha(generator), "runtimeAssemblySha256": runtime,
-               "generatedForwarder": {"path": str(emit), "sha256": sha(emit)}, "probeSha256": sha(probe),
-               "observationsSha256": sha(raw), "tlcLogSha256": sha(out / "tlc.log"), "packages": packages,
-               "packageManifestSha256": args.manifest_sha256, "packageSourceCommit": args.source_commit}
+               "sdk": subprocess.check_output(["dotnet", "--version"], cwd=HERE, text=True).strip(),
+               "tlcJarSha256": JAR_SHA, "generatorSha256": sha(generator), "runtimeAssemblySha256": runtime,
+               "generatedForwarder": {"path": str(emit), "sha256": sha(emit)}, "generatedStreamOwners": generated,
+               "probeSha256": sha(probe), "packages": packages, "packageManifestSha256": args.manifest_sha256,
+               "packageSourceCommit": args.source_commit}
     (out / "verification.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-    print(f"{verdict} {receipt['states']} states, {len(registrations)} registration prefixes, {len(obs['calls'])} dispatches")
-    return code if code else int(verdict != "PASS")
+    print(json.dumps(receipts))
+    return status_code
 
 
 if __name__ == "__main__":

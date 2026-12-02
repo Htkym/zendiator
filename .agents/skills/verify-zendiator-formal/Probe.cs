@@ -4,6 +4,12 @@ using Zendiator;
 using Zendiator.DependencyInjection;
 using Zendiator.Generated.Formal;
 
+if (args.Length == 2 && args[1] == "stream")
+{
+    File.WriteAllText(args[0], JsonSerializer.Serialize(await StreamProbe.Observe()));
+    return;
+}
+
 var configurations = new List<string>();
 var paths = new List<string> { "" };
 for (var depth = 1; depth <= 4; depth++)
