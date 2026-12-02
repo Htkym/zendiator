@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>15.0</LangVersion>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Zendiator.Generated.Interceptors</InterceptorsNamespaces>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(FormalPackageAssets)' == ''">
+    <ProjectReference Include="../../../src/Zendiator/Zendiator.csproj" />
+    <ProjectReference Include="../../../src/Zendiator.SourceGenerator/Zendiator.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(FormalPackageAssets)' != ''">
+    <Reference Include="Zendiator" HintPath="$(FormalPackageAssets)/Zendiator.dll" />
+    <Reference Include="Zendiator.Abstractions" HintPath="$(FormalPackageAssets)/Zendiator.Abstractions.dll" />
+    <Analyzer Include="$(FormalPackageAssets)/Zendiator.SourceGenerator.dll" />
+  </ItemGroup>
+  <Target Name="RecordFormalAnalyzers" BeforeTargets="CoreCompile">
+    <WriteLinesToFile File="$(IntermediateOutputPath)formal-analyzers.txt" Lines="@(Analyzer->'%(FullPath)')" Overwrite="true" />
+  </Target>
+</Project>
