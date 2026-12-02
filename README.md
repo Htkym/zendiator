@@ -34,7 +34,7 @@ We measured Release builds on Windows 11 x64 with .NET 10.0.14 and BenchmarkDotN
 Add the following NuGet packages to a project that uses .NET 10 and C# 14.
 
 ```shell
-dotnet add package Zendiator --version 1.0.1
+dotnet add package Zendiator --version 1.1.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
@@ -98,9 +98,11 @@ Use a named composition like `AddZendiator<App>` for an explicit Send or Stream 
 
 ## Guides
 
+- [Send a named request union on .NET 11](samples/Zendiator.Sample.RequestUnions/)
+
 - [Stream handlers, cancellation and early exit](docs/streaming.md)
 - [Move from MediatR](docs/migrating-from-mediatr.md) · [Upgrade Zendiator](docs/upgrading.md)
 - [DI lifetimes, compatibility and Native AOT support](docs/release/known-limitations.md)
 - [Configuration diagnostics](docs/diagnostics/configuration.md) · [IDE fixes for missing handler attributes](src/Zendiator.CodeFixes/README.md)
 
-[Release notes](docs/release/1.0.1-release-notes.md) · [MIT license](LICENSE)
+[Release notes](docs/release/1.1.0-release-notes.md) · [MIT license](LICENSE)

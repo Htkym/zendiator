@@ -1,6 +1,8 @@
-# Upgrading Zendiator to 1.0.1
+# Upgrading Zendiator to 1.1.0
 
 [日本語](upgrading.ja.md)
+
+From 1.0.1, update the packages together and rebuild the consuming projects. Existing .NET 10 and C# 14 applications can keep their request definitions. [Named request union dispatch](../samples/Zendiator.Sample.RequestUnions/) uses .NET 11 and C# 15.
 
 If you use 1.0.0, update your Zendiator packages together and rebuild. The generated mediator now defaults to `ClosedServiceCacheMode.Auto`. Set `ClosedServiceCache` to `ClosedServiceCacheMode.Inline` on the composition marker if you need the previous cache layout. [Cache modes](release/known-limitations.md#dependency-capture-and-lifetime)
 
@@ -11,8 +13,8 @@ If you use 0.7.0, keep your request and handler definitions. The DI lifetime rul
 Update the project that registers Zendiator, then update any project that explicitly references `Zendiator.Abstractions`. Replace the paths below with your project paths. If you manage versions centrally, update both entries there.
 
 ```shell
-dotnet add App/App.csproj package Zendiator --version 1.0.1
-dotnet add Contracts/Contracts.csproj package Zendiator.Abstractions --version 1.0.1
+dotnet add App/App.csproj package Zendiator --version 1.1.0
+dotnet add Contracts/Contracts.csproj package Zendiator.Abstractions --version 1.1.0
 dotnet build App/App.csproj
 ```
 

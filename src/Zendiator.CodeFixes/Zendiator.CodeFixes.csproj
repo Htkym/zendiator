@@ -7,7 +7,6 @@
     <DevelopmentDependency>true</DevelopmentDependency>
     <PackageIcon>icon.png</PackageIcon>
     <Description>Optional C# code fixes for explicit Zendiator handler registrations.</Description>
-    <PackageReleaseNotes>Zendiator.CodeFixes 1.0.1 includes the same NuGet package icon as Zendiator.</PackageReleaseNotes>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>

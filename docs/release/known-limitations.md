@@ -1,6 +1,6 @@
 # Compatibility, lifetimes and supported deployments
 
-`1.0.1` targets .NET 10 and C# 14. Reference matching versions of `Zendiator` and `Zendiator.Abstractions` and rebuild the consuming projects when you upgrade. [Release notes](1.0.1-release-notes.md) · [Upgrade guide](../upgrading.md)
+`1.1.0` supports .NET 10 and C# 14. Named request union dispatch requires .NET 11 and C# 15. Reference matching versions of `Zendiator` and `Zendiator.Abstractions` and rebuild the consuming projects when you upgrade. [Release notes](1.1.0-release-notes.md) · [Upgrade guide](../upgrading.md)
 
 ## API and compatibility boundaries
 

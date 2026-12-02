@@ -34,7 +34,7 @@ Windows 11 x64上で、.NET 10.0.14のReleaseビルドをBenchmarkDotNet 0.15.8�
 .NET 10とC# 14を使うプロジェクトに、次のNuGetパッケージを追加してください。
 
 ```shell
-dotnet add package Zendiator --version 1.0.1
+dotnet add package Zendiator --version 1.1.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
@@ -103,4 +103,4 @@ public sealed class GreetHandler : IRequestHandler<Greet, string>
 - [DIのライフタイム、互換性、Native AOTの対応範囲（英語）](docs/release/known-limitations.md)
 - [構成の診断（英語）](docs/diagnostics/configuration.md)・[ハンドラー属性を補うIDEの修正機能（英語）](src/Zendiator.CodeFixes/README.md)
 
-[リリースノート（英語）](docs/release/1.0.1-release-notes.md)・[MITライセンス](LICENSE)
+[.NET 11 の名前付きリクエスト Union サンプル（英語）](samples/Zendiator.Sample.RequestUnions/)・[リリースノート（英語）](docs/release/1.1.0-release-notes.md)・[MITライセンス](LICENSE)
