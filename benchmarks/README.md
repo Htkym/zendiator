@@ -73,7 +73,7 @@ python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ..
 python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ../zendiator-reverse --reverse
 ```
 
-For .NET 11, select SDK 11.0.100 in the measurement checkout's `global.json` and pass `--runtime 11.0.0 --expect-sdk 11.0.100`. Both runtime paths restore from the committed lock files. To continue an interrupted run, repeat the original command with `--resume`.
+For .NET 11, use a separate disposable measurement checkout. Pin SDK 11.0.100 in its root `global.json` and make a local commit containing only that change. Confirm the worktree is clean, then replace `--expect-sdk 10.0.404` in both commands with `--runtime 11.0.0 --expect-sdk 11.0.100`. Both runtime paths restore from the committed lock files. To continue an interrupted run, repeat the original command with `--resume`.
 
 These commands run a fresh matrix using the code in your checkout. The [run provenance](#run-provenance) describes how the published comparison was assembled.
 
