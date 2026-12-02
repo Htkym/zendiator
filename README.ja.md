@@ -2,9 +2,49 @@
 
 [English](README.md)
 
-Zendiatorは.NET向けのプロセス内メディエーターです。ソースジェネレーターがビルド時にリクエストとハンドラーを結び付け、`Microsoft.Extensions.DependencyInjection` の登録コードを生成します。`SendAsync` でリクエストを送り、`PublishAsync` で購読者に通知し、`StreamAsync` で非同期ストリームを読み取れます。
+Zendiatorはソースジェネレーターを使った.NETとC#向けのプロセス内メディエーターライブラリです。Mediatorパターンを実装しており、ビルド時にリクエストとハンドラーを結び付けて `Microsoft.Extensions.DependencyInjection` の登録コードを生成します。`SendAsync` でリクエストを送り、`PublishAsync` で購読者に通知し、`StreamAsync` で非同期ストリームを読み取れます。MediatRの代替として使え、移行方法は[MediatRからの移行手順](docs/migrating-from-mediatr.ja.md)を参照してください。
 
-[最初のリクエストを送る](#最初のリクエストを送る)・[名前付きリクエスト Union](#名前付きリクエスト-union)・[MediatRの代替として使う際の移行手順](docs/migrating-from-mediatr.ja.md)・[Windows x64で検証したNative AOT構成（英語）](docs/release/known-limitations.md#native-aot-and-dispatch-boundaries)
+.NET 11とC# 15の名前付きリクエスト Union に対応しています。通常のリクエスト、通知、Streamは.NET 11を使わずに.NET 10とC# 14でそのまま動作します。
+
+[名前付きリクエスト Union](#名前付きリクエスト-union)・[最初のリクエストを送る](#最初のリクエストを送る)・[性能](#性能)・[MediatRからの移行手順](docs/migrating-from-mediatr.ja.md)・[Windows x64で検証したNative AOT構成（英語）](docs/release/known-limitations.md#native-aot-and-dispatch-boundaries)
+
+## 名前付きリクエスト Union
+
+.NET 11とC# 15では、名前付き構成 `AddZendiator<TComposition>` の中で `RequestUnion<TUnion>()` を1回登録すると、複数のケース型をまとめた名前付きリクエスト Union を扱えます。Unionに含める各ケースはpublicかつ非null許容で互いに重ならず、同じ戻り値の型を返すことが条件です。各ケースのハンドラーと必要なパイプラインを型付き `SendAsync` ルートとして登録しておけば、Union専用の送信メソッドは使わずに通常の `await mediator.SendAsync(request)` でUnionの値を送り、実際に入っているケースに対応する型付きハンドラーとパイプラインへ振り分けられます。なお、空のUnionを渡した場合は `ArgumentException` を投げます。
+
+この構成では、呼び出し側が参照型と構造体のリクエストを1つのUnion型として共通の `SendAsync` 呼び出しへまとめつつ、ハンドラーやパイプラインの登録はケース単位で分けられる点が利点です。下の[名前付きリクエスト Union サンプル](samples/Zendiator.Sample.RequestUnions/)の [Program.cs](samples/Zendiator.Sample.RequestUnions/Program.cs) では、`RegisterHousehold` と `ImportHousehold` の両方にハンドラーを登録し、`ImportHousehold` にだけ `TrimImportedName` パイプラインを設定しています。`samples/Zendiator.Sample.RequestUnions` ディレクトリで `dotnet run Program.cs` を実行すると動作を確認できます。[1.1.0リリースノート（英語）](docs/release/1.1.0-release-notes.md)
+
+```csharp
+services.AddZendiator<App>(static configuration =>
+{
+    configuration.RequestUnion<RegistrationRequest>();
+    configuration.Handlers<RegisterHousehold>(DispatchFamily.SendAsync, typeof(RegisterHouseholdHandler));
+    configuration.Handlers<ImportHousehold>(DispatchFamily.SendAsync, typeof(ImportHouseholdHandler));
+    configuration.Pipeline<ImportHousehold>(DispatchFamily.SendAsync, Stage.Hook<TrimImportedName>());
+});
+
+await using var provider = services.BuildServiceProvider();
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+
+RegistrationRequest request = new RegisterHousehold("Ada");
+Print(await mediator.SendAsync(request));
+request = new RegisterHousehold("   ");
+Print(await mediator.SendAsync(request));
+request = new ImportHousehold(" ");
+Print(await mediator.SendAsync(request));
+```
+
+```csharp
+[ZendiatorComposition("requestUnions")]
+public sealed class App;
+
+public union RegistrationRequest(RegisterHousehold, ImportHousehold);
+public union RegistrationOutcome(HouseholdId, ValidationError);
+
+public sealed record RegisterHousehold(string Name) : IRequest<RegistrationOutcome>;
+public readonly record struct ImportHousehold(string Name) : IRequest<RegistrationOutcome>;
+```
 
 ## 性能
 
@@ -118,12 +158,6 @@ public sealed class GreetHandler : IRequestHandler<Greet, string>
 | ストリームから1件ずつ読み取る | `StreamAsync` の結果を `await foreach` で列挙する |
 
 `AddZendiator<App>` のように構成に名前を付けると、SendやStreamのパイプラインを明示できます。一つのMediatorでリクエスト送信と通知の両方を使うには、メッセージとハンドラーを含むアセンブリを `AddZendiator` に登録します。[リクエストを送って通知する例](docs/getting-started.ja.md#リクエストを送って通知する)
-
-## 名前付きリクエスト Union
-
-.NET 11とC# 15では、名前付き構成 `AddZendiator<TComposition>` の中で `RequestUnion<TUnion>()` を登録できます。Unionに含める各ケースはpublicかつ非null許容で互いに重ならず、同じ戻り値の型を返すことが条件です。各ケースのハンドラーと必要なパイプラインを型付き `SendAsync` ルートとして登録しておくと、通常の `await mediator.SendAsync(request)` にUnionの値を渡して処理を呼び出せます。Union専用の送信メソッドはなく、空のUnionを渡した場合は `ArgumentException` が発生します。
-
-[名前付きリクエスト Union サンプル](samples/Zendiator.Sample.RequestUnions/)の [Program.cs](samples/Zendiator.Sample.RequestUnions/Program.cs) は、参照型の `RegisterHousehold` と構造体の `ImportHousehold` をまとめた `RegistrationRequest` から共通の `RegistrationOutcome` を返す例です。`RegisterHousehold` と `ImportHousehold` の両方にハンドラーを登録し、`ImportHousehold` にだけ `TrimImportedName` パイプラインを設定しています。`samples/Zendiator.Sample.RequestUnions` ディレクトリで `dotnet run Program.cs` を実行すると動作を確認できます。[1.1.0リリースノート（英語）](docs/release/1.1.0-release-notes.md)
 
 ## ガイド
 
