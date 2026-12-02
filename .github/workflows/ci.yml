@@ -30,6 +30,7 @@ jobs:
           dotnet-version: |
             10.0.403
             10.0.x
+            11.0.x
 
       - name: Record validation environment
         shell: pwsh
@@ -116,12 +117,18 @@ jobs:
           foreach ($project in $projects | Where-Object { $_ -notin $solutionProjects }) {
             [xml]$xml = Get-Content $project -Raw
             $consumesPackage = @($xml.SelectNodes('//PackageReference') | Where-Object { $_.Include -eq 'Zendiator' }).Count -gt 0
-            if ($consumesPackage) {
-              dotnet restore $project --packages $packages --configfile $config
-            } else {
-              dotnet restore $project
+            $projectFile = Get-Item -LiteralPath $project
+            Push-Location -LiteralPath $projectFile.DirectoryName
+            try {
+              if ($consumesPackage) {
+                dotnet restore $projectFile.Name --packages $packages --configfile $config
+              } else {
+                dotnet restore $projectFile.Name
+              }
+              if ($LASTEXITCODE -ne 0) { throw "Additional project restore failed: $project" }
+            } finally {
+              Pop-Location
             }
-            if ($LASTEXITCODE -ne 0) { throw "Additional project restore failed: $project" }
           }
 
       - name: Format check
@@ -130,8 +137,14 @@ jobs:
           $projects = @(git ls-files -- '*.csproj')
           if ($LASTEXITCODE -ne 0 -or $projects.Count -eq 0) { throw 'No tracked C# projects found' }
           foreach ($project in $projects) {
-            dotnet format $project --verify-no-changes --no-restore
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $projectFile = Get-Item -LiteralPath $project
+            Push-Location -LiteralPath $projectFile.DirectoryName
+            try {
+              dotnet format $projectFile.Name --verify-no-changes --no-restore
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } finally {
+              Pop-Location
+            }
           }
 
       - name: Verify package contents
