@@ -268,6 +268,7 @@ try {
         New-Item -ItemType Directory -Path "$probe/Consumer" | Out-Null
         Copy-Item -LiteralPath "$PSScriptRoot/../fixtures/FixHost" -Destination $probe -Recurse
         $hostProject = "$probe/FixHost/FixHost.csproj"
+        Rename-Item -LiteralPath "$hostProject.in" -NewName 'FixHost.csproj'
         $consumer = "$probe/Consumer/Consumer.csproj"
         [xml] $project = Get-Content -LiteralPath "$repo/samples/Zendiator.Sample.GettingStarted/Zendiator.Sample.GettingStarted.csproj" -Raw
         $refs = $project.SelectSingleNode('/Project/ItemGroup[PackageReference]')
