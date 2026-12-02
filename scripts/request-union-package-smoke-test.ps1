@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PackagesDir,
-    [string]$PackageVersion = '1.0.1',
+    [string]$PackageVersion = '1.1.0',
     [string]$DependencySource = 'https://api.nuget.org/v3/index.json',
     [string]$WorkingDir = (Join-Path ([IO.Path]::GetTempPath()) ('zendiator-unions-' + [Guid]::NewGuid().ToString('N'))),
     [ValidateSet('net10.0', 'net11.0')][string[]]$ContractsFramework = @('net10.0', 'net11.0'),

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- Named compositions can register a C# 15 request union on .NET 11 and dispatch each case through its existing typed asynchronous route.
+- .NET 10 and C# 14 remain supported for ordinary requests, notifications and streams.
+
+[Release notes](docs/release/1.1.0-release-notes.md) · [Upgrade guide](docs/upgrading.md)
+
 ## 1.0.1
 
 - Stream cursors use less memory for cancellation. With the existing `[GeneratePooledProducer]` option enabled on the input cursor, reading 1,024 asynchronous items through five middleware stages allocated 1,586 B per operation.

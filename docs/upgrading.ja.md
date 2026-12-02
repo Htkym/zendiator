@@ -1,6 +1,8 @@
-# Zendiator 1.0.1への更新
+# Zendiator 1.1.0 への更新
 
 [English](upgrading.md)
+
+1.0.1 から更新する場合は、各パッケージのバージョンをそろえて利用側のプロジェクトを再ビルドします。.NET 10 と C# 14 のアプリでは、既存のリクエスト定義をそのまま使えます。[名前付きリクエスト Union](../samples/Zendiator.Sample.RequestUnions/) には .NET 11 と C# 15 が必要です。
 
 1.0.0から更新する場合は、利用しているZendiatorパッケージのバージョンをそろえて再ビルドしてください。1.0.1で生成されるMediatorでは、依存先のキャッシュの既定値が `ClosedServiceCacheMode.Auto` に変わります。以前の配置を使うには、構成マーカーの `ClosedServiceCache` に `ClosedServiceCacheMode.Inline` を指定します。[キャッシュの設定](release/known-limitations.md#dependency-capture-and-lifetime)
 
@@ -11,8 +13,8 @@
 Zendiatorを登録するプロジェクトと、`Zendiator.Abstractions` を明示的に参照しているプロジェクトを更新します。次のパスはアプリのプロジェクトに合わせて置き換えてください。パッケージのバージョンを一元管理している場合は、管理元の両方のバージョンを更新します。
 
 ```shell
-dotnet add App/App.csproj package Zendiator --version 1.0.1
-dotnet add Contracts/Contracts.csproj package Zendiator.Abstractions --version 1.0.1
+dotnet add App/App.csproj package Zendiator --version 1.1.0
+dotnet add Contracts/Contracts.csproj package Zendiator.Abstractions --version 1.1.0
 dotnet build App/App.csproj
 ```
 
