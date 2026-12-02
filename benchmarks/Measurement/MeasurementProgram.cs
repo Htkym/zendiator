@@ -19,7 +19,7 @@ if (args is ["--list", "flat"] || args.Contains("--help"))
     BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     return;
 }
-FoundatioRuntimeEvidence.VerifyRuntime();
+MeasurementRuntime.Verify();
 var assemblyName = typeof(Program).Assembly.GetName().Name!;
 if (!File.Exists(assemblyName + ".csproj"))
     throw new InvalidOperationException("Run from the selected benchmark project directory.");
@@ -46,10 +46,6 @@ else
     Environment.SetEnvironmentVariable("COLD_AUDIT_REG", "1");
     await BenchmarkGate.Run(output);
 }
-using var packageLock = JsonDocument.Parse(File.ReadAllText("packages.lock.json"));
-var packageVersions = packageLock.RootElement.GetProperty("dependencies").GetProperty("net10.0")
-    .EnumerateObject().Where(package => package.Value.GetProperty("type").GetString() == "Direct")
-    .ToDictionary(package => package.Name, package => package.Value.GetProperty("resolved").GetString());
 var generatorPath = Path.GetFullPath("../../src/Zendiator.SourceGenerator/bin/Release/netstandard2.0/Zendiator.SourceGenerator.dll");
 ArtifactEvidence.Write(Path.Combine(output, "manifest.json"), new
 {
@@ -63,7 +59,7 @@ ArtifactEvidence.Write(Path.Combine(output, "manifest.json"), new
     generatorSha256 = File.Exists(generatorPath) ? ArtifactEvidence.Hash(generatorPath) : null,
     gateProofSha256 = skipGate ? ArtifactEvidence.Hash(gateProof!) : null,
     diSha256 = ArtifactEvidence.Hash(typeof(Microsoft.Extensions.DependencyInjection.ServiceProvider).Assembly.Location),
-    packageVersions
+    packageVersions = MeasurementRuntime.PackageVersions()
 });
 if (args.Contains("--validate-only"))
     return;
@@ -92,12 +88,12 @@ using (var proof = JsonDocument.Parse(File.ReadAllText(gateProof!)))
         throw new InvalidOperationException("The suite gate does not cover the selected method.");
 }
 Environment.SetEnvironmentVariable("COLD_CAPTURE_CHILD", "1");
-var job = Job.Default.WithId("Comparison").WithWarmupCount(20).WithIterationCount(12)
-    .WithLaunchCount(1).WithIterationTime(TimeInterval.FromMilliseconds(500));
+var job = MeasurementRuntime.Configure(Job.Default.WithId("Comparison").WithWarmupCount(20).WithIterationCount(12)
+    .WithLaunchCount(1).WithIterationTime(TimeInterval.FromMilliseconds(500)));
 if (Environment.GetEnvironmentVariable("COLD_PINNED") == "1")
     job = job.WithAffinity(new IntPtr(1));
 var config = DefaultConfig.Instance.AddJob(job).AddExporter(JsonExporter.Full)
-    .WithArtifactsPath(output).WithOptions(ConfigOptions.KeepBenchmarkFiles)
+    .WithArtifactsPath(output).WithOptions(ConfigOptions.KeepBenchmarkFiles | ConfigOptions.DisableParallelBuild)
     .AddFilter(new SimpleFilter(benchmark => benchmark.Descriptor.Type.Name == selected.Type &&
         benchmark.Descriptor.WorkloadMethod.Name == selected.Method &&
         benchmark.Parameters.Items.Count() == (selected.Lifetime is null ? 0 : 1) +

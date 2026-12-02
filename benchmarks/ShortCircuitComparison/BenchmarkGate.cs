@@ -107,7 +107,7 @@ internal static class BenchmarkGate
             passed = true,
             newSemanticGate = !ConstructionLog.Instrumented,
             shortConstructionDiagnosticsEnabled = ConstructionLog.Instrumented,
-            runtime = "10.0.14",
+            runtime = Environment.Version.ToString(),
             di = "10.0.12",
             coveredCaseIds = ShortRegistration.Peers.Select(peer => "ShortCircuit/" + peer + "/WarmDispatch").ToArray(),
             semanticRecords = rows,

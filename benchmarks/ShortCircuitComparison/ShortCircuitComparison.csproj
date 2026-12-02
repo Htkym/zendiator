@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$(ZendiatorBenchmarkTargetFramework)</TargetFramework>
     <OutputType>Exe</OutputType>
     <RootNamespace>Competitive.ShortCircuit</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>

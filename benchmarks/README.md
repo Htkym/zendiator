@@ -44,4 +44,16 @@ python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ..
 python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ../zendiator-reverse --reverse
 ```
 
+For .NET 11, select SDK 11.0.100 in the measurement checkout's `global.json` and pass `--runtime 11.0.0 --expect-sdk 11.0.100`. Both runtime paths restore from the committed lock files. To continue an interrupted run, repeat the original command with `--resume`.
+
 These commands measure the checked-out code. The 1.0.1 benchmarks used the runtime and source generator included in the release, before the package version was updated. [Source used for the benchmarks](https://github.com/Htkym/zendiator/commit/f2973af7aba8726147a7481961f69f424cae3a78) · [1.0.1 results](results/f2973af-representative-summary.csv) · [1.0.0 prerelease results](results/0d53c53-representative-summary.csv)
+
+## Run the Union comparison
+
+With the .NET 11 SDK selected in the checkout and .NET 11.0.0 installed, run the Union benchmarks from the checkout root.
+
+```powershell
+dotnet run -c Release --project benchmarks/UnionComparison/UnionComparison.csproj -- --filter '*' --artifacts ../zendiator-union --exporters json
+```
+
+The default uses project references. To measure packages, set `ZENDIATOR_BENCH_PACKAGE_FEED` to a flat or hierarchical NuGet directory or a NuGet v3 HTTPS service-index URL, and set `ZENDIATOR_BENCH_PACKAGE_VERSION` to the exact version. The build downloads both Zendiator packages directly from that source and compares their SHA-256 hashes with the archives resolved by restore. [NuGet package download](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-package-download)

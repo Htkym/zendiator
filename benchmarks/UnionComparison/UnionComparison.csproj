@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>15.0</LangVersion>
+    <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion>
+    <RollForward>Disable</RollForward>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Zendiator.Generated.Interceptors</InterceptorsNamespaces>
+    <UseZendiatorBenchmarkPackages Condition="'$(ZENDIATOR_BENCH_PACKAGE_FEED)' != '' and '$(ZENDIATOR_BENCH_PACKAGE_VERSION)' != ''">true</UseZendiatorBenchmarkPackages>
+    <RestoreConfigFile Condition="'$(UseZendiatorBenchmarkPackages)' == 'true'">$(MSBuildThisFileDirectory)PackageFeed.NuGet.Config</RestoreConfigFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="[0.15.8]" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="[10.0.0]" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseZendiatorBenchmarkPackages)' != 'true'">
+    <ProjectReference Include="../../src/Zendiator/Zendiator.csproj" />
+    <ProjectReference Include="../../src/Zendiator.Abstractions/Zendiator.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Zendiator.SourceGenerator/Zendiator.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseZendiatorBenchmarkPackages)' == 'true'">
+    <PackageReference Include="Zendiator" Version="[$(ZENDIATOR_BENCH_PACKAGE_VERSION)]" GeneratePathProperty="true" />
+    <PackageReference Include="Zendiator.Abstractions" Version="[$(ZENDIATOR_BENCH_PACKAGE_VERSION)]" GeneratePathProperty="true" />
+  </ItemGroup>
+  <Target Name="VerifyBenchmarkPackageContent" BeforeTargets="CoreCompile" Condition="'$(UseZendiatorBenchmarkPackages)' == 'true'">
+    <Error Condition="'$(PkgZendiator)' == '' Or '$(PkgZendiator_Abstractions)' == ''"
+           Text="Restore the requested Zendiator benchmark packages before building." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(ZENDIATOR_BENCH_PACKAGE_VERSION)', '\A[0-9][A-Za-z0-9.+-]*\z'))"
+           Text="ZENDIATOR_BENCH_PACKAGE_VERSION must be an exact NuGet version." />
+    <PropertyGroup>
+      <_BenchmarkFeedDownload>$([System.IO.Path]::GetTempPath())zendiator-bench-$([System.Guid]::NewGuid())</_BenchmarkFeedDownload>
+      <_BenchmarkPackageVersion>$([System.IO.Path]::GetFileName('$(PkgZendiator)'))</_BenchmarkPackageVersion>
+    </PropertyGroup>
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; package download Zendiator@$(ZENDIATOR_BENCH_PACKAGE_VERSION) Zendiator.Abstractions@$(ZENDIATOR_BENCH_PACKAGE_VERSION) --prerelease --source candidate --configfile &quot;$(MSBuildThisFileDirectory)PackageFeed.NuGet.Config&quot; --output &quot;$(_BenchmarkFeedDownload)&quot;"
+          WorkingDirectory="$(MSBuildProjectDirectory)"
+          EnvironmentVariables="NUGET_HTTP_CACHE_PATH=$(_BenchmarkFeedDownload)/http" />
+    <ItemGroup>
+      <_BenchmarkFeedPackage Include="$(_BenchmarkFeedDownload)/zendiator/$(_BenchmarkPackageVersion)/zendiator.$(_BenchmarkPackageVersion).nupkg"
+                             RestoredPackage="$(PkgZendiator)/zendiator.$(_BenchmarkPackageVersion).nupkg" />
+      <_BenchmarkFeedPackage Include="$(_BenchmarkFeedDownload)/zendiator.abstractions/$(_BenchmarkPackageVersion)/zendiator.abstractions.$(_BenchmarkPackageVersion).nupkg"
+                             RestoredPackage="$(PkgZendiator_Abstractions)/zendiator.abstractions.$(_BenchmarkPackageVersion).nupkg" />
+    </ItemGroup>
+    <GetFileHash Files="@(_BenchmarkFeedPackage)">
+      <Output TaskParameter="Items" ItemName="_HashedBenchmarkFeedPackage" />
+    </GetFileHash>
+    <VerifyFileHash File="%(_HashedBenchmarkFeedPackage.RestoredPackage)" Hash="%(_HashedBenchmarkFeedPackage.FileHash)" />
+    <RemoveDir Directories="$(_BenchmarkFeedDownload)" />
+    <OnError ExecuteTargets="RemoveFailedBenchmarkPackageDownloads" />
+  </Target>
+  <Target Name="RemoveFailedBenchmarkPackageDownloads" Condition="'$(_BenchmarkFeedDownload)' != ''">
+    <RemoveDir Directories="$(_BenchmarkFeedDownload)" />
+  </Target>
+</Project>

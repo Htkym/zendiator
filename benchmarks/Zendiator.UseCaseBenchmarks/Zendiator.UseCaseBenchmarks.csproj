@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Zendiator.CompetitiveBenchmarks</RootNamespace><BuildInParallel>false</BuildInParallel><OutputType>Exe</OutputType><DefineConstants>$(DefineConstants);MATCHED_SCOPED</DefineConstants>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$(ZendiatorBenchmarkTargetFramework)</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Zendiator/Zendiator.csproj" />
     <ProjectReference Include="../../src/Zendiator.SourceGenerator/Zendiator.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <Compile Include="../Measurement/RuntimeEvidence.cs" Link="RuntimeEvidence.cs" />
     <PackageReference Include="MediatR" Version="[15.0.0]" />
     <PackageReference Include="Mediator.SourceGenerator" Version="[3.0.2]" PrivateAssets="all" />
     <PackageReference Include="Mediator.Abstractions" Version="[3.0.2]" />

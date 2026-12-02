@@ -2,12 +2,22 @@
   <!-- Layer over the repo root policy (MSBuild imports only the nearest
        Directory.Build.props, so re-import the parent explicitly). -->
   <Import Project="$(MSBuildThisFileDirectory)../Directory.Build.props" />
+  <PropertyGroup>
+    <ZendiatorBenchmarkTargetFramework Condition="'$(ZendiatorBenchmarkRuntime)' == '11.0.0'">net11.0</ZendiatorBenchmarkTargetFramework>
+    <ZendiatorBenchmarkTargetFramework Condition="'$(ZendiatorBenchmarkTargetFramework)' == ''">net10.0</ZendiatorBenchmarkTargetFramework>
+    <NuGetLockFilePath Condition="'$(ZendiatorBenchmarkTargetFramework)' == 'net11.0'">$(MSBuildProjectDirectory)/packages.net11.0.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(ZendiatorFormalMeasurement)' == 'true'">
-    <RuntimeFrameworkVersion>10.0.14</RuntimeFrameworkVersion>
+    <RuntimeFrameworkVersion>$(ZendiatorBenchmarkRuntime)</RuntimeFrameworkVersion>
+    <RuntimeFrameworkVersion Condition="'$(RuntimeFrameworkVersion)' == ''">10.0.14</RuntimeFrameworkVersion>
     <RollForward>Disable</RollForward>
     <ServerGarbageCollection>false</ServerGarbageCollection>
+    <RestoreLockedMode>true</RestoreLockedMode>
   </PropertyGroup>
-  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Measurement/BenchmarkJob.cs" Link="BenchmarkJob.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0' Or '$(ZendiatorBenchmarkRuntime)' == '11.0.0'">
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="[10.0.15]" />
   </ItemGroup>
 </Project>

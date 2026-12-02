@@ -21,6 +21,8 @@ from artifact_gate import (PROTOCOL as ARTIFACT_GATE_PROTOCOL, ensure_artifact_g
 PROJECT = Path(__file__).resolve().parent
 REPO = PROJECT.parent.parent
 PROFILE = "Release; affinity 1; 20 warmup; 12 measurement; 500 ms requested iteration; 1 launch"
+DEFAULT_RUNTIME = "10.0.14"
+RUNTIMES = {"10.0.14": ("net10.0", "10.0.404"), "11.0.0": ("net11.0", "11.0.100")}
 
 
 def command(args, cwd=REPO):
@@ -52,21 +54,37 @@ def check_project_discovery(projects=(PROJECT,)):
                              f"found: {found}. Remove duplicate benchmark projects from that directory.")
 
 
-def check_binary_identity(session):
+def benchmark_output(project, framework):
+    return project / "bin" / "Release" / framework
+
+
+def build_paths(project, framework):
+    targets = read(project / "obj/project.assets.json")["targets"][framework]
+    product = next((entry for name, entry in targets.items()
+                    if name.split("/", 1)[0].casefold() == "zendiator" and entry["type"] == "project"), None)
+    product_version = product["framework"].removeprefix(".NETCoreApp,Version=v") if product else ""
+    if not re.fullmatch(r"\d+\.\d+", product_version):
+        raise ValueError(f"Could not resolve the Zendiator project target for {project} ({framework})")
+    return {
+        "runtimeSha256": REPO / "src/Zendiator/bin/Release" / ("net" + product_version) / "Zendiator.dll",
+        "benchmarkSha256": benchmark_output(project, framework) / (consumer_name(project) + ".dll"),
+        "generatorSha256": REPO / "src/Zendiator.SourceGenerator/bin/Release/netstandard2.0/Zendiator.SourceGenerator.dll",
+    }
+
+
+def check_binary_identity(session, framework):
     builds = session.get("builds", {"usecase": session})
     for suite, built in builds.items():
         project = project_for({"Project": suite})
-        paths = (("runtimeSha256", REPO / "src/Zendiator/bin/Release/net10.0/Zendiator.dll"),
-                 ("benchmarkSha256", project / ("bin/Release/net10.0/" + consumer_name(project) + ".dll")),
-                 ("generatorSha256", REPO / "src/Zendiator.SourceGenerator/bin/Release/netstandard2.0/Zendiator.SourceGenerator.dll"))
-        if any((sha(path) if filesystem_path(path).exists() else None) != built[key] for key, path in paths):
+        if any((sha(path) if filesystem_path(path).exists() else None) != built[key]
+               for key, path in build_paths(project, framework).items()):
             raise ValueError("Built DLL identity changed")
 
 
-def check_shared_binary_identity(projects, session, resume=False):
+def check_shared_binary_identity(projects, session, resume=False, framework=RUNTIMES[DEFAULT_RUNTIME][0]):
     copies = {}
     for suite, project in projects.items():
-        root = resolve_path(project / "bin/Release/net10.0")
+        root = resolve_path(benchmark_output(project, framework))
         if not filesystem_path(root).is_dir():
             raise ValueError(f"Missing selected project build output: {suite}: rootPath={root}")
         for path in glob_paths(root, "*"):
@@ -195,19 +213,17 @@ def check_resume_ownership(output):
                 check_abandoned(ordinary_path(case_dir))
 
 
-def clean_env():
-    env = os.environ.copy()
-    for name in ("COLD_RUN", "COLD_MATRIX_FILE", "COLD_PINNED",
-                 "COLD_EXPECT_CHILD_Z_SHA", "COLD_SKIP_GATE", "COLD_GATE_PROOF", "COLD_SINGLE_CASE"):
-        env.pop(name, None)
-    return env
+def clean_env(*excluded):
+    names = {name.casefold() for name in (
+        "COLD_RUN", "COLD_MATRIX_FILE", "COLD_PINNED", "COLD_EXPECT_CHILD_Z_SHA",
+        "COLD_SKIP_GATE", "COLD_GATE_PROOF", "COLD_SINGLE_CASE", "ZendiatorBenchmarkRuntime", *excluded)}
+    return {name: value for name, value in os.environ.items() if name.casefold() not in names}
 
 
-def build_env():
-    env = clean_env()
-    env.update(MSBUILDDISABLENODEREUSE="1", DOTNET_CLI_USE_MSBUILD_SERVER="0", UseSharedCompilation="false",
-               ZendiatorFormalMeasurement="true")
-    return env
+def measurement_env(runtime):
+    settings = dict(MSBUILDDISABLENODEREUSE="1", DOTNET_CLI_USE_MSBUILD_SERVER="0", UseSharedCompilation="false",
+                    ZendiatorFormalMeasurement="true", ZendiatorBenchmarkRuntime=runtime, DOTNET_ROLL_FORWARD="Disable")
+    return clean_env("RuntimeFrameworkVersion", *settings) | settings
 
 
 def gate_valid(path, expected=389):
@@ -215,6 +231,11 @@ def gate_valid(path, expected=389):
         return False
     records = read(path)
     return len(records) == expected and all(row.get("status") == "Passed" for row in records)
+
+
+def check_runtime(evidence, expected, path):
+    if evidence.get("runtime") != expected:
+        raise ValueError(f"Expected runtime {expected}, found {evidence.get('runtime')}: {path}")
 
 
 def check_case(row, attempt, session, require_artifact_gate=True):
@@ -250,6 +271,7 @@ def check_case(row, attempt, session, require_artifact_gate=True):
     if identity(result_case) != identity(row["Case"]):
         raise ValueError(f"BDN JSON differs from selected case: {reports[0]}")
     child = read(children[0])
+    check_runtime(child, session["runtime"], children[0])
     assemblies = {assembly["name"]: assembly["sha256"] for assembly in child["assemblies"]}
     if len(assemblies) != len(child["assemblies"]) or any(not digest for digest in assemblies.values()):
         raise ValueError(f"Duplicate assembly names or missing child SHA: {children[0]}")
@@ -257,14 +279,13 @@ def check_case(row, attempt, session, require_artifact_gate=True):
     if len(hashes) != 1 or not hashes[0]:
         raise ValueError(f"Missing child product SHA: {children[0]}")
     manifest = read(attempt / "manifest.json")
+    check_runtime(manifest, session["runtime"], attempt / "manifest.json")
     if (manifest["runtimeSha256"] != session["runtimeSha256"] or
         manifest["assemblySha256"] != session["benchmarkSha256"] or
         manifest["generatorSha256"] != session["generatorSha256"] or
         manifest["gateProofSha256"] != session["gateSha256"][attempt.parents[2].name] or
-        manifest["runtime"] != session["runtime"] or
-        manifest["diSha256"] != session["diSha256"] or
-        child["runtime"] != session["runtime"]):
-        raise ValueError(f"Runtime, benchmark, generator, DI, or gate identity changed: {attempt}")
+        manifest["diSha256"] != session["diSha256"]):
+        raise ValueError(f"Product, benchmark, generator, DI, or gate identity changed: {attempt}")
     record = {"attempt": attempt.name, "case": row["Case"], "childSha256": hashes[0],
               "childAssemblies": assemblies, "reportSha256": sha(reports[0]),
               "childEvidenceSha256": sha(children[0])}
@@ -353,7 +374,7 @@ def finish_group(run, plan, cases, session):
     return next(iter(hashes))
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--group", choices=("custom",), default="custom")
     parser.add_argument("--matrix", type=Path, default=PROJECT.parent / "representative.json", help="Comparison matrix (defaults to the 14 representative cases)")
@@ -362,8 +383,17 @@ def main():
     parser.add_argument("--reverse", action="store_true", help="Run the complete case plan in reverse order")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--max-cases", type=int, help="Stop after this many completed cases; leave a resumable partial run")
-    parser.add_argument("--expect-sdk", default="10.0.404")
-    args = parser.parse_args()
+    parser.add_argument("--runtime", choices=RUNTIMES, default=DEFAULT_RUNTIME, help="Exact .NET runtime (default: %(default)s)")
+    parser.add_argument("--expect-sdk", help="Exact SDK version (defaults to 10.0.404 or 11.0.100 for the selected runtime)")
+    args = parser.parse_args(argv)
+    if args.expect_sdk is None:
+        args.expect_sdk = RUNTIMES[args.runtime][1]
+    return args
+
+
+def main():
+    args = parse_args()
+    framework = RUNTIMES[args.runtime][0]
     group = args.group
     matrix = resolve_path(args.matrix)
     cases = [normalize_case(case) for case in read(matrix)]
@@ -395,7 +425,7 @@ def main():
         raise ValueError(f"Output already exists: {output}")
     else:
         filesystem_path(output).mkdir(parents=True)
-    current = {"revision": command(["git", "rev-parse", "HEAD"]), "sdk": sdk,
+    current = {"revision": command(["git", "rev-parse", "HEAD"]), "sdk": sdk, "runtime": ".NET " + args.runtime,
                "sourceDigest": source_digest(), "groups": [group],
                "matrixSha256": {group: sha(matrix)},
                "profile": PROFILE, "reverse": args.reverse, "artifactGateProtocol": ARTIFACT_GATE_PROTOCOL,
@@ -405,26 +435,27 @@ def main():
         if not session.get("sessionId"):
             raise ValueError("No session identity for exact-child artifact proofs; cannot resume")
         if any(session.get(key) != value for key, value in current.items()):
-            raise ValueError("Revision, SDK, source, group, or matrix changed; cannot resume")
+            raise ValueError("Revision, SDK, runtime, source, group, or matrix changed; cannot resume")
     else:
         session = dict(current)
         session["sessionId"] = uuid.uuid4().hex
         session["builds"] = {}
+        build_flags = ["--disable-build-servers", "-p:UseSharedCompilation=false",
+                       "-p:ZendiatorFormalMeasurement=true", "-nodeReuse:false"]
         for suite, project in selected_projects.items():
             project_file = project / (consumer_name(project) + ".csproj")
             build_output = output / "builds" / suite
-            run_logged(["dotnet", "restore", str(project_file), "--locked-mode",
-                        "--disable-build-servers", "-p:UseSharedCompilation=false", "-p:ZendiatorFormalMeasurement=true", "-nodeReuse:false"], build_output / "restore.log", build_env(), cwd=project)
-            run_logged(["dotnet", "build", str(project_file), "-c", "Release", "--no-restore",
-                        "--disable-build-servers", "-p:UseSharedCompilation=false", "-p:ZendiatorFormalMeasurement=true", "-nodeReuse:false"], build_output / "build.log", build_env(), cwd=project)
-            generator = REPO / "src/Zendiator.SourceGenerator/bin/Release/netstandard2.0/Zendiator.SourceGenerator.dll"
+            env = measurement_env(args.runtime)
+            run_logged(["dotnet", "restore", str(project_file), "--locked-mode", *build_flags],
+                       build_output / "restore.log", env, cwd=project)
+            run_logged(["dotnet", "build", str(project_file), "-c", "Release", "--no-restore", *build_flags],
+                       build_output / "build.log", env, cwd=project)
             session["builds"][suite] = {
-                "runtimeSha256": sha(REPO / "src/Zendiator/bin/Release/net10.0/Zendiator.dll"),
-                "benchmarkSha256": sha(project / ("bin/Release/net10.0/" + consumer_name(project) + ".dll")),
-                "generatorSha256": sha(generator) if filesystem_path(generator).exists() else None}
+                key: sha(path) if key != "generatorSha256" or filesystem_path(path).exists() else None
+                for key, path in build_paths(project, framework).items()}
         write_json(output / "session.json", session)
-    check_binary_identity(session)
-    check_shared_binary_identity(selected_projects, session, args.resume)
+    check_binary_identity(session, framework)
+    check_shared_binary_identity(selected_projects, session, args.resume, framework)
     write_json(output / "session.json", session)
 
     completed_count = 0
@@ -445,9 +476,10 @@ def main():
         if not gate_valid(proof, expected):
             if filesystem_path(proof).exists():
                 raise ValueError(f"Existing gate evidence is invalid: {proof}")
-            env = clean_env()
+            env = measurement_env(args.runtime)
             env.update(COLD_RUN=str(gate_output), COLD_PINNED="1", COLD_EXPECT_CHILD_Z_SHA="SKIP")
-            run_logged(["dotnet", str(project / ("bin/Release/net10.0/" + consumer_name(project) + ".dll")), "--validate-only"], gate_output / "gate.log", env, cwd=project)
+            dll = benchmark_output(project, framework) / (consumer_name(project) + ".dll")
+            run_logged(["dotnet", str(dll), "--validate-only"], gate_output / "gate.log", env, cwd=project)
             if not gate_valid(proof, expected):
                 raise ValueError(f"Correctness gate failed: {gate_output}")
         gate_manifest = read(gate_output / "manifest.json")
@@ -456,12 +488,10 @@ def main():
             gate_manifest["assemblySha256"] != built["benchmarkSha256"] or
             gate_manifest["generatorSha256"] != built["generatorSha256"]):
             raise ValueError(f"Gate DLL identity differs from built DLL: {gate_output}")
-        if gate_manifest["runtime"] != ".NET 10.0.14":
-            raise ValueError("All selected suites require the pinned .NET 10.0.14 runtime")
-        for key, value in (("runtime", gate_manifest["runtime"]), ("diSha256", gate_manifest["diSha256"])):
-            if key in session and session[key] != value:
-                raise ValueError(f"Gate {key} changed during measurement")
-            session[key] = value
+        check_runtime(gate_manifest, session["runtime"], gate_output / "manifest.json")
+        if session.get("diSha256", gate_manifest["diSha256"]) != gate_manifest["diSha256"]:
+            raise ValueError("Gate diSha256 changed during measurement")
+        session["diSha256"] = gate_manifest["diSha256"]
         session.setdefault("gateSha256", {})
         gate_key = group + ":" + suite
         proof_sha = sha(proof)
@@ -482,7 +512,7 @@ def main():
             command(["git", "rev-parse", "HEAD"]) != session["revision"] or
             command(["dotnet", "--version"]) != session["sdk"]):
             raise ValueError("Source or SDK changed during measurement")
-        check_binary_identity(session)
+        check_binary_identity(session, framework)
         check_abandoned(case_dir)
         filesystem_path(case_dir).mkdir(parents=True, exist_ok=True)
         attempt = case_dir / f"attempt-{len(list(glob_paths(case_dir, 'attempt-*'))) + 1:04d}"
@@ -491,11 +521,11 @@ def main():
         write_json(one_case, [row["Case"]])
         suite = suite_name(row["Case"])
         project = selected_projects[suite]
-        env = clean_env()
+        env = measurement_env(args.runtime)
         env.update(COLD_RUN=str(attempt), COLD_MATRIX_FILE=str(one_case), COLD_PINNED="1",
-                   COLD_SKIP_GATE="1", COLD_SINGLE_CASE="1", COLD_GATE_PROOF=str(proofs[suite]), COLD_EXPECT_CHILD_Z_SHA="SKIP",
-                   ZendiatorFormalMeasurement="true")
-        benchmark_args = ["dotnet", str(project / ("bin/Release/net10.0/" + consumer_name(project) + ".dll")), "--filter", "*"]
+                   COLD_SKIP_GATE="1", COLD_SINGLE_CASE="1", COLD_GATE_PROOF=str(proofs[suite]), COLD_EXPECT_CHILD_Z_SHA="SKIP")
+        dll = benchmark_output(project, framework) / (consumer_name(project) + ".dll")
+        benchmark_args = ["dotnet", str(dll), "--filter", "*"]
         run_logged(benchmark_args, attempt / "run.log", env, cwd=project)
         check_case(row, attempt, session, require_artifact_gate=False)
         ensure_artifact_gate(row, attempt, session, project, run_logged, clean_env)

@@ -4,6 +4,7 @@ using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Running;
 using BenchmarkDotNet.Filters;
 using Competitive;
+using Competitive.FoundatioRelease;
 using Perfolizer.Horology;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -39,6 +40,8 @@ if (args.Contains("--help"))
     BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     return;
 }
+if (Environment.GetEnvironmentVariable("ZendiatorBenchmarkRuntime") is not null)
+    MeasurementRuntime.Verify();
 var output = Path.GetFullPath(Environment.GetEnvironmentVariable("COLD_RUN") ?? Path.Combine("..", "..", ".local", "benchmarks", "explore"));
 Directory.CreateDirectory(output);
 Environment.SetEnvironmentVariable("COLD_EVIDENCE_DIR", output);
@@ -78,17 +81,15 @@ else
     }
     Console.WriteLine($"Correctness passed: {Correctness.Results.Count} checks.");
 }
-var hashes = Directory.EnumerateFiles(".").Where(p => Path.GetExtension(p) is ".cs" or ".csproj" or ".ps1" || Path.GetFileName(p) == "packages.lock.json")
+var hashes = Directory.EnumerateFiles(".").Where(p => Path.GetExtension(p) is ".cs" or ".csproj" or ".ps1")
+    .Append(MeasurementRuntime.PackageLockPath)
     .Select(p => new { path = p, sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p))) });
-var generated = Directory.Exists(Path.Combine("obj", "Release", "net10.0", "generated"))
-    ? Directory.EnumerateFiles(Path.Combine("obj", "Release", "net10.0", "generated"), "*.cs", SearchOption.AllDirectories)
+var generatedDirectory = Path.Combine("obj", "Release", MeasurementRuntime.TargetFramework, "generated");
+var generated = Directory.Exists(generatedDirectory)
+    ? Directory.EnumerateFiles(generatedDirectory, "*.cs", SearchOption.AllDirectories)
         .Select(p => new { path = p, sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p))) })
     : [];
 var generatorPath = Path.GetFullPath(Path.Combine("..", "..", "src", "Zendiator.SourceGenerator", "bin", "Release", "netstandard2.0", "Zendiator.SourceGenerator.dll"));
-using var packageLock = JsonDocument.Parse(File.ReadAllText("packages.lock.json"));
-var packageVersions = packageLock.RootElement.GetProperty("dependencies").GetProperty("net10.0")
-    .EnumerateObject().Where(package => package.Value.GetProperty("type").GetString() == "Direct")
-    .ToDictionary(package => package.Name, package => package.Value.GetProperty("resolved").GetString());
 File.WriteAllText(Path.Combine(output, "manifest.json"), JsonSerializer.Serialize(new
 {
     startedUtc = DateTimeOffset.UtcNow,
@@ -98,7 +99,7 @@ File.WriteAllText(Path.Combine(output, "manifest.json"), JsonSerializer.Serializ
     source = "current checked-out Zendiator workspace; see source and runtime hashes",
     processId = Environment.ProcessId,
     runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
-    packageVersions,
+    packageVersions = MeasurementRuntime.PackageVersions(),
     runtimeSha256 = runtimeHash,
     expectedChildRuntimeSha256 = expectedChildRuntimeHash,
     gateProofSha256 = skipGate ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(gateProof!))) : null,
@@ -122,13 +123,14 @@ if (Environment.GetEnvironmentVariable("COLD_SINGLE_CASE") != "1" || matrix.Leng
     throw new InvalidOperationException("The shared driver must select one case after its suite gate.");
 var selected = matrix[0];
 Environment.SetEnvironmentVariable("COLD_CAPTURE_CHILD", "1");
-var job = Job.Default.WithId("Comparison").WithWarmupCount(20).WithIterationCount(12)
-    .WithLaunchCount(1).WithIterationTime(TimeInterval.FromMilliseconds(500));
+var job = MeasurementRuntime.Configure(Job.Default.WithId("Comparison").WithWarmupCount(20).WithIterationCount(12)
+    .WithLaunchCount(1).WithIterationTime(TimeInterval.FromMilliseconds(500)));
 if (Environment.GetEnvironmentVariable("COLD_PINNED") == "1")
     job = job.WithAffinity(new IntPtr(1));
 var config = DefaultConfig.Instance.AddJob(job).AddExporter(JsonExporter.Full)
     .WithArtifactsPath(output)
-    .WithOrderer(new InterleavedOrderer()).WithOptions(ConfigOptions.JoinSummary | ConfigOptions.KeepBenchmarkFiles)
+    .WithOrderer(new InterleavedOrderer())
+    .WithOptions(ConfigOptions.JoinSummary | ConfigOptions.KeepBenchmarkFiles | ConfigOptions.DisableParallelBuild)
     .AddFilter(new SimpleFilter(benchmark => benchmark.Descriptor.Type.Name == selected.Type &&
         benchmark.Descriptor.WorkloadMethod.Name == selected.Method &&
         benchmark.Parameters.Items.Count() == (selected.Lifetime is null ? 0 : 1) +
