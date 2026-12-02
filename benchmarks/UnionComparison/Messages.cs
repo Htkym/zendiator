@@ -18,7 +18,10 @@ public readonly record struct ResponseRequest(int Value, bool Succeeds) : IReque
 [Handler]
 public sealed class SuccessHandler : IRequestHandler<SuccessRequest, int>
 {
-    public int Calls { get; private set; }
+    public int Calls
+    {
+        get; private set;
+    }
 
     public ValueTask<int> HandleAsync(SuccessRequest request, CancellationToken token)
     {
@@ -30,7 +33,10 @@ public sealed class SuccessHandler : IRequestHandler<SuccessRequest, int>
 [Handler]
 public sealed class FailureHandler : IRequestHandler<FailureRequest, int>
 {
-    public int Calls { get; private set; }
+    public int Calls
+    {
+        get; private set;
+    }
 
     public ValueTask<int> HandleAsync(FailureRequest request, CancellationToken token)
     {
@@ -42,8 +48,14 @@ public sealed class FailureHandler : IRequestHandler<FailureRequest, int>
 [Handler]
 public sealed class ResponseHandler : IRequestHandler<ResponseRequest, ResponseChoice>
 {
-    public int Calls { get; private set; }
-    internal Action<object?>? CaptureResponse { get; set; }
+    public int Calls
+    {
+        get; private set;
+    }
+    internal Action<object?>? CaptureResponse
+    {
+        get; set;
+    }
 
     public ValueTask<ResponseChoice> HandleAsync(ResponseRequest request, CancellationToken token)
     {
