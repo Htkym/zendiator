@@ -1,0 +1,3330 @@
+{
+  "schemaVersion": 1,
+  "releaseVersion": "1.1.0",
+  "candidate": {
+    "commit": "290b7a5737f1d20e323444fd51481df0f79c44b5",
+    "sourceTree": "aea293861730d28f1d95a6d16a70f6f5b761379e",
+    "benchmarkTree": "f8ace059dbd8c6089f1f04e819ffa09676efcdd5",
+    "build": "source build of the adopted product candidate"
+  },
+  "conditions": {
+    "benchmarkDotNet": "0.15.8",
+    "os": "Windows",
+    "architecture": "X64",
+    "cpuModels": [
+      "Intel Core Ultra 7 258V"
+    ],
+    "configuration": "Release",
+    "jit": "default",
+    "gc": "concurrent workstation",
+    "memoryDiagnoser": true,
+    "affinityMask": 1,
+    "launchCount": 1,
+    "warmupCount": 20,
+    "measurementIterationCount": 12,
+    "requestedIterationMilliseconds": 500,
+    "coldHookInvocations": 16384,
+    "coldHookUnroll": 1
+  },
+  "libraries": {
+    "Zendiator": {
+      "name": "Zendiator",
+      "version": "1.1.0"
+    },
+    "Immediate": {
+      "name": "Immediate.Handlers",
+      "version": "4.3.0"
+    },
+    "MediatRHistorical": {
+      "name": "MediatR",
+      "version": "15.0.0"
+    },
+    "Mediator": {
+      "name": "Mediator",
+      "version": "3.0.2"
+    },
+    "DispatchR": {
+      "name": "DispatchR.Mediator",
+      "version": "2.3.1"
+    },
+    "Foundatio": {
+      "name": "Foundatio.Mediator",
+      "version": "1.3.3"
+    }
+  },
+  "provenance": {
+    "acceptedComparisonSha256": "9f528091e8c19235ac0d5bed924161f5e343caa5831fc20d5db39320c3acaeca",
+    "historicalComparisonSha256": "38d48235dfee5cf8711bc5fdb2c287685ccc3bcbf318fd1116cb1228e2892386",
+    "measurementPlanSha256": "16a44b7101ff46b1ab1eb32d9bfafb2daeeee701c3470f180097ba130c233fb0",
+    "directionalCells": {
+      "reused": 45,
+      "completed-initial-and-followup": 1,
+      "archived-initial-completed-followup": 10
+    },
+    "firstPair": {
+      "runtime": "11.0.0",
+      "direction": "forward",
+      "workload": [
+        "Stream5",
+        "EarlyBreak",
+        null,
+        16,
+        false
+      ],
+      "order": [
+        "Immediate",
+        "Zendiator"
+      ],
+      "initialOrdinals": [
+        58,
+        61
+      ]
+    }
+  },
+  "aggregation": {
+    "direction": "Equal mean of initial and follow-up when both were retained; otherwise initial.",
+    "table": "Within each runtime, take the arithmetic mean of the two directional values for each metric before rounding.",
+    "reportSha256": "Reports are listed in observation order, initial and then follow-up when present.",
+    "unavailable": "null denotes an inapplicable benchmark, distinct from a measured zero."
+  },
+  "workloadLabels": [
+    {
+      "workload": [
+        "Send0",
+        "Typed",
+        "Scoped",
+        null,
+        null
+      ],
+      "en": "Send, 0 stages",
+      "ja": "Send / Behavior 0"
+    },
+    {
+      "workload": [
+        "Send5",
+        "Typed",
+        "Scoped",
+        null,
+        null
+      ],
+      "en": "Send, 5 stages",
+      "ja": "Send / Behavior 5"
+    },
+    {
+      "workload": [
+        "Send0",
+        "ResolveSend",
+        "Scoped",
+        null,
+        null
+      ],
+      "en": "Resolve again in the same scope and send, 0 stages",
+      "ja": "同一スコープで再取得してSend / Behavior 0"
+    },
+    {
+      "workload": [
+        "Send5",
+        "ResolveSend",
+        "Scoped",
+        null,
+        null
+      ],
+      "en": "Resolve again in the same scope and send, 5 stages",
+      "ja": "同一スコープで再取得してSend / Behavior 5"
+    },
+    {
+      "workload": [
+        "Send5",
+        "ScopeK1",
+        "Scoped",
+        null,
+        null
+      ],
+      "en": "Create a scope, send once and dispose, 5 stages",
+      "ja": "新規スコープで1回Sendして破棄 / Behavior 5"
+    },
+    {
+      "workload": [
+        "Notification16",
+        "Dispatch",
+        null,
+        null,
+        null
+      ],
+      "en": "Notify 16 synchronous subscribers",
+      "ja": "Notification / 16 subscribers / 同期"
+    },
+    {
+      "workload": [
+        "Stream5",
+        "Full",
+        null,
+        1024,
+        false
+      ],
+      "en": "Stream, all 1,024 items, 5 stages, sync",
+      "ja": "Stream 1,024件 / Behavior 5 / 同期"
+    },
+    {
+      "workload": [
+        "Stream5",
+        "Full",
+        null,
+        1024,
+        true
+      ],
+      "en": "Stream, all 1,024 items, 5 stages, async",
+      "ja": "Stream 1,024件 / Behavior 5 / 非同期"
+    },
+    {
+      "workload": [
+        "Stream5",
+        "EarlyBreak",
+        null,
+        16,
+        false
+      ],
+      "en": "Stream, 1 of 16 items, 5 stages, sync",
+      "ja": "Stream途中終了 / 16件入力 / Behavior 5 / 同期"
+    },
+    {
+      "workload": [
+        "Stream5",
+        "EarlyBreak",
+        null,
+        16,
+        true
+      ],
+      "en": "Stream, 1 of 16 items, 5 stages, async",
+      "ja": "Stream途中終了 / 16件入力 / Behavior 5 / 非同期"
+    },
+    {
+      "workload": [
+        "ShortCircuit",
+        "WarmDispatch",
+        null,
+        null,
+        null
+      ],
+      "en": "Short-circuit at first of 3 stages, warm",
+      "ja": "Behavior短絡 / 3段 / 繰り返し"
+    },
+    {
+      "workload": [
+        "Hooks",
+        "FirstSend",
+        null,
+        null,
+        null
+      ],
+      "en": "Async hooks, successful first call",
+      "ja": "非同期Hook成功 / 初回"
+    },
+    {
+      "workload": [
+        "Hooks",
+        "WarmSend",
+        null,
+        null,
+        null
+      ],
+      "en": "Async hooks, successful warm call",
+      "ja": "非同期Hook成功 / 繰り返し"
+    },
+    {
+      "workload": [
+        "Hooks",
+        "ColdOuterFailure",
+        null,
+        null,
+        null
+      ],
+      "en": "Async hooks, outer hook fails on first call",
+      "ja": "非同期Hook失敗 / 初回・外側"
+    }
+  ],
+  "runtimes": {
+    "10.0.14": {
+      "sdk": "10.0.404",
+      "workloads": [
+        {
+          "workload": [
+            "Send0",
+            "Typed",
+            "Scoped",
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 1.8617462632779727,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "17298d139587b023dcb5427672f31169b8ec7feb23364ecf0e1c7457b95db320"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 9.947225366317767,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "14d17a7e235131b258d4ca597fdf6da21aae27a8d35ece5ef3c84407ba1c3165"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 41.725109748955994,
+                "bytesPerOp": 200.0,
+                "reportSha256": [
+                  "5d0906ba51033a01dcbb13de5bd76f57c20aa7f4db93caa734496f8521db1c2c"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 42.327983075278375,
+                "bytesPerOp": 64.0,
+                "reportSha256": [
+                  "7469e6dd8923467302a42be8b0482ca1670129e9b7d2e4f56b09da6f62bd7765"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 29.1912684451473,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "eb1c36a14f59f3f1a8e1d8386223e85e0c257b18191da7e634b73c425b2335a3"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 32.22878708305651,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "ae63d3eaf65c9d1307f3e4f1d6616532eab07902ebe2301e11dbbdbc82055ce9"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 1.8867573083563551,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "0f6323c7cd81eeef9b073afb52afb43c831c80e511ed5b27088e0e69fb57ae91"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 9.372289099010406,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "dd2ccc40ca46634925ef902305980b443464261eb9fe035605caca2a9ef894dd"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 42.60299896204993,
+                "bytesPerOp": 200.0,
+                "reportSha256": [
+                  "20d7118968d5a9856c41287db14e7f945afe24ea33bd8990a70fa1252cc3426c"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 49.46185209563643,
+                "bytesPerOp": 64.0,
+                "reportSha256": [
+                  "890f14a1cbc7cd364ca31c7faa63fc73c8b4d605b8a6ecdbc70399013d6117d8"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 32.21831752929977,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "69ddf975af70b3f8d4fb08da67627c2438e7e90270d8e8f9f6bc1af2978a2993"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 31.18793802162355,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "504b660ec206d729eff0ec1d9f63b11d22f17454a45c92bc0db499f39967fd7a"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Send5",
+            "Typed",
+            "Scoped",
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 5.808328372668904,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "38afe7fb96f5a3361772f3782c513b52216565b95750907fcabcda5fb015b5ac"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 16.72590470175994,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "be5c2dffed2d5c0aa7486b8bd73e737e36c95fb204ceb94a743bb2cff83a84dd"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 148.87859215187228,
+                "bytesPerOp": 1016.0,
+                "reportSha256": [
+                  "7642179ebd368d8e02da3a40b070942c57611c2ded806edb2916c2fa4721c10f"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 94.92898106835031,
+                "bytesPerOp": 544.0,
+                "reportSha256": [
+                  "0d3a3f7e454060ada72700841f185af1f689f1933caed6e31b5abc25f043e252"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 38.69461123306643,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "1dc346760e5b966f50b78caa7087ec5c39af9c8adeee782df6e6b74cf2760b17"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 175.0321490873891,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "43bf32963d480fbbbd9cf0692a0fed4171b5fec878d47fdcb1f0372a42a59d48"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 6.209826166905142,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "22ddc764be3e0056185f8e064b5b088a003b54406e0d64bea1a6c81d1a3d1185"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 17.271875920248053,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "309742ea8a66e1b4b5c2ccda1fd44673e1b74d1fc7087fc303815ec48e62f442"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 154.26157745290334,
+                "bytesPerOp": 1016.0,
+                "reportSha256": [
+                  "3c969dd6d5bfd9e77d7125c4c900f1292b47526daa62d79ee2fe939efcbbb461"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 94.36042720458285,
+                "bytesPerOp": 544.0,
+                "reportSha256": [
+                  "957f0a841e9924a8968d069d19c77e82e9b922324da216bda04181df47e4abc4"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 39.46695033925173,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "3619bb9220c3d9a99d6a7e238de789c13ef0fe595adb91f850a0f707a59492a4"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 166.31809591352524,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "4a2114b81ead7cff50b982600be8b8668f101e841dee8ea8c6d2a719f370b62f"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Send0",
+            "ResolveSend",
+            "Scoped",
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 29.576236601363746,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "9a7c59f29254b9cf5ed267f79c2e81960321907ef00bd223a3312612dccfcfdf",
+                  "a93779ca31f1548bd4e7992a95b79cb49f21129e38e5ffb5d7bf53e64ce06801"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 41.457043167372674,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "222f6a56b0d8c35854504c5daf03278b790e62a8b7b9fc2bb63351218d00c307",
+                  "f353d20c45a564fb3e1df238d072a842c7f12ac5256073134a31d57776000300"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 67.55792093658063,
+                "bytesPerOp": 200.0,
+                "reportSha256": [
+                  "0649723f1996137287639813c76bf91843b051c953597f900e55a171aaf5d8cc",
+                  "f730c34c6f4fc51572fd5046583379e2586aae80438f405b0706c7bd1d63ada2"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 87.29942795199605,
+                "bytesPerOp": 64.0,
+                "reportSha256": [
+                  "c8ed6dc2b58da15147f5a9e75bea1a27bf8d96513fbca8eacfa9873c11384e17",
+                  "18a1e723a24e9e6ec381cc7f2c81f35e600e1a9b8551eef37dcd413ea5ccd7a1"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 56.14997154270895,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "25a16a3a2a9bd55000edf8e3442ef90b9677436755619e1a406452b2cb1f2cbe",
+                  "33a2eb5a444004f659bf77c0f0597915fcabb74569efbb2de8d461d676a1deca"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 68.49090168136946,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "7da995f55e1a014bf6ae5f58e58b08dbda4b7ac623663a9b663f9aaa0b5a944b",
+                  "b70e1dd3566cab4b011b82ab3b3100f27e6ab5020248a138627fc9c7e8302de2"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 34.72559707567896,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "de833ee7bf2629c530f4bf1ccd12b79675bf8dae0ca3da152ce7deeec7a709b1",
+                  "61473d4a58785328d99e2e2c55112775453484e6126c18f10f8b543a1e278942"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 39.92211626822423,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "780c834dd69ef8280325f87d9818878de02f3c88869194875589738abfab634a",
+                  "0e0fa6320ca48eb829c62159ab1fead4f47fcee6158df7eaf92a5515981beee2"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 68.1619051160821,
+                "bytesPerOp": 200.0,
+                "reportSha256": [
+                  "88b29e873fcc0c533dec6bfea255e89941c1ffc6887ec1c08906359690601eea",
+                  "06d461349e2cef2fb0938deabbd9218e751c55c3d95bc37c02ae805646461339"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 86.59512313169611,
+                "bytesPerOp": 64.0,
+                "reportSha256": [
+                  "224f883f3a969f8d05ed5e68a42fbecb53ca5882b61a38360c3d25710c4eabbc",
+                  "41a1f49317e63a3fb19c771d08e53f310cbf89b9ee0397c440b71036988e7afc"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 56.07540664358544,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "5a9065b0256f8a6904adefc24290fc4104ede0d7b8a44abddfa5d93ca83ce5c6",
+                  "6d6fdda79547a1c9fce9ecf66f79bfa60cf361ab0cb334fb00992e67a9e4beaf"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 67.97249463488619,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "4962b901d135302c626ce66c45e7fadc294cc1e9ae3e4beb233a091d25dd1e70",
+                  "f34b5d429cf4824f245d0d304bfe493b9d3b65896d870a9f4f77481bd15cd254"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Send5",
+            "ResolveSend",
+            "Scoped",
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 44.038932458312196,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "8981b29faa765cd7a64f6efb75bcb838451297a23a5341b2d6b0b9ab6d8599d2",
+                  "12300c7808d9a78f27ab34cad6f788791c63d64b51b0c8b04799d820d5d289ad"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 53.463953186964275,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "b2844454fbab94782a84a69b639604d383b0568ed0aebfaf23b32f68b3e57f84",
+                  "43ae131f60f5f636650f94c357494fcb000658cbe915e4d1b2c19f18deb83b30"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 179.2976359912948,
+                "bytesPerOp": 1016.0,
+                "reportSha256": [
+                  "739286573a04a7d3b8bcc4cb139cb1d3eb62ffc43541eff01248969d33b7ad98",
+                  "00d6f86c54f01f9dc99e68a962a6ed0c54be2572974cc163bd528979b77a6683"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 135.40830570535118,
+                "bytesPerOp": 544.0,
+                "reportSha256": [
+                  "c43a46ac1db1fa84b7f5fc49763fc4af91396d8f0bea40d3f6b9ae2458bef3bd",
+                  "00c954b61d47c8a37f38d26950e820b0e1a0a32962b3e5d8268d757998694b8c"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 67.25045410032094,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "112fbaeac1acdd93e9925c5a83d678267d67768b9159dee16ca3d3149ac282e7",
+                  "7a6e41092ab038c56e4c14ec7a02cf9d6420d5a77b232a670b103a7ef479f6fb"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 203.61320622660782,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "48db6699d36fcffd6128f4f7b4be4c4639823d81257a49765440dc851f5615f5",
+                  "d738b7eaf52658aa726ae9f1205688558000868c731c6fb6c61d86c185412d2b"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 46.112782895462814,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "c8a34e10f0c4f70a0ba58151ff5707f02ad301fe6f73e2f3706bdca516eafa0c",
+                  "7135d4cda027280077fdf83b392a910afadd70366869116891b313d2c4c255bc"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 59.66038666528174,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "20264997dbf63503cdfdfd3a34c8fa16b35728b776f76dd7af6679fe08c3fbd0",
+                  "d8a547dc2b8e6775ef7923764dba0dd2482442d0647167e2cc924c9510e1c996"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 197.11870671310663,
+                "bytesPerOp": 1016.0,
+                "reportSha256": [
+                  "3616ee4458bc26c3df3d9c935123e7c6d54efecfd54466f02c48e759b7af44a7",
+                  "3d36f2acb1ce1b9c9618c7634b1c1f070c4589d385e458e2f6fa5c1996c21482"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 145.04464077270504,
+                "bytesPerOp": 544.0,
+                "reportSha256": [
+                  "7534931281ee320f54ea44f29d4dd6b3aa0383730d9c6e05dfb0060a24bbeab2",
+                  "92b996e249601e0249862e8d140568459dd65f3054204146031ef0f77410a8ae"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 70.43134552956577,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "217dd888b202d0cebf6b438f76c756cfa98ffded523162b75466d10ce49af012",
+                  "8430a71a11e5a03f9a24f652276be5f2d0200dd51f394904979503eda4f070ea"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 215.4230543066924,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "02bc9a7dca18e5600a390dd03223c198a8f673473bfae37298d60c19d35f38b6",
+                  "37574d9da7474d7fc8d6269a11e6a4e916beba2937680fbdafa64bedb571bf3e"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Send5",
+            "ScopeK1",
+            "Scoped",
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 108.38936307448454,
+                "bytesPerOp": 560.0,
+                "reportSha256": [
+                  "00ad1451c5647f65b40d635537e51ae598725a4accd81a7aa0562cd8fffcb41c"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 135.2396380184557,
+                "bytesPerOp": 568.0,
+                "reportSha256": [
+                  "1e986b501f7f40ed3c69b5ee13e06725a2ef8824f30314e601f09712b1edf20b"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 355.6429808797578,
+                "bytesPerOp": 1400.0,
+                "reportSha256": [
+                  "50e9649d1438ab2fb2d27394f36a2decfe6eb48adc2e6a252d4df0ed07843fc5"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 198.20820788520408,
+                "bytesPerOp": 920.0,
+                "reportSha256": [
+                  "0b3f827f2dde9c4848ad985902f0db6800790906333d1ec1dbc1cb9f264c2b6b"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 709.5244913680905,
+                "bytesPerOp": 1712.0,
+                "reportSha256": [
+                  "472af8ee5c2538f61d84e6174ac3fb5adbf826e95ca82faaecbf40250187d385"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 466.76497806868343,
+                "bytesPerOp": 856.0,
+                "reportSha256": [
+                  "efe3ad2f25cf39d261ef739d34a296df89a867f32e6b7d9457c374f2efe634e9"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 115.36503762502967,
+                "bytesPerOp": 560.0,
+                "reportSha256": [
+                  "cc024a055b16d148b7e40d2b0b5dcfdb086eba8203f5cf4b3b4ec46829612066"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 142.56833841555576,
+                "bytesPerOp": 568.0,
+                "reportSha256": [
+                  "ee4660f2bd3d292e01bad07b51d4f84d2712a0363142009808a82947175473e4"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 247.80452350189387,
+                "bytesPerOp": 1400.0,
+                "reportSha256": [
+                  "72c502d6f7db6d044ec7cd5b1269b2607b372cedaea7e3898989b0f801e7c4a7"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 217.70701774469083,
+                "bytesPerOp": 920.0,
+                "reportSha256": [
+                  "463f51a29c6560c749ba6c4d0a2ced1176eedfc3d16946edef743d6fcef03aa4"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 828.3736141906874,
+                "bytesPerOp": 1712.0,
+                "reportSha256": [
+                  "5b11c7044b845963b42ccf84110f4407d046a9a14eb3c9b0de9303485454af27"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 360.4079389264682,
+                "bytesPerOp": 856.0,
+                "reportSha256": [
+                  "f8003422ec0bf410eb7dcf9974bee197a89e18f3e940fad08e25d6448a6624bd"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Notification16",
+            "Dispatch",
+            null,
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 127.72244672078509,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "14bb153599a4c4cc813d191ceec266507d6be89ce85b34c0ff6900e9687a57a7",
+                  "01dc058bf7b5e33159786467468734a5a2de0e6dbced79de2eae5f6012dbe011"
+                ]
+              },
+              "Immediate": null,
+              "MediatRHistorical": {
+                "meanNs": 1224.7448747585481,
+                "bytesPerOp": 4784.0,
+                "reportSha256": [
+                  "a3b8803a0ee5d554e435189aae93ae3c074fd4be4c753665e4c2e5b6308f7d0a",
+                  "ff05c4e145444d6336e60b4ab01ebd6edb1e298e30349d70bc830f030e6debb8"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 206.44246911138384,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "09eeb6339bf830cef9cbf6c1b265cf2c03bd16b760b48043784fd356586f2c24",
+                  "f18826e806b12f7bc126b5ce6dc23061972104cba832331ea90ba780536cc991"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 174.69725389337827,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "7c62fac2305ae192e7fafa46a4b90ff260fe8f2683592e54230de581477d083e",
+                  "831423bbea2c264bfd0c096621361635aadfa8e05574ff16443714fdea8d9602"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 836.4510377709009,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "80fb64a8d8e0e966365df4e4fa553867040039a3e6451f1049726f2687904788",
+                  "49b8bc54c39fbaff9b94816c798590332450a510a5c4ef22e3531c2fa4e149d1"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 136.64926923955557,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "b71de8140a5616c96a4c64b657f3f63fb1e3e8d54193f4e84f596b46063e249c",
+                  "266390e87b3578398b0bb60147a366b8c519adeee975e940900457b34a919c90"
+                ]
+              },
+              "Immediate": null,
+              "MediatRHistorical": {
+                "meanNs": 1295.206025678909,
+                "bytesPerOp": 4784.0,
+                "reportSha256": [
+                  "7c845f6f1f75cb79a67071320c5779d220c21ba7dcc8efe3b811bd727087c395",
+                  "57d97c47020272fd4d0bc1f5b2d0bc77600714dabb99e3c0db628d843a7bcaa3"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 224.27156676858675,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "8209db424c1aa35584fc1db8a322164984b9088ba0cab5f687378ee786b5b910",
+                  "89f9cdc2bb7872aed46acb92b47103f3409653d102fda8bec560e7d6574b4078"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 192.4858370134682,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "722c5ebd594ee78255911a5185fa8e7518d1006b181bac6633a652a6be6b7598",
+                  "5bd6fef43327b320107c7445c3bfa2902553714c2bcbed80cb3ea841882f4fc3"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 872.627692577902,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "64a999d935be0107d5867eb4d644f29095cbccb8517984c5c32e59d48036dc52",
+                  "1125778f4c91ee8f08704b8799590778e586727c2b16eb007ceef2e3fc0ad005"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Stream5",
+            "Full",
+            null,
+            1024,
+            false
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 13273.646637709136,
+                "bytesPerOp": 928.0,
+                "reportSha256": [
+                  "2ced23a6dc7ca6e1b947419bffa2b1cb5fd537db7bc2b19b22c349bb55652ae3"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 125452.88978494622,
+                "bytesPerOp": 1104.0,
+                "reportSha256": [
+                  "55d291b67d7b5d82f95f37a482d5aab9f988cf3c3e516e6cfc13a20343fbe0d0"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 199128.56317411407,
+                "bytesPerOp": 3594.0,
+                "reportSha256": [
+                  "22d39cf24a6262c3f148603ee24967d7ecbb750438d8899805a339593ccaa6d3"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 130412.40634365634,
+                "bytesPerOp": 1689.0,
+                "reportSha256": [
+                  "650aec810905b4eaeaa85e120c9125f024bbd9ae1c09ed184f134660b247a590"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 122792.33833177132,
+                "bytesPerOp": 1105.0,
+                "reportSha256": [
+                  "20bddb862796e5f4f041b4ca122f7d497dc80ccfb93a3405278569261ac7cc62"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 123335.13323643412,
+                "bytesPerOp": 1808.0,
+                "reportSha256": [
+                  "24f46a1ac42f99f2bd01740ccff7efbb0a748dfaacfff85b7104595c0b70174f"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 13554.279783214,
+                "bytesPerOp": 928.0,
+                "reportSha256": [
+                  "89dabd90d28925724f86c5861086d3e7dd3a70891761fa621c811e57341f1cb7"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 98392.63980263159,
+                "bytesPerOp": 1106.0,
+                "reportSha256": [
+                  "9edc824cdf9ecb78c68e66ea68050be95c0bec9aa0826c49643adbce020661e6"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 201768.5175619835,
+                "bytesPerOp": 3594.0,
+                "reportSha256": [
+                  "8012fdaf394832e354c810f2eb7952c28a5135b9d87ca5b56e179e6d0b43d61e"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 108824.13194444444,
+                "bytesPerOp": 1691.0,
+                "reportSha256": [
+                  "f5978e315b32f7499589350f2222848728dbcaae0965f567a7e59574dd16d138"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 98963.5307099925,
+                "bytesPerOp": 1105.0,
+                "reportSha256": [
+                  "6cc29fc83a1d513b8cba99b4cdc821e8081ec9c5615aa54050fe1d890465bd39"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 122687.02057182706,
+                "bytesPerOp": 1808.0,
+                "reportSha256": [
+                  "3e8a0444a747a2ae60052eb0b161073781ebe9a28283fb5e37e780b863de614c"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Stream5",
+            "Full",
+            null,
+            1024,
+            true
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 182182.90115248226,
+                "bytesPerOp": 1586.0,
+                "reportSha256": [
+                  "d4e9c75fa6dcdfc67374d4c805232c2610eb6283d48cc2509aeddfc71b5d4503"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 283543.6017786562,
+                "bytesPerOp": 1754.0,
+                "reportSha256": [
+                  "2b83f98c0c8f7d0539574723634635e80d3df89e400d25ab4f378788265ad9b2"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 558895.2414772726,
+                "bytesPerOp": 4725.0,
+                "reportSha256": [
+                  "25331225bc38f6a9af8a1cede14b5c41c7e36911ff26b2c5a29d7caa1f31e1cb"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 271581.511627907,
+                "bytesPerOp": 2339.0,
+                "reportSha256": [
+                  "a749ef4546bc1fe4a8e14c615a04fc705709330f5cadea30502f715862587c80"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 275432.2196146245,
+                "bytesPerOp": 1755.0,
+                "reportSha256": [
+                  "4926e3f768cbc8b753404c1943c018769af1cacf0da7b0fb72e9d29b1c906110"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 401858.3309659091,
+                "bytesPerOp": 2539.0,
+                "reportSha256": [
+                  "f0dcfdd8c03b275bfe5756171abf5fea46e7bd68832320dffe2bd79f962d1261"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 143083.9037698413,
+                "bytesPerOp": 1586.0,
+                "reportSha256": [
+                  "58e1da4ad9346a5932caacb078717e57b386ae86b01419bba517943941882c0b"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 273814.4688160677,
+                "bytesPerOp": 1754.0,
+                "reportSha256": [
+                  "5f107cbf68e6ee6270bc026e8f6d4ced9132dd9bac296adbf97526ccb1a531bd"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 567125.5706521738,
+                "bytesPerOp": 4725.0,
+                "reportSha256": [
+                  "9aa1c26e738fb55bdd18cd8ff69b6a5aec9ae68cbbb38cb5fcf2e1072697fc1b"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 261819.6808510638,
+                "bytesPerOp": 2339.0,
+                "reportSha256": [
+                  "337cbdaf46bb85175bbee349f1faa1582f7ad7b6ae42030322cde02a97fbb69d"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 261470.5186170213,
+                "bytesPerOp": 1755.0,
+                "reportSha256": [
+                  "1727df12e8f133944ec7bcf5b79adfe8bbc95e673530a1fbfaf6150f23d54a56"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 312350.8453436807,
+                "bytesPerOp": 2538.0,
+                "reportSha256": [
+                  "ccc4ecc942dba6f92bb419c57744907122230b46e6662ad760fe1c685682f870"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Stream5",
+            "EarlyBreak",
+            null,
+            16,
+            false
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 311.7517321261232,
+                "bytesPerOp": 928.0,
+                "reportSha256": [
+                  "dcd42b52a76a6230f9d5c43a5d34954e0fe1ee7298dd1096667d772b48f466f8",
+                  "2db4a82c9ed1cba80c30a9a9427239da69b841853eec08319ceebfb24d56ed59"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 339.0996649191444,
+                "bytesPerOp": 1104.0,
+                "reportSha256": [
+                  "5947f7a105a1ea7bcda186c5b810609c9683441ff856f77c6d4a9e1539a6a7ea",
+                  "edabc7748bebdf3af11bb1c0509fff31f6b000a0e154f22c8f4b73e5c3d23ccd"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 969.1551771998086,
+                "bytesPerOp": 3592.0,
+                "reportSha256": [
+                  "048dcecb4142374a00fe7e706580089757befa89ad346d287f6e34719b61e6bc",
+                  "d05970cb48f75e47a2478c70360179eccee5e72b2af98843defa7c3d027cb7cc"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 429.9266637311898,
+                "bytesPerOp": 1688.0,
+                "reportSha256": [
+                  "54fc6c94c96a6d8a144c842e7d4a3cfad7d6a38af2a28bfa1c54fcf6e10c288c",
+                  "c60cb610fcf131d6caafb0b12da0f85501d217b1e2b62a5951f890139f59fbd7"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 360.32927590243526,
+                "bytesPerOp": 1104.0,
+                "reportSha256": [
+                  "4c0762ee67f1fc0b29f39e0e89b8cfdee1cd949a24ba08c3705fdad5614cb595",
+                  "eca73a4640ba9a6ba42968a7781a3c74929ae73f13e50ced6fa652b07d9e9fa3"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 767.4060108980005,
+                "bytesPerOp": 1808.0,
+                "reportSha256": [
+                  "3ff47c7e45465951948e4fb1947703df38f999773de2bb2597e95b79806d00db",
+                  "2c20edd073031e4d6f2c32d18e3e9ed234d09d199376ee90905413b3451011b7"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 320.4003097086254,
+                "bytesPerOp": 928.0,
+                "reportSha256": [
+                  "30f9ef16de2904e9e33cae0430e5948283b88d77af896590ce0ce1a4622af6aa",
+                  "734572967055730cd769e43ba168ee7fac50aa058883f38557660d814b105168"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 336.72604753389294,
+                "bytesPerOp": 1104.0,
+                "reportSha256": [
+                  "998f4610202f5eea55834142dbed1859913ef9a4cdb5c322554fee2f84493d44",
+                  "de4c00b5968b5be8d689b457c7b3f6f67405b80ac46801358ce8d5ae0f9494d0"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 982.8230730166049,
+                "bytesPerOp": 3592.0,
+                "reportSha256": [
+                  "8b3aa202d03340c4e340906b190211624ebc5cf68f7595d181f1f631ea7a29fe",
+                  "b0da42074f6547c08ed71203b46b5a6fd0e17f7ddc2389b0ab44c233ac780779"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 451.16369544681874,
+                "bytesPerOp": 1688.0,
+                "reportSha256": [
+                  "6345392f24b21d336214a64b171606c9a61c19e14b0e69a2fdf88f4a67ece3a7",
+                  "f291fb860ed80360291b32ebd6a56e4cb23f5a83cca18910ea615e1b40810e76"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 387.63975972849136,
+                "bytesPerOp": 1104.0,
+                "reportSha256": [
+                  "7212a9d775093d754771cfebd12611c602c9288086bddbfa3fbcd12387898138",
+                  "c3a20293675e86cbc3c37c9e2a505e634905ef771a7e7a645ab177067e114be2"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 772.5846894076296,
+                "bytesPerOp": 1808.0,
+                "reportSha256": [
+                  "54bc1df411d29334f95631c3807672cc6a8777d5709b52a5aa0684f6abe1f52e",
+                  "443ad955c9389426da80a16b991d35fa8dcb05815b14deb142d45d93fc28d84f"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Stream5",
+            "EarlyBreak",
+            null,
+            16,
+            true
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 2038.5431909587012,
+                "bytesPerOp": 1256.0,
+                "reportSha256": [
+                  "92ad4aadbb3322e5c77a2c66c77d22dbc52fe591161d11cc8eb253a279559db0",
+                  "629e609f596665029fe26338dd6deec8b6b392622a1923633ec51ae4dddf4e2f"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 2467.425481313435,
+                "bytesPerOp": 1752.0,
+                "reportSha256": [
+                  "1ce03c4111b96af38290209cef2b5797f17e22a5b7c27657e447799da6844a20",
+                  "c6066f70314fe6818275d871d83f1a89e03619a3d06433bcb3edf3109103e548"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 3632.659249309554,
+                "bytesPerOp": 4720.0,
+                "reportSha256": [
+                  "6981da26b76bdaf7e07b006819a80314250c5cfc6c48bb3095698d55e15f84fb",
+                  "c5fcc040b62d4d07e33761ba94fb261f17f8929a503b0bbe2e005e774b1ba1b8"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 2580.597220809498,
+                "bytesPerOp": 2336.0,
+                "reportSha256": [
+                  "7ff9cb24716c92e2f673649931576e8072136f32db7e5951c7ba986bfe00e529",
+                  "1919f855d6541d22b0510b21954e800183605470bff77cf64c795267f83748e4"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 2484.510333024443,
+                "bytesPerOp": 1752.0,
+                "reportSha256": [
+                  "56dc309b20bafd5d55a900bbdc3278b3fd7a9273862a21f00cd4e4dc03e08518",
+                  "3e2be6cf42f0df6e5ae49677fb79c2ca3a2d5467627d5adf87306bb0dcf6593e"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 3270.227980468553,
+                "bytesPerOp": 2536.0,
+                "reportSha256": [
+                  "123f7d1bf9279413054de8675e159b4632d40e15482d565271cc601a86f35230",
+                  "2347d0b00b9b63e0afa38c693852749a0599a4ae72d2e9499e9f889c4bf216c7"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 2298.7449901941254,
+                "bytesPerOp": 1256.0,
+                "reportSha256": [
+                  "a35c6b80d3cc7c70e48a7021f9aace5503cc1cfe29a19f32dc873dccb8e7cec0",
+                  "13241cc5c10b155c94e71916dfcc45400867d19732c4f610ff5591f002bb1df3"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 2506.544083448139,
+                "bytesPerOp": 1752.0,
+                "reportSha256": [
+                  "671287f5fc8b082f15d1db50b4bf63931529b382b30b840794f8af5bb21ef111",
+                  "6de8bb30c65eecda32afc4ef6843fbd2dd46024f23eab1c24428391e02007f5a"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 3934.142159691469,
+                "bytesPerOp": 4720.0,
+                "reportSha256": [
+                  "04a4e7cae6bb0c056ac778f3be02cc6af3fe2d2e5d0afddab07cfbfd2672bea4",
+                  "5ddcbcbd74230547f01afe16a9b3e47929bd03311622d5c5234ca2c957f17884"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 2669.5391392560105,
+                "bytesPerOp": 2336.0,
+                "reportSha256": [
+                  "9712c1b7c1042135c6bc7153f4cc75222dde25f1cb7e04a16ef23f30f031acdd",
+                  "7f3abd5488f2617607f76b784b262369637886a4004f7fd9a02fd45127b6d87e"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 2574.602583328883,
+                "bytesPerOp": 1752.0,
+                "reportSha256": [
+                  "532e74c9a95e7bc844968243820faf6a705f9acfce460e401e5829fed16928b2",
+                  "bb0aa19cf2e678e1cd0763b89079e7cb1688bd2447a474b3e179cf4456defb0e"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 3144.8580706374555,
+                "bytesPerOp": 2536.0,
+                "reportSha256": [
+                  "8eb4c6261ed7992edbc0eb2e9eb80b5815f7d04a1410060ffef944727730e1a1",
+                  "86bb3fcda3808155b9446a98d0c6b5d2279c3c92eaf15627c96f32564c7ec6fb"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "ShortCircuit",
+            "WarmDispatch",
+            null,
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 4.912543619123458,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "05723b39ba0b90211a69a12640636a7e45bf1a8bf9a1090820f920dd78cfedb7",
+                  "4472a38755ecbc26b49e52b16bbd322fb3c7cb31141d5dc9bfde22e94a53ae0f"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 5.1742191708534095,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "e8cf0cee85c84e9f70290ea09f1124ae96b162c15a71701e4fe93fe8b1fd3017",
+                  "c326d549377e9887ae3df6b51bf484ce4113defb8f3bc92f32942b6707745810"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 93.82940549189829,
+                "bytesPerOp": 704.0,
+                "reportSha256": [
+                  "405944bc5545d431c20f191cd49666487ad05ad56e464fd23653264433575068",
+                  "2617bb9d04eaa9916044c760e5854df50b1f1ad34ce27bdb315f9d63a0a2ae33"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 62.915855650192,
+                "bytesPerOp": 496.0,
+                "reportSha256": [
+                  "f3d264d3935f72c71e67e402ffe0dcb8d6f87d430dbd180cc459dbdf467dc47c",
+                  "cde4e3faded86fb516174b0d1c878929df02dfa65085a719b64cfd8ef8408255"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 32.457676477380154,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "78154420e69c5520fd013063191cb38c3dc238767c1ca02ea7caa08c5dfb67a2",
+                  "58c2804581e85ccda2b371323786915685de6acc2e8b2e3998fae657dacaa6a0"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 62.37056388064687,
+                "bytesPerOp": 384.0,
+                "reportSha256": [
+                  "3acf0ccacb29f76767c220aa14a2c1fc64875f6a2105de7b1308f12f95b7a79b",
+                  "fa16eabc5a7bdd49a940ce22b689c6ca59c28759ecc2a21f0aaba2ff91ae33fa"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 3.810202458708707,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "9b3c6dc3f48eab5b004a9d57709c5c0a381d7240298b9eac40c6d147c1535570",
+                  "9d828ee2321f73c3361b12aeffeacf665b8fd74682b3ef0a5dfa38d067347edd"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 4.640726485082496,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "0f94e0f0f7db1915a2a71c5e6a9d60b375a5e513cb9c22a8cc2fa880a3deca98",
+                  "8adb61e71e473cc1e5a5470fde9a8a164aa1290dbb348fcfe4abfbba620c8ad3"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 94.94904451318232,
+                "bytesPerOp": 704.0,
+                "reportSha256": [
+                  "ca32c20f2a8cea84a8a9606db3184943692d62efd35781cbb9df2fc979645e51",
+                  "23c87c90684d736437c3d91203e3f29ef2cfa256610349e34a16341de8945ba3"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 58.25591611991407,
+                "bytesPerOp": 496.0,
+                "reportSha256": [
+                  "3cada03a387ed5daf35bf79fabf1abea57749286b233eb8d3bb7069deead077e",
+                  "023d156f597296eaa617092a09d59150afe0e9708ab14b791c3f5be8539f6567"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 30.769725720688314,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "86e63d035f04fe0c5a7b60b489fc66b17c2812d869070157423701a0fd28a180",
+                  "14cc06a6d68a966cf0a4c23adf93f9fdd200c713dc2ac59eaf872bb5bebaf430"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 60.730714019337555,
+                "bytesPerOp": 384.0,
+                "reportSha256": [
+                  "44f1d7096ebc1ba76c38070f962a411329756c73085d049d4650d423e7f9f9d5",
+                  "2bcc671322ecb22b7967584556554e0eef2045daa321b5def08c7e9362448abc"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Hooks",
+            "FirstSend",
+            null,
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 920.5047607421875,
+                "bytesPerOp": 448.0,
+                "reportSha256": [
+                  "68601a8a2129ba6834557c1a7eeed138fe007411c9782b54e44a0dba6b85e0e7"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 1384.1680353338068,
+                "bytesPerOp": 504.0,
+                "reportSha256": [
+                  "f46fde663b6844f2c011838685b1216f5d1a21a70874b8f5d4094616e28dfb77"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 1353.8008256392045,
+                "bytesPerOp": 1352.0,
+                "reportSha256": [
+                  "35c982bc68c742f1b979aa5a011d7ea3eb3e60ff4614c165415c7f2983bad110"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 1795.2734375,
+                "bytesPerOp": 936.0,
+                "reportSha256": [
+                  "afca9b4097c9042384d2e16eb10b441d9280c027dfa23285d982734a63202bd2"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 1131.5850830078125,
+                "bytesPerOp": 560.0,
+                "reportSha256": [
+                  "235043503f9cc95ea9aba1ea6ae8428c31aee3cea3de2ace96f2d2550ee6f542"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 1938.4124755859375,
+                "bytesPerOp": 856.0,
+                "reportSha256": [
+                  "229850c75dc29727d6ba7a9261aa4657b04bd3a78b0c7ef48f60fd348ad4419a"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 827.0119406960227,
+                "bytesPerOp": 448.0,
+                "reportSha256": [
+                  "cd6cca59f69305a10a210c7101c63a4cc627179aee1bf13330d8406c2aaaa0c8"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 1316.658935546875,
+                "bytesPerOp": 504.0,
+                "reportSha256": [
+                  "7dbc91e1d82aabdc93c8eddd4cedf1680d2d6fe473a1fd82b20b65aad9d24bbd"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 1263.717041015625,
+                "bytesPerOp": 1352.0,
+                "reportSha256": [
+                  "d988d80ff9053665b5f8023edb188e9f1261445c24bf45f8760edbbdd3458a0a"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 1105.4911295572917,
+                "bytesPerOp": 808.0,
+                "reportSha256": [
+                  "041b87bce7634cd760ff1a4b417ec1114b43d6056d3b47dc1cb2c88da5fadcb8"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 1117.283935546875,
+                "bytesPerOp": 560.0,
+                "reportSha256": [
+                  "47943670461698e3e6f46517481c4226608adce1d4ca27bf34ea1a7c1b8d35de"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 1826.3957630504262,
+                "bytesPerOp": 856.0,
+                "reportSha256": [
+                  "c64dc1670e78d38fd353a0ecc8252cbed39d554b8d4caf86db4860400b6c5a2a"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Hooks",
+            "WarmSend",
+            null,
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 32.686370983157765,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "69b06e744627c3fe854c2b6d7f661bf257fdb98cd0b4023027878f3e9ec7110f"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 51.263742114768384,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "ab27a7a2c5b142acbb7dea582cefec70f9f9ad3c8a8097fd3df10f6973c59cad"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 562.8295076379668,
+                "bytesPerOp": 944.0,
+                "reportSha256": [
+                  "eeb4e9e694e362b1e48e90ae5675e515dedda0572a2adeb1f3310ede5423f4ff"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 540.5665803120996,
+                "bytesPerOp": 496.0,
+                "reportSha256": [
+                  "4c4492f1e2db8bc93798033eb00585d19a67febf482d6d09724d794616e14e68"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 71.07431503710302,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "7684daa132ce821ee47f85f1c58379f69aef2dcbfd518f80564ac6672f7088f7"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 538.619804810554,
+                "bytesPerOp": 480.0,
+                "reportSha256": [
+                  "30bc6a8addf2482699cd62a07f266594132348a8d0a49e639e8fd35c9250a121"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 30.965332025803708,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "631e0d900c8e2843e2be7c184a85f2347e259d732fd69ee06eb7a42cd7e9608b"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 49.57564938641917,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "057ac1d4e9b7fc63fafd7d41a98ec7c7bed547ae16023d1183f1701c2fad653e"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 543.204429315051,
+                "bytesPerOp": 944.0,
+                "reportSha256": [
+                  "8038d53a02b48e1fe2fcb53d478b688700e2a597981eccb43e5c42b6892e3c92"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 493.66829760143946,
+                "bytesPerOp": 496.0,
+                "reportSha256": [
+                  "1824dd909df7286f5b3df028f8bc12c460bb6fb7e258b7265e83d11bb5a88450"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 65.72677203540398,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "aa258297b0924620726f76cf6af110730107b371d6662655a2fc9ffc2d01e5f7"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 539.7911337303037,
+                "bytesPerOp": 480.0,
+                "reportSha256": [
+                  "a4c4b3ac487ab7ba1fc1ad54f2a7c35127ba99ed20a490a059e403a7b2fb1d6f"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Hooks",
+            "ColdOuterFailure",
+            null,
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 4783.948262532552,
+                "bytesPerOp": 1680.0,
+                "reportSha256": [
+                  "a93ce8645c386fff35b70276e17212d1a2b8937512a7735a5a867a265fb17f9c"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 9795.959981282553,
+                "bytesPerOp": 3808.0,
+                "reportSha256": [
+                  "e2543b2b6157cb2c90fce49f76e7f26f6ec25157bd1d92c17a154c8b25df0111"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 8070.5535888671875,
+                "bytesPerOp": 3448.0,
+                "reportSha256": [
+                  "792922d980d7f8fedc152b64a2c3d6c5a1a94aad598c07ac4c243e62d4120c23"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 9826.947021484375,
+                "bytesPerOp": 3216.0,
+                "reportSha256": [
+                  "30b1aa1760c8774596f62d0395530e597c31384def6c795549f775e891067d4b"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 7406.1932373046875,
+                "bytesPerOp": 2968.0,
+                "reportSha256": [
+                  "2f8e2f40b5f69712d71188488ff839c7844b1b754bc4c77a44a8806500ad4029"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 11457.102827592329,
+                "bytesPerOp": 4872.0,
+                "reportSha256": [
+                  "8787c0400e3363fd7bb211efccca87efd3fcc967b70abe9be5ab2f9cb94e1ef7"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 4832.575988769531,
+                "bytesPerOp": 1680.0,
+                "reportSha256": [
+                  "69aa310629e1eb1c6ec243d1ac4ba8ca55339da058e54dc2befe3cb720d1e2c8"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 9378.589375813803,
+                "bytesPerOp": 3808.0,
+                "reportSha256": [
+                  "e0893aa1ed88509dd93e363abd3c028a033fd34b3a4cba836600081dc1f0d972"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 9900.574951171875,
+                "bytesPerOp": 3384.0,
+                "reportSha256": [
+                  "85437302390a46bcb4b9152b91be96f952ca48a7bf1e222f9807e950ade2a53a"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 7112.363688151042,
+                "bytesPerOp": 3216.0,
+                "reportSha256": [
+                  "32cec058eeb64da4f116c6be2516fbf5bb3bdfe7580d0376fd617d1b3fd705ce"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 8494.74764737216,
+                "bytesPerOp": 2968.0,
+                "reportSha256": [
+                  "951168645863246ca204ee562fbaf31069cadc9a2cc7a7e24a3797dfb88d9afa"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 12598.78184000651,
+                "bytesPerOp": 4872.0,
+                "reportSha256": [
+                  "c9564aba5045f05b441ac209875003b3ff031e02a48f2bd093aac4651a73d6a6"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "11.0.0": {
+      "sdk": "11.0.100",
+      "workloads": [
+        {
+          "workload": [
+            "Send0",
+            "Typed",
+            "Scoped",
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 1.3143255673892267,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "865e73d42a49c6f6414bff1162d0a3092ed357718324d33bca05776d96a0cd4a",
+                  "7c4b9e6445f03011d3d17db73ae217371168c35e02dcd1543bbac284787c7919"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 8.77157111765954,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "cef1027b728e1efe7883fc0344ba7ee2247fc5dbb3b13a709cef77a8a81cf25e",
+                  "c045105ce3b323d2a7ebc501e563f766fe75f904fc71eaafb5b48e1dd76b026b"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 42.94860898357568,
+                "bytesPerOp": 192.0,
+                "reportSha256": [
+                  "54f61add0064b255f5c701f4e7f56721219a97007a67734fe7b3383d5f2202e8",
+                  "8b64d41eb7e6189e9b3b8e2156377ba9e661887759b33e06932daa1518e333e8"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 41.97514231977852,
+                "bytesPerOp": 56.0,
+                "reportSha256": [
+                  "c5cf7c4be30541d320e94f5449d46326995a391cc7fe76e957dd4376f9452641",
+                  "8c335a3f1c4d62c7268090945adeee84878039cd6892187e60903c62a76bd5bd"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 32.95477458389948,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "c0c703302e8822401c65a80d9cdbc5d1fc0aa859d66c76df377b80997fd56812",
+                  "db148586f0b54e78c4b7f7de2031aca2b13d1822deb7e070f51bc2e98e8771cc"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 34.430158786698115,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "5a594381cd7e34e49b2bc0a4408e198c3f72f6bc00c6e3cade0c6b0450f74b23",
+                  "9908dc71fa9d7df1e5bcd4a5e302bc7640c6b4d7b25941a31eacaa51f108f449"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "archived-initial-completed-followup",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 1.3861798972787245,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "bb6186c89940932bf1642ce37599f53f43f98ff8f53227a45e434de457e359ed",
+                  "d1b4f0c507ec9f04517a591eb7a85731349fc878201401719e4a0d7170828673"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 9.146061558905265,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "b38539b7cdf83e280293c72d46f1ddc10571da9451eab8b9ce86da7fd56ca683",
+                  "b6013656beab59ae0ddbaa684e298b6c6d46732269b5c6c0692f549e37aaed0f"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 42.09500853709644,
+                "bytesPerOp": 192.0,
+                "reportSha256": [
+                  "83d32d5cd48af471376a16f9730b74b8413dde05547d4813bd62832e874289cc",
+                  "06f1ddf9d6e3e6b77b1714fba8ba1eb92ea2442bcc57ae8a49e8fedb4e109ffb"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 44.49285479929512,
+                "bytesPerOp": 56.0,
+                "reportSha256": [
+                  "f80ec0c768abc4bbcb07d716be3c2faea3bc3233f46cfec552d3c008b3054068",
+                  "a5e3b2f3226ddf546697645ff02e0cbf21782820f45576eb1e48f440b588e972"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 32.3743215635684,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "06191c639b3e2e00d8f6a6c9c8de48a19e420d4832fc4160971ceeecbbf32648",
+                  "f30a151d613771910bd6e34c6d9b5919de8bb106e89d92e6b62498f862ca9fe0"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 32.50879269741538,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "86edc5371f8e7070a673421f42178f199697a3e895b679d11cfcf976d635e648",
+                  "63e75b7ccc7e279e05e6849dee17d24f49110bcaf57c5aea5e544a2626d71ac7"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Send5",
+            "Typed",
+            "Scoped",
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 5.618351716292554,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "254c4dcad5592d009943a88c08177fb9d8d2bf4c53adb06be636122559d9ca79"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 18.78882548357012,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "957ca89b44c0a2e527fb593c1e35d123c588c9e61c194f46c7e6ee6465062051"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 144.23059004043571,
+                "bytesPerOp": 968.0,
+                "reportSha256": [
+                  "7f5c708c38de54a99d484e316f860ba5b4b28b4ddb12e9b956231ced1562a5a0"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 91.30798614280623,
+                "bytesPerOp": 496.0,
+                "reportSha256": [
+                  "8d763b512a332e05c8ce4b74add92214e9709598ef2a73b1e51ceb2c16369574"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 37.93905114901245,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "bd01e3b78b7d15fe411f6d2d6ab5837c8ab7884063b6f9bfec42cf433e1efb88"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 168.92848833434334,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "034ef8d0b340d8e5a3f48f78acc0c903becd489227a5fa77d3ec55c769777451"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 5.54810149665698,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "851993c8281fa865b4de30881453530df34ae0a9fb34c703477d5ff17941e387"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 16.569500937216667,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "15744ebd4356e3f73d0d2dc529710ce39a1fd4aa77d40b0aa9dee65004d5f39c"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 148.38494873167926,
+                "bytesPerOp": 968.0,
+                "reportSha256": [
+                  "b81371fc30251edd86c50f182ce4738caf84067dbfcace775afea79f915c7bcb"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 91.88639688247558,
+                "bytesPerOp": 496.0,
+                "reportSha256": [
+                  "a8c1bfd13afe790958489f1d7dd1f288488d7b02ad5b20dc3bc1805267583f3e"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 38.99819115283481,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "64165144d50f832ae6747bc2f76786364cb98a4593d9bfce14a4f8ed586ad924"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 175.21829567703105,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "ff37f95afcbfeac899359fb4ab64e3f4a74db906de76a030fcee6925264954d4"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Send0",
+            "ResolveSend",
+            "Scoped",
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 30.969386219681205,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "70f0bd7ff805176c010438513a388c6b2539d28fcab1d7fea778ae3bf4261770",
+                  "89f041e8685264ab5b757b5293fcb5c6fc81fa443b17fdc6e1727de268cb9787"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 43.28063196665657,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "9f6313a691084c08bf549115347464a71242d5016a11b9409fd2a158e29e5167",
+                  "67701f5cd899ab2f0c2d31d3ca408f72adc9e4683dec0c12b2e4af5ff32e1e3e"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 66.04883975725305,
+                "bytesPerOp": 192.0,
+                "reportSha256": [
+                  "c290651c794fcc7c1a8193c5881d41dcb3e317af7045f1c131103205b909743f",
+                  "37fd93f2de47f12ab0512bdce5348a988639d68206c9f87fefc6559c4ae4526e"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 76.59334564872482,
+                "bytesPerOp": 56.0,
+                "reportSha256": [
+                  "d4a64e93d9f20fd75d1fdd5d897bf1251752bd67af83c88f1deea6004a3a4240",
+                  "a2c299e0bcdc5099282d95fad01262c7e8dfedb5d472dfd1d7dad00574ab3352"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 63.866264758268144,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "64b40450274933e0e4eafe3396cf9d781e1d61bf9761eb4a7708da6d5ba33306",
+                  "a4abc58746ecae226f3be9c90d4e28bf91d5aeb0e63409171475df95d590f202"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 71.4587509173214,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "508210c464707b2ad7186cdb3b4cd92f05817bdf7f524e2c92d557afa6c2a630",
+                  "e75d0046dac4b068308f4888ab1d92c68cd41a81fe58c4d0d50c28007720a871"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "archived-initial-completed-followup",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 34.745879646612806,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "03b428542f4c5aefd908cb5412d6601f61529266955000fe21cc3459aea082a9",
+                  "3c242e94e57fc852a4b9dd02c65ac5713e0a611cee991f5886d28370a5498906"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 37.82908206134846,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "8950e7092c8f67055e3fbb0b36daf4167236b4732fbbf8311c905eab0b51a549",
+                  "823a7a117acf8918c41b0ae4a53d77353404957701757d4338091a28d22837b9"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 67.83133301796448,
+                "bytesPerOp": 192.0,
+                "reportSha256": [
+                  "95651a9b4f0592a130830cfe59cafe742419f5c12501a67c323df2166e3ca659",
+                  "2a12272a47fdcb70020a2141cc57857e2e0563f38f4f9deeb122d86a2eebb3bd"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 72.65749217571721,
+                "bytesPerOp": 56.0,
+                "reportSha256": [
+                  "5b5dd7d8d10ba1723a28fdbacb5a418824e92c94501b692eb2e153c9a7c896a1",
+                  "1577c2576c36ee89b2ed10289c7d07b74e3f9d23064309c1b68fa4676ceebbf6"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 61.14916092227414,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "fd7e67d9422e45f9f50b6aa6ad87a0e797015ead9da8947659abf5885d3b3b4e",
+                  "8199c46bdd7de226beb40b89f2ee6d853f0dda7fe8a509d112589e4566a904d2"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 64.1035165453584,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "4a7886ef5e7588189face2515f6ddc4b0471fbabf09a1f97b554ca98e9202b71",
+                  "9e690ea7ba0351fd63938d5bc8da07f7127ea11488853c4cfd4736cb61c47b2e"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Send5",
+            "ResolveSend",
+            "Scoped",
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 36.17335937468732,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "f4a71a4b14dc34f283cf3dc2d1378f75e96c55b17ac6584373889cf412b0ff0a",
+                  "f12dc7688b7c1fb83de6d67734598b92d1fd0667690ce31f95a7322a14e7360e"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 51.268966525361904,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "3211324fc7155807d7c13fc153a94e2462be503d65fc0e1562183b71c264a2af",
+                  "0d818a6328a3a7d914b9d454c5fac07fa216df455c6f1cd42a0c85352c221efa"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 195.66010800540266,
+                "bytesPerOp": 968.0,
+                "reportSha256": [
+                  "772db294160762e33397176f1731b1d81e2b390f04eb9e1771d3ec38854b6a97",
+                  "12dac88de1dc1739384dc074b0b3c449d342eadcb0fbc232052c94e351c18ef4"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 135.41266849587873,
+                "bytesPerOp": 496.0,
+                "reportSha256": [
+                  "44947a93616d58e52ef6bedb273be792d1cc8de6d5ab2e649e3bba6309420a40",
+                  "82606fc30d6d1f4b4d8253a9cb82dddfd81e8c5762a042c2ebed400fed9c2622"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 66.89390899846089,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "ea78919e88b385d4aca83a5820210fe02a07e82f3237657356f6628b1d6c623e",
+                  "aff2a5cc0e7d4b925902f750fbd635fd39c729cd0481c80a7305d9a46f6dda2e"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 199.6568797339658,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "c0bb3174c1a639ac4f3d6985a8a56bdf54a0b10d59bda0425710f6a120ba765c",
+                  "170cdb300b099ee53d02fc213226854e1294bbaad7f78a6d3d8f746a65a98ba4"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "archived-initial-completed-followup",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 34.481429839781214,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "feb213ae6b3ae5c454f372ea3302bd53dd965b325e413e69b2c2e3666273f1ad",
+                  "8fbbfa07d0ac3e7c67847acf77d8b4093505ec139600619a2f96d0898c706765"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 55.18455051683537,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "52894942d5da1205156b34857539c5407f4dfd97626e32289924d4eda21b7bc9",
+                  "59f178b41b6c92830abe4b9a258df4fcbc25403cc014b0baa8d16a74b211c6a8"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 183.21092424072157,
+                "bytesPerOp": 968.0,
+                "reportSha256": [
+                  "db83e15cd0669301974ef61b58544c39f20d76891ca2f54be5687a364f8d1c3d",
+                  "010f5972226166658028ebdbae0e734a70b85ae8e50f9a34e896451ab6b3d447"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 130.44945279740605,
+                "bytesPerOp": 496.0,
+                "reportSha256": [
+                  "b6cd481e8cdea9b9ba23f51276b7e2f902b273f3f1510fc05fe3847fa478676b",
+                  "95edfc220cf0dc6bebd873c94fd970cdeb1d0172c018e211b92cc6fc466abe2a"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 70.89193066940857,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "b36d438ddadf90d7124f67d4d35590e4abfd90ea9385518a6e9a087b29401b54",
+                  "9a39b59ed86702f9cf7612052779275409b8a9b59a1d12038dcd4b67e2a711a7"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 215.43896901892177,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "051666304c35a09654bf1c2db01c60899784fc62484d7fc339e662fd2fc85af1",
+                  "ccd88fd306db63181a8a46033a1785b52fccf9cf59765765a8d3e8124dd0174c"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Send5",
+            "ScopeK1",
+            "Scoped",
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 127.82527552174545,
+                "bytesPerOp": 560.0,
+                "reportSha256": [
+                  "989ef0ef1d520299fbef1dc56f6d5721369ee57ff7dd666bd9d6055babe383bd",
+                  "2db761542907bb6b8e8dd176e372156df5c92357959bdbe669c8e14c1392e606"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 147.59176108043323,
+                "bytesPerOp": 568.0,
+                "reportSha256": [
+                  "57ea8d4e5a619fa42fc2dff867179cb6d31b04a9a195b5356d6a2231987514f6",
+                  "72d1eea781e09cc3fd0c659eab269c742e2b0ad1bbe0652db785dd1752b86c16"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 250.37981832294207,
+                "bytesPerOp": 1352.0,
+                "reportSha256": [
+                  "337b2b6f9a0409edae1c0e80c900c56ce9aac42d919464bf9f9545ebfd962a6e",
+                  "a6ef19ce83fc5eaa6b185c629315c6e78acafeef93e2e97790ccbddaab16a1a3"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 220.36444190239746,
+                "bytesPerOp": 872.0,
+                "reportSha256": [
+                  "da87bcbe2ac92e8b38c1044f5d53b86a4270eccefd642d111b3abc2f0c2e75fc",
+                  "d31db02a275ef62638eae359c16c88a4ca3d0e290fe4e88647c2299a97f3c555"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 727.2330859184119,
+                "bytesPerOp": 1712.0,
+                "reportSha256": [
+                  "9393f1f6ea24d85e13059e4810e5385a2687e0fbbe8ab52c2610c3a5e622873f",
+                  "d56df2fc1492b1d882fd09f6f021d6a3b4d6803c45c1c5d08355747148202b3f"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 481.7252959549013,
+                "bytesPerOp": 856.0,
+                "reportSha256": [
+                  "e683409a764296fa7a078f4ef8234425a2e4d88048360fe54f59c47c56e6c7f8",
+                  "73e0f56bb418e04988147f96c7b4e14bc5685ae79e5203ec236c57d5d10942cb"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "archived-initial-completed-followup",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 116.14863613159942,
+                "bytesPerOp": 560.0,
+                "reportSha256": [
+                  "8f812f0b520a6de679b7ff1ffa0a3788066705c9db9292100542c0dbc1faaaad",
+                  "491e28468b5aa99cc822cd10791562fb30425cc56583184224c5f866257d35b0"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 155.5022162957119,
+                "bytesPerOp": 568.0,
+                "reportSha256": [
+                  "1ff4c0eb4ea32d5f992b520bf8bde4eee10785db206d14463009063330bac3ec",
+                  "88cce4eea53d99afc72eb8b2ab39002fc8d0bc4ffd09f23d3715e961def6e4b8"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 272.79993981847986,
+                "bytesPerOp": 1352.0,
+                "reportSha256": [
+                  "2923cf72d189d4637dd3da998a6c3f8c95f26f87b5c6da543cec3887a279855a",
+                  "431409848c66f51a4dc860c4e17fd122f37120745d0e85d6d743c9e889afc937"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 226.67997961509553,
+                "bytesPerOp": 872.0,
+                "reportSha256": [
+                  "3bcb699f4fad2fa8b228f6f01a44ba9bb63182608b27e2fdc7d2aa355a2b603f",
+                  "021ebe9bd00e05eb383741b8102a0ac7452e7d5acc852b650d023c6c07b43c15"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 556.3114109311999,
+                "bytesPerOp": 1712.0,
+                "reportSha256": [
+                  "1ee128f82900587e358c5eb33a9b624924d74efb2bb4cea08fa51adf606f1033",
+                  "8717e9e65b166c394ac5053da6c670d5c060a6b64406800bd87576b4d831af0e"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 471.10101803857145,
+                "bytesPerOp": 856.0,
+                "reportSha256": [
+                  "2752015e10a65b2b8af060b6130281a442d5bb90f0160ac8933eab83794f1713",
+                  "b10987a1db959e8160116ecf8e81d6e8795e57c4485ecd57a2d2c0214853a54f"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Notification16",
+            "Dispatch",
+            null,
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 147.1032441435658,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "6d42e90875f1b28db0dd272626c62b5048aad7a578e176940909da22bccdbcbc",
+                  "df11737df07371078606a2ee0bde5a5339a68fe183c37b03f4486057be6f4fe6"
+                ]
+              },
+              "Immediate": null,
+              "MediatRHistorical": {
+                "meanNs": 1214.910495364079,
+                "bytesPerOp": 4392.0,
+                "reportSha256": [
+                  "1a874f71822c6d97f2f445673b1475982ac2cc9ea6ee4b902ec3c8f96e14a0c3",
+                  "c8f045155b420d43384a7e8a348eca9b5e584c50dfb25e50e58ec7cbe1ff757c"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 272.01922578175754,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "6af9c289d52a34de588c64c8c4872ea262b69d77ad5c56f3ff2173e385661d01",
+                  "f697f147d9bf18babdd12a6d5f3d8e687e707a6e24f6c434773666208064d72b"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 221.641947634953,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "910076188db058b41060c1f2ef9a538af5915fad5bb6c73e2a805111bc722986",
+                  "ba99a858e7bcd56e072a21ca59c783a381b5fd116beebc73b99d518ff0c1f574"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 933.9335776373046,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "9cc7f859cb375ddc0d941829e7ee69ce954025719baa461e54e5c067a56de219",
+                  "6b22ad86d7da5425f815034c060b430e4790062f411897f491010d3090b7d49d"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "archived-initial-completed-followup",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 159.55774269280326,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "70b70d14ff7f859a101b22b61d1e162014265a6df25967689d7f31c0c99caab2",
+                  "4b34af1d6c6443b0373e752caa7e3033a052341d715fd83b93bfa91c4b485ba5"
+                ]
+              },
+              "Immediate": null,
+              "MediatRHistorical": {
+                "meanNs": 1213.3554645904933,
+                "bytesPerOp": 4392.0,
+                "reportSha256": [
+                  "2a8c8754f97a27f07327d6aa166cd62c0d1587fca523c1559dab08895f68c500",
+                  "3fb7fd125a698bc5cf35f8c5b01bfcbfbeffbd502c921f03e99bf1a57e493320"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 264.24821966646607,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "8a7aaeb5ed2ccdd3fcc0b355d1b4640948686919fc9db5db03a1073fc1501060",
+                  "86275d0ceb49ea2dcd6f8a24af0704e48c0f10ce7babdf36f565fa80131af3fc"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 229.34257119359341,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "3d0aa3bf26740b817b8314ef53157a220a7feb841d17eed50dd714933dbad7ef",
+                  "1da09b91ee0bd07fcabea77373de69dc91c4c0aa6981d3d2b9a3c489ef2ff1ee"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 930.1287609326699,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "c0bb495ec963cf27553f201dd8a10bcb1cab0bde5d3d7b76b6ecda999383100c",
+                  "09808d132b88d2730d674588798b2350f3400d4d354ed35f98a6fa4ab3efba87"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Stream5",
+            "Full",
+            null,
+            1024,
+            false
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 15465.965489998858,
+                "bytesPerOp": 928.0,
+                "reportSha256": [
+                  "dac9db7820341aa77be90b79a4fe26fbc77af6261bc4724e56d483e4bda4e0a0",
+                  "8f7033e97bf600c139479ace58c10afbb0383413066d3dc869040a20c204a004"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 120179.82460931783,
+                "bytesPerOp": 1104.0,
+                "reportSha256": [
+                  "eefd1389f72e81a2c0851165762ebf42cee3e1510ccc466ce201b170d6829e88",
+                  "6d8ad054a82d7e7fd9b7be25d1cc218c34c1af4812b1cce768ed07c4a52435cf"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 237967.53819879016,
+                "bytesPerOp": 3498.5,
+                "reportSha256": [
+                  "b288298f02050b1311d01d9b43b44e136300a194bd8412029179c3e51ec855fc",
+                  "e6cd39869bd8c5780bf0b0bdb790670af0588445d4a4eaac6c1756723cc76477"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 119658.10197428073,
+                "bytesPerOp": 1641.0,
+                "reportSha256": [
+                  "5c8f4134ae74709633f8c9511b3bf284d747f2c92e07026709d778bd44b05e5d",
+                  "52dad93a3c6ccd5ff1b5f3a4ebfdd43d23becc96cbe2fe36248f78f1051cdbcd"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 112470.91342618129,
+                "bytesPerOp": 1105.0,
+                "reportSha256": [
+                  "57abd111148900cf56171683be5dcbc142118efc32c490f96b1caec7af01bacb",
+                  "b4326d2171cef3775d373b9a818e3b3cdaa61faf49a6c97307d3b35fb7364005"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 138864.37294369284,
+                "bytesPerOp": 1768.5,
+                "reportSha256": [
+                  "4bb80e2d90ad78f9515378eb5637658eb9863b65c94fac4b62e77f8be2c0bab5",
+                  "f5b7a97c22493407ef862544ffdbf86174c61468b331a41f64d045259061ed66"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "archived-initial-completed-followup",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 15610.365882709633,
+                "bytesPerOp": 928.0,
+                "reportSha256": [
+                  "399158094b79fa3d29345b7069da61b0387f811d79596a122cb2a7006df54c8d",
+                  "8cd1d178d6361b5fea5f0b0c0ed3e500d2b3e73bc3150f296892c29818f1d3e2"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 124481.1597352757,
+                "bytesPerOp": 1104.5,
+                "reportSha256": [
+                  "a142efee71f7e443a65a2a4bf758eb6671c26bb59f9356266be53821673784b4",
+                  "fb6c684d8c0b94ee09d5f18d210f2b6aaf0c266c7db1900db84579260114fddd"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 238946.86532268056,
+                "bytesPerOp": 3498.0,
+                "reportSha256": [
+                  "b880fd0bfb5543ea328c732706eb80bf4f041f7ccd7045b0e12c3af2e7843ede",
+                  "708dd9999d567aa64c6e9a68c97c72a28e8c03fa0b6c56ffc2b2a2ecb25c0ee1"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 123359.85775563208,
+                "bytesPerOp": 1641.0,
+                "reportSha256": [
+                  "667b87fb9baf1b229c4c1d648b1cfd457abc29dd5afa83fabaa1ad98bd7e73b5",
+                  "8e1fb079c85cedce2e359bac283bdad54dda495e02c1d10e646b1d3c27c3aad4"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 121723.55528258937,
+                "bytesPerOp": 1105.5,
+                "reportSha256": [
+                  "31f9d931f18e75cc45e552996a8874f56c5973f1ecc55aaa3508a4721f632f7c",
+                  "9b6f43bd05d9051246b502eec91184da929232439bb6f564388249cbaece2e5d"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 136647.17323884708,
+                "bytesPerOp": 1768.5,
+                "reportSha256": [
+                  "dc4d8fec0e01516f23ab20ecd2a0439c8d29e45d3855356a47ca940707cd9690",
+                  "20bd19d7b82c660567230d5e77555878867eeca256fa393fff674a9f50676534"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Stream5",
+            "Full",
+            null,
+            1024,
+            true
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 195344.49626865672,
+                "bytesPerOp": 1577.5,
+                "reportSha256": [
+                  "3f10d0ef5e6423f0e296b3d467c3e88df880144334f2baecda9aab9257f8543f",
+                  "1873c51474725a2f744ec869672e1da2ec71109bff6ee7c38af16778a35cfcdd"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 339208.4012276786,
+                "bytesPerOp": 1755.0,
+                "reportSha256": [
+                  "3eed2f9812c4ddc3bf4cedefac25c6fa58041ee0ced0551e966bd024db504415",
+                  "61e8740f047e18418a5a9e7f784be8aa62ea76a4711d9f6eb41049179ccf10ef"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 606421.8287195261,
+                "bytesPerOp": 4630.0,
+                "reportSha256": [
+                  "f34b6129be2d19171966a4a9e1d1ca2324d637b4be2d1ecc442fa8ab8fc9a0ac",
+                  "3217e8e9c99b13251ba5e94356df25db825fc0eb56d3311af739883657221081"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 382016.1482660249,
+                "bytesPerOp": 2292.5,
+                "reportSha256": [
+                  "9802ae0dc514df4798e1cbc06706e4dcb67c518cd84d09e36839cb6137f37bf3",
+                  "21a47a9948c9fb560a4b388d265f09b0b6a380ae329db2e1de315718dcdc152b"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 302096.33424831077,
+                "bytesPerOp": 1756.0,
+                "reportSha256": [
+                  "b4454f71d674cd181f33dbb21aa7f1388ce9911cfd6067d93537e9922d047b65",
+                  "90531bf14811baf57341552f579a74f7379fe38b1d703dce6c1a47ae2c574822"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 365054.26206442993,
+                "bytesPerOp": 2499.0,
+                "reportSha256": [
+                  "e6e2b67ac40749aaedbaa26d8dae817cfa1221732014b120edffd954025e30ad",
+                  "917430ac0a5c8a7cbe58692931e804b0301c0061c98a4ccec55b448f3980d8c9"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "archived-initial-completed-followup",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 179970.26132813352,
+                "bytesPerOp": 1577.5,
+                "reportSha256": [
+                  "1484c84d2dd56b46839d7b1477311a72def4c937a5d0912c1c0c3ea1332234a2",
+                  "64ae0406c588651f9c48529352a15a40328d395048e3827e6cc32c1eed63a6da"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 357378.12707871397,
+                "bytesPerOp": 1754.5,
+                "reportSha256": [
+                  "c2665fd19e02cd72a5e76b83848c0e42432d4309d16c1ee90efa0a2b376d9b56",
+                  "bb47f065b96a7a67f85ad0f0462ba04e8e92e379c421881650d6ed6a64dbeba8"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 619171.1186352011,
+                "bytesPerOp": 4630.0,
+                "reportSha256": [
+                  "9e812efe4275110b5786abf5b57d7a0319b6335542afd5f8f71ab49f194cd76a",
+                  "bae8997b018248f7c6a2463d285aafb2005de2eb99df6c2c01e69bcbea489837"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 327595.8645984739,
+                "bytesPerOp": 2291.5,
+                "reportSha256": [
+                  "d139a92324970dd7581c1e119550a354928f106a58fc2c6cbef33ee4402ff808",
+                  "2e065d4b6376266f280b58384f34ce9b1313d0f3318aee6110628a91c33571a9"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 358836.2550730519,
+                "bytesPerOp": 1758.5,
+                "reportSha256": [
+                  "2cd03b9e7f48b85a80c696386430e0d329ebb45e2d757f5894394d5bdfc52e67",
+                  "ee704e87912baa8e12c236dbefc44c29872a007c2a96b9053e088fbbd634dfc3"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 381070.9707255747,
+                "bytesPerOp": 2499.5,
+                "reportSha256": [
+                  "0b0abccbf9ec63bf392794d2902feb9a2efe22796b33d0d0cc46733be86a813f",
+                  "e649e004072c932639b898de23bbbbab37fb8ba3228978fa77e90fc5a291d9d8"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Stream5",
+            "EarlyBreak",
+            null,
+            16,
+            false
+          ],
+          "forward": {
+            "provenance": "completed-initial-and-followup",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 316.7890137339954,
+                "bytesPerOp": 928.0,
+                "reportSha256": [
+                  "e890c282cefa3d8a90b845ff2fec5c07d8cdb1b47ab6cec16aa6a7f57c2f9949",
+                  "93f899d4008838c4c43064e52cd99e60c99c8ce06e9363d03f5a0edf54d6f1d6"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 346.446232485026,
+                "bytesPerOp": 1104.0,
+                "reportSha256": [
+                  "ae54ccb93f11febf10aacf4354f34998c4a362412e222eea5fa309b1c89f10cf",
+                  "28223cc6e2b513fa9476ac2b627051a87959a1958d9edbc8946b08c0b7219d4c"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 863.6279704919868,
+                "bytesPerOp": 3496.0,
+                "reportSha256": [
+                  "6dc2c2957241195cf28a5f604485b8d98319a79d31623e4afa61ec4397512eda",
+                  "322e44ef02b472a1edc70fe5b7b0b94f9134bc7faafd0382a170ae2e978be38b"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 409.1315366545844,
+                "bytesPerOp": 1640.0,
+                "reportSha256": [
+                  "ead2c8deb561ffc1bb5cba71a6da4d8cf0cd9eb007fe1b4808ea18eee008a1f9",
+                  "9cf88e0d1805feecaad8056253810d872f91eeee1035c16dc3723b58ff04941e"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 329.98283751068965,
+                "bytesPerOp": 1104.0,
+                "reportSha256": [
+                  "979bb043de5d59aa4ba47cedb1d7daf4083c1ed00effa2cc119f04deb3e19b49",
+                  "08776c07097f25950737ffb689b4b544bc257368a6c1cd0e5e09bc4e5c42d289"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 661.429436357816,
+                "bytesPerOp": 1768.0,
+                "reportSha256": [
+                  "4008fdf5c5d7005f63f4fffeb3642696ee13685a1cc4e06c3d10ed8a3ff4bb66",
+                  "c398241d8eb70ed1882c066a8da70b1b1cb94603c5ff795344f05680a729453d"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "archived-initial-completed-followup",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 320.03676850501427,
+                "bytesPerOp": 928.0,
+                "reportSha256": [
+                  "278a0d82c69dbec242146f7fa182364d0ba8065a77cee42a562c16bba749c7c2",
+                  "aafb96c8bf965dce7871a4c8a3e79d49aacc2dd2a3531fc948d5efe99914f1f4"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 369.39208533019956,
+                "bytesPerOp": 1104.0,
+                "reportSha256": [
+                  "b1e7ff518e6195036819a8d959759bed671bcbdc37bb4cc2c4b6893dbe2f387a",
+                  "9af53a932e35d1e1e378a130097c9af6ef957a9533156333ac49031ac4b2914b"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 988.2319917021127,
+                "bytesPerOp": 3496.0,
+                "reportSha256": [
+                  "758fadf6c504042a57acb8ef7bd077b107395c8a83ecd146874d7bb8ef7dfeca",
+                  "a7d270cee89eadbc0e2a56c811f48fcfec9d8b4b08f283dbb721936088f2d27a"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 502.16161500813155,
+                "bytesPerOp": 1640.0,
+                "reportSha256": [
+                  "36a882c680193b87e780d10ec639ec1fb6b926e3ef737c69c87c76468352e3b2",
+                  "646b596d0843d943a0096e781e55b1b88d725ec8c8c40cb754f4e1bf5384bc1e"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 384.8143092223166,
+                "bytesPerOp": 1104.0,
+                "reportSha256": [
+                  "6c646263815d8ffcee872055d7532978381946dc66c6bbd94a751ae964b2c163",
+                  "a06ff8378c5f23ac0b6b4fc37fe07c38d404c702d13c277c738f67da699d5e81"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 795.4983998784551,
+                "bytesPerOp": 1768.0,
+                "reportSha256": [
+                  "61dd5a34e953e961bbf4feb2dc414a887f7f658cc03d7ab1144b092de693ed6d",
+                  "f2ad64540e9ea86797fe38bd4d2135ae4f166a6ad0e49e546d0409293dc29ed9"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Stream5",
+            "EarlyBreak",
+            null,
+            16,
+            true
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 3241.3650918733706,
+                "bytesPerOp": 1256.0,
+                "reportSha256": [
+                  "973576f63c4e0bd135a302ebb3e38909ce7f4080a54b42f842d976504df455b7",
+                  "cb54cfaab4b76fcdc46a08efd5a089247adb5fd671ca366d46b7233f8a63997c"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 3808.14713907394,
+                "bytesPerOp": 1752.0,
+                "reportSha256": [
+                  "d33222f966ac5a1aa2a4ce7005d937f9919e03f8233b7288f346cfe994ec016b",
+                  "04f78bd9eb179e230427f6cf0034c39c6c1e9fc8900096087ca5165eb8cf6488"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 5363.131690311491,
+                "bytesPerOp": 4624.0,
+                "reportSha256": [
+                  "6e69398eff1d1abe3263a0e316e475caeca04947830e527c3df0a39cd0965d68",
+                  "b45105eae00af111a2ae6292fd90a0dad1a82e517b6eb9ed5a3de0c842124343"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 4258.190127965023,
+                "bytesPerOp": 2288.0,
+                "reportSha256": [
+                  "7a19971eacde60b296cdcf46c03e332c1b964d8c9fd6f2fb7a1f9a4c1e6ee04c",
+                  "2c676cd6cc0fb5cf54fe4fb3003ff112c8589dc2f8316e2172f967ba655dd17f"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 4147.389412093051,
+                "bytesPerOp": 1752.0,
+                "reportSha256": [
+                  "1c5f0dfbb6ea308fac94812307e55b9f5c5865a68756253db46d6e0287cca0ed",
+                  "f320bbf1ec2886b15edb3be2e0a78f4786c29fbfa083b82dd0f27eeceec0f8cc"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 4708.136999461495,
+                "bytesPerOp": 2496.0,
+                "reportSha256": [
+                  "692f4e7ed1288960c40c6f2f767d7b1cc6eca2d27b9a6b5aa636bbfeeacba976",
+                  "a54047d31db6614a615cf1391feebba845b97d774feacba7330b5b417d7ce86b"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "archived-initial-completed-followup",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 3917.2814053923526,
+                "bytesPerOp": 1256.0,
+                "reportSha256": [
+                  "3da5f26c6a7c404a861a0229503a645d72b640e6e6868a6c160f379ce90488b6",
+                  "b4f0ac1068c033f15890789d46e3da80051b0a064a844d12441872de6736f3cb"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 4528.288697718655,
+                "bytesPerOp": 1752.0,
+                "reportSha256": [
+                  "d7125fb0ee69097a38c393296a7b40af6a5bfcb0da225550a6323a39578ca633",
+                  "b96afbf84e661518ed1037513d7d1a8ea10a0525c98a90260fa456963f8cd5b0"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 6163.051443980621,
+                "bytesPerOp": 4624.0,
+                "reportSha256": [
+                  "86f2a8c9821bdebdac6ff1e2c06339276a007ae64b86630b54a20bd50edbacd5",
+                  "f68093ee880730a338af04ea563f65711905c9c68742a4bbbcb933b4bfa24438"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 4630.395553342695,
+                "bytesPerOp": 2288.0,
+                "reportSha256": [
+                  "90fe8f3618332fb19cf42977baef43e450ffeac403dd0f0a580a2d63171271a4",
+                  "6745c0b2563401149a749cc7d49257c2bb1c9cfbfcec9cee94fea224ae85080d"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 4779.784150576277,
+                "bytesPerOp": 1752.0,
+                "reportSha256": [
+                  "7d65e9419be0df80826efe144ce91411c2a2daf458af79d50deb7c0e16cfa50b",
+                  "14133d0054f6e08db20a56b1d6a650dee2cfc569e725d08735a5e52783c4a93b"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 5028.786182235515,
+                "bytesPerOp": 2496.0,
+                "reportSha256": [
+                  "91e55746d4375a22f33dc5f5c550712fde8fafc6fade666ed74359955b8b0639",
+                  "7c77eeb225d4d70d709525e15fa03bea962a19b64504aab467f972e3e17700ab"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "ShortCircuit",
+            "WarmDispatch",
+            null,
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 4.209503921720884,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "164dd3b9d9bdcfcc9db8d23df418d50da907bd842aa8872fa0ebc66fbe0b415b",
+                  "2b4f2200ea130c1250f15f327b6ec7d08b69d4d6e482cff66ac293c884f03acf"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 5.339231763361515,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "f1edb4825f9f383feeb5d72817fa2f99baf7dcef7806c1e8c075dcbee27017d3",
+                  "eabc0bbd8ce5fbb96552e437fc3172b697e856fa120d7539857db06e9ac1b98c"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 103.11808785822831,
+                "bytesPerOp": 672.0,
+                "reportSha256": [
+                  "283f942066cccad66f6ed9891a4ecb04c15c27b46093f1e2dd177ad0049ff77e",
+                  "869fc00e16b1e729dc9a34fdcc66c91cb2d0fbb7dc6799ae64cea1149db890d0"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 66.5673255773992,
+                "bytesPerOp": 464.0,
+                "reportSha256": [
+                  "4b7863982b4f02efa85d0bd3f5437ea9969997084116b4b1e7194b45304505b1",
+                  "77dc65a3f7be64ee9fadfed56230ad9ea81540adfc542a28ba5e4418172094d0"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 35.221807260010344,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "739c572044f2c220c47a0fa421ff0b2d499d3e4d9e29e0d882bdeeb43044e7e2",
+                  "a8998fcafc45609724a7f7572eb79a8b8322446963af95f301a50f0fa5456e07"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 72.71312130810566,
+                "bytesPerOp": 360.0,
+                "reportSha256": [
+                  "5d5d2fef0dfab82f49f04c3e36e7cdd01df57dcfde8c0b617cb36ae0b1bd06d2",
+                  "4fd8be5cb4da095df2033d63686fc94b0d82d16ac1753a4d4161d498108a6436"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "archived-initial-completed-followup",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 5.031115661145385,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "f17f2055fd98f77c4bbb49aa478bdc61004db29c91c8a2860b4564aff0564ea0",
+                  "d274ed76665598e514a952222fcb6fa901e480959357caffb588d0ac6150cc41"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 5.753307960340811,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "d0d90c3693d40a8bd09bbe4ea06c3659ac5923dbcb51886785c7bc922c42e666",
+                  "291120aa4e12a7c0f9f2f6a61d5e3427d24a009b501fda23334d02ef6ff486d9"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 101.42946468567617,
+                "bytesPerOp": 672.0,
+                "reportSha256": [
+                  "1daebed960a417fe1db3e91234ef5614ba0bd2754a3c880c65b18a53a06421fc",
+                  "996d189a6d224e7f7a9646a169b59b7a78a7346be6b7dd21785e268bc6ef0520"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 65.05805246672381,
+                "bytesPerOp": 464.0,
+                "reportSha256": [
+                  "64855d1a2c80eb8fa32dd1d3e42b943adc2ae6c81c87cfe0bb597f24bd8e2b28",
+                  "e21af253e8bab6325d7bd265e6b548392d90a2f7ad0f7e6e4f254b3616e53c42"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 33.56619586103461,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "390efbbbfdd14c3a508530849c15d37dab17843f9a75da7d40d920291e24a137",
+                  "b037b9193d436424acd7d065158824b7e9eab7859ba99841eb5426c1a27f98eb"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 71.63146510900009,
+                "bytesPerOp": 360.0,
+                "reportSha256": [
+                  "04ffcc0db73e31ea5a2ab5f914f161993b3058f12eb46b0be92113ea7822847a",
+                  "33bf3f9e8cfd1e3ca6518b4edc336a7d2db6e2dad99468188290bcefe28ccf8f"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Hooks",
+            "FirstSend",
+            null,
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 949.385986328125,
+                "bytesPerOp": 448.0,
+                "reportSha256": [
+                  "95efdb42fa80ccc7a15b19e3a8aa50cd0dec53b76474dcd2f4738215ff5a47df"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 971.8045321377841,
+                "bytesPerOp": 504.0,
+                "reportSha256": [
+                  "d101fea875a3dd1a2dcd05d79836f5172d174badc8fa58f721f83e6bcd28f53e"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 1372.9681396484375,
+                "bytesPerOp": 1312.0,
+                "reportSha256": [
+                  "19e055afa2750b0b8e8044f2809a6821c08f12be9e4edb70b83b1a583e08d026"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 1240.0063254616477,
+                "bytesPerOp": 776.0,
+                "reportSha256": [
+                  "cf7ad50dac3bb0590d065c3c4578bef9ce60d19311a1503f6f9d745fde557d1a"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 1197.1391157670455,
+                "bytesPerOp": 560.0,
+                "reportSha256": [
+                  "0a4e5e9f0821f38be159c14323873d9c2f973adf050b9d5447919f6af00f5897"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 1406.145731608073,
+                "bytesPerOp": 824.0,
+                "reportSha256": [
+                  "8c4e8fb9fb96bd9dbd4a8d15e38148e7d80a0c2f6672a9e0a6c25ced961f7a99"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 946.4349920099431,
+                "bytesPerOp": 448.0,
+                "reportSha256": [
+                  "9af16885247fac8bd02d0e15e9697e64cabb7ed99c08a5dce198156a2793ace7"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 1156.1381022135417,
+                "bytesPerOp": 504.0,
+                "reportSha256": [
+                  "6bf7e9e1910b2f52fe3e10afefa1ef6a8289683bb4ef238d535f4067938d3432"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 1536.083984375,
+                "bytesPerOp": 1312.0,
+                "reportSha256": [
+                  "9b676f81cb135080d7afbc260af9678e54acfcb1948f2bf2f1babafe70cf5c79"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 1297.8254838423295,
+                "bytesPerOp": 776.0,
+                "reportSha256": [
+                  "a390cb0f9eea48b7ecede03ce489fff18b6a223c8a1291f6c96e0f3e8caeb766"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 1217.418924967448,
+                "bytesPerOp": 560.0,
+                "reportSha256": [
+                  "3f67a7dad93d8d00408ddb689da47ec7f6ed24aa4dee24405924b258c83aae40"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 1413.7308756510417,
+                "bytesPerOp": 824.0,
+                "reportSha256": [
+                  "7ccd7aa744ebf09881c3b0046acb40102c0b70a8a26448db1d1e58ef3817214a"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Hooks",
+            "WarmSend",
+            null,
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 37.15787272359434,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "59ce3da0115305e182981e0c28ec36275bb6422bdfd1f971e5426cb213d90e7d",
+                  "46a79b38932529cde605df9db4610278fe996e71d984df6182369a3a6375ea30"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 53.26404985607919,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "44cf009548a65fa3852e79001ced98f62df2122bae788accc45087a9f2075bab",
+                  "adc5c8f747fd4ef3229e69fc53add5a41bc6f103a755d85d17793c4a3f08aab1"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 654.2923488677741,
+                "bytesPerOp": 912.0,
+                "reportSha256": [
+                  "2cfe794ca8f9c67ba0057a2afe88ed451868f6715890fa7094b455cc5b2e02ae",
+                  "4c2e8629ab14a33e92005311b91f3d29e3f28ea0d2896d61c66921152172cc66"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 565.5576463295222,
+                "bytesPerOp": 464.0,
+                "reportSha256": [
+                  "0b71c964fa16c92158b600aba9adb3e34293329b51f66b3296dd003e9c532ebe",
+                  "ec811fdf8a4ee164b91a98df0e107ed208d26376bf4da5df0ace5f0442635aa2"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 78.33569780622538,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "3a0368a59b6936e02c1b1317603d14fb7200d972927a9bb4e741870d49da220e",
+                  "612119d6142ddd627059d24d104e71b5e326183f1c986abf0b5c2b6afc11413d"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 605.0861379257738,
+                "bytesPerOp": 456.0,
+                "reportSha256": [
+                  "d7c9d1d49d2dfde22da2941f0685ab3d5b1ec0fa09d571932c4cc1f919ee0683",
+                  "d1b3d2a03efb1f2d6ebf9a83eb3bb2b5f0482c84eb8f450726c7b2d3defc867e"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 39.865898408344464,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "8b9df4a635e8ebf2b5927d75078eb9c0886c785588c398036afa9f57db3a10cd",
+                  "520ae349822647071363dfc748329575d4c0859c5087709e79a60354cca795ff"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 54.30143896131095,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "861e5c6106eb0279b6f6e51c3ce2a573e135c606da79f11b0f1ff5c076c8fe37",
+                  "62887b01378efb3f400904cee8424824698d24af9355d3b7e21c884a128886da"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 680.0494230076479,
+                "bytesPerOp": 912.0,
+                "reportSha256": [
+                  "35024a094e34b27a19b048f317f36da88bf2d371a22e5bf2e38db4ff2d3d1ae1",
+                  "5972305e042aac435425a9ac437e65410bc6bc01683cd674509b8211c70b6d68"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 617.7631614968124,
+                "bytesPerOp": 464.0,
+                "reportSha256": [
+                  "2a70d71c2802e2c545233294efd4c966d328b2c4998e3fc541a8be7ec43f3ccf",
+                  "a54f160a7846c4a3528314f26d3572ec1e85d466cc83c95a15cfc734ed9170f0"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 78.79661536909558,
+                "bytesPerOp": 0.0,
+                "reportSha256": [
+                  "32c907273d5e8f21bd7d9b4d0cefa6ef7792ed5ea935a56d32b97c417bf5dc54",
+                  "d5e9da9661004a0bd71ee42000016746511d80ed9b8ce7890f9e5a24a1ab5ac6"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 638.2585391206817,
+                "bytesPerOp": 456.0,
+                "reportSha256": [
+                  "f265a9a4eb92be3a15f5d5b315e684b0f9d8d95726cb189dcf90ef90be0c7987",
+                  "a506d67c05becbfa6a3c4387ecee98652e9b0f4562dec35666d72c8992dcd2ee"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "workload": [
+            "Hooks",
+            "ColdOuterFailure",
+            null,
+            null,
+            null
+          ],
+          "forward": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 4392.4030650745735,
+                "bytesPerOp": 1680.0,
+                "reportSha256": [
+                  "ab5e9309b037053346d1bfd36426504fb2071d1343a4c605d22071501c364668",
+                  "2451971dad758a20362cfb61c6464abe6a43a90fd9c8b867f2c90879fa1e2d62"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 9840.027414957684,
+                "bytesPerOp": 3808.0,
+                "reportSha256": [
+                  "79cef9076c80ccbf7a1490dd41d40c86c92d182866e55af92e79b357151a4143",
+                  "9f15258f2ff115a4a7d311783fe323185967f79b15da67c841b9ac5bb7636034"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 7495.3371914950285,
+                "bytesPerOp": 3352.0,
+                "reportSha256": [
+                  "e67b5fc7cccb4701282e4a5e6ce162f6e9d01ace4ba6cfbadd17fd7cfc1194b6",
+                  "21c607f01e1d09203de39f4245816b542d4e96975577634d60d8baa991997143"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 7264.3975830078125,
+                "bytesPerOp": 3184.0,
+                "reportSha256": [
+                  "429e10898782b8288c93c6a3843c14dd8662049f7e4b06ab162d66febb9bfce3",
+                  "9ef4c5404eed4f52643ed859025a8e9c10ca362e7edb8a854d705ca09f32dc83"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 7157.075569846413,
+                "bytesPerOp": 2968.0,
+                "reportSha256": [
+                  "c36f17cfb0b297ab5f032f1245219c3f3243e33fad23aa08e76a517b3a211271",
+                  "3663340c435548d9a306d1e3d832e096bb21a9dfe4c3858cdaa33e153bc06c16"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 11815.269840124882,
+                "bytesPerOp": 4848.0,
+                "reportSha256": [
+                  "962674eb790c3dc694847404e5dc67b71324c64818d571cb98fe8e08961d790b",
+                  "d58a8e89e9545de398fdc4d49e4198415e9cf5f92b4ee8a6143c3cd9004271d3"
+                ]
+              }
+            }
+          },
+          "reverse": {
+            "provenance": "reused",
+            "libraries": {
+              "Zendiator": {
+                "meanNs": 6792.478226170395,
+                "bytesPerOp": 2020.0,
+                "reportSha256": [
+                  "98b0e51c322469b952647276aadaf8415bc76faabfafed4665a71c8aa3ca5a94",
+                  "41e67824ab248f5f0675af0b0063755283929087515c19c7d4a624497be8ed0a"
+                ]
+              },
+              "Immediate": {
+                "meanNs": 10255.972590590969,
+                "bytesPerOp": 3808.0,
+                "reportSha256": [
+                  "048af198e81df34559a0b873a790f0610e089049893339e2c1a50dc75b0dd158",
+                  "a9b8c34211229383d7a268e4642f7f987f3dba7fe7947326bad6a285e6bd8601"
+                ]
+              },
+              "MediatRHistorical": {
+                "meanNs": 9471.876780192059,
+                "bytesPerOp": 3352.0,
+                "reportSha256": [
+                  "e19c72237226445cbf5d291b74e96e8c118bc3c2648bcc662997dbb2e8851bc9",
+                  "cf58f38f78a0141e9a25090a053ac17b7013354305ac861d6e708b2bf6b91e86"
+                ]
+              },
+              "Mediator": {
+                "meanNs": 7612.980004512902,
+                "bytesPerOp": 3184.0,
+                "reportSha256": [
+                  "7a2ee9ed6f4c4b328455285dca538be1ae38e4d8fbe96ac27722431aacdf0f6b",
+                  "2072cc76d02df4c0486b5402a7ad32c6a041e9a219317e6a10d48eafa0209bcd"
+                ]
+              },
+              "DispatchR": {
+                "meanNs": 7756.40351266572,
+                "bytesPerOp": 2968.0,
+                "reportSha256": [
+                  "6ff057a734314263bc028ba43b1c83a49694500aff391d5b5a9c53e0792ff2f5",
+                  "7653cc4cf96751f2ddef2c500170ed728d9ca5fa2fd0e05183a27580eb68e740"
+                ]
+              },
+              "Foundatio": {
+                "meanNs": 12397.921193440754,
+                "bytesPerOp": 4848.0,
+                "reportSha256": [
+                  "0d3dba5253e4404437ca1edfd5091e9ea3e3649f38b68ae97b432b71cecbd4e5",
+                  "0b6cdaf785bfa76d0b48de9a68533a3110fe91ec1341bda8f46881cc432d3b36"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
