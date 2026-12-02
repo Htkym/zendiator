@@ -2,9 +2,37 @@
 
 [日本語](README.ja.md)
 
-Zendiator is an in-process mediator for .NET. Its source generator connects requests to handlers at build time and generates registration code for `Microsoft.Extensions.DependencyInjection`. Use `SendAsync` to send a request, `PublishAsync` to notify subscribers and `StreamAsync` to read an asynchronous stream.
+Zendiator is a source-generated in-process mediator library for .NET and C#. It implements the mediator pattern with typed dispatch and build-time registration code for `Microsoft.Extensions.DependencyInjection`. Zendiator supports named request unions on .NET 11 with C# 15. You can adopt it as a MediatR alternative one request at a time. [MediatR migration guide](docs/migrating-from-mediatr.md)
 
-[Send your first request](#send-your-first-request) · [Named request unions](#named-request-unions) · [Using Zendiator as a MediatR alternative](docs/migrating-from-mediatr.md) · [Native AOT configurations verified on Windows x64](docs/release/known-limitations.md#native-aot-and-dispatch-boundaries)
+Ordinary requests, notifications and streams work with .NET 10 and C# 14.
+
+## Named request unions
+
+Register a union once with `RequestUnion<TUnion>()` in a named `AddZendiator<TComposition>` configuration. In that composition, configure a typed asynchronous route for each public, nonnullable case. The cases must be disjoint and share a result type.
+
+Pass the union value to the usual `SendAsync`. The generated overload dispatches the contained case to its registered typed handler through any configured pipeline stages. This gives callers one typed entry point for a fixed set of requests.
+
+In the sample, `RegistrationRequest` can hold either a `RegisterHousehold` or an `ImportHousehold` request. [Runnable .NET 11 sample](samples/Zendiator.Sample.RequestUnions/) · [1.1.0 release](https://github.com/Htkym/zendiator/releases/tag/v1.1.0)
+
+```csharp
+var services = new ServiceCollection();
+services.AddZendiator<App>(static configuration =>
+{
+    configuration.RequestUnion<RegistrationRequest>();
+    configuration.Handlers<RegisterHousehold>(DispatchFamily.SendAsync, typeof(RegisterHouseholdHandler));
+    configuration.Handlers<ImportHousehold>(DispatchFamily.SendAsync, typeof(ImportHouseholdHandler));
+    configuration.Pipeline<ImportHousehold>(DispatchFamily.SendAsync, Stage.Hook<TrimImportedName>());
+});
+
+await using var provider = services.BuildServiceProvider();
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+
+RegistrationRequest request = new RegisterHousehold("Ada");
+Print(await mediator.SendAsync(request));
+```
+
+[Send your first request](#send-your-first-request) · [Native AOT configurations verified on Windows x64](docs/release/known-limitations.md#native-aot-and-dispatch-boundaries)
 
 ## Performance
 
@@ -52,7 +80,7 @@ We measured the same 14 workloads on .NET 10 and .NET 11 in Release with default
 
 ## Install
 
-Ordinary requests, notifications and streams support .NET 10 and C# 14. Add the following NuGet packages to your application.
+Add the following NuGet packages to your application.
 
 ```shell
 dotnet add package Zendiator --version 1.1.0
@@ -116,10 +144,6 @@ The generated `IZendiator` exposes a typed method for each request. Register a `
 | Read a stream item by item | `await foreach` over `StreamAsync` |
 
 Use a named composition like `AddZendiator<App>` for an explicit Send or Stream pipeline. To send requests and publish notifications from the same mediator, register the message and handler assemblies with `AddZendiator`. [Send and Publish example](docs/getting-started.md#send-a-request-and-publish-a-notification)
-
-## Named request unions
-
-On .NET 11 with C# 15, register `RequestUnion<TUnion>()` in a named `AddZendiator<TComposition>` configuration. Add a typed `SendAsync` route for each public, nonnullable case. The cases must be disjoint and return the same type. Call `await mediator.SendAsync(request)` with the union value to run the selected case's typed route, including any configured pipeline stages. [Runnable sample](samples/Zendiator.Sample.RequestUnions/) · [1.1.0 release](https://github.com/Htkym/zendiator/releases/tag/v1.1.0)
 
 ## Guides
 
