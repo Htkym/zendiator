@@ -23,7 +23,7 @@ internal static class CanonicalAsyncSourceEmitter
                 continue;
             }
             var h = c.Handler;
-            var result = h.ResultName == null ? "global::System.Threading.Tasks.ValueTask" : "global::System.Threading.Tasks.ValueTask<" + h.ResultName + ">";
+            var result = h.Framework.Result(h.ResultName);
             var typeParameters = c.Generic?.TypeParameters ?? "";
             var constraints = c.Generic?.TypeConstraints ?? "";
             var typedInvoker = c.Hooks.Count != 0;
@@ -32,7 +32,7 @@ internal static class CanonicalAsyncSourceEmitter
                 {
                     public interface IZendiator
                     {
-                        {{result}} SendAsync{{typeParameters}}({{h.RequestName}} request, global::System.Threading.CancellationToken cancellationToken = default){{constraints}};
+                        {{result}} SendAsync{{typeParameters}}({{h.PublicRequestName}} request, {{h.Framework.Token}} cancellationToken = default){{constraints}};
                     }
                     public sealed class Zendiator : IZendiator
                     {
@@ -42,7 +42,7 @@ internal static class CanonicalAsyncSourceEmitter
                             global::System.ArgumentNullException.ThrowIfNull(provider);
                             _provider = provider;
                         }
-                        public {{result}} SendAsync{{typeParameters}}({{h.RequestName}} request, global::System.Threading.CancellationToken cancellationToken = default){{constraints}}
+                        public {{result}} SendAsync{{typeParameters}}({{h.PublicRequestName}} request, {{h.Framework.Token}} cancellationToken = default){{constraints}}
                         {
                             {{CanonicalCapabilitySourceEmitter.RequestGuard(h.RequestIsValueType, "global::System.ArgumentNullException.ThrowIfNull(request);")}}
                             return {{(typedInvoker ? "new SendInvoker" + typeParameters + "(_provider).InvokeAsync(request, cancellationToken)" : "ExecuteAsync" + typeParameters + "(request, cancellationToken)")}};
@@ -60,7 +60,7 @@ internal static class CanonicalAsyncSourceEmitter
                 c.Hooks.Count != 0 && c.Factory == null && c.Hooks.All(hook => hook.Factory == null))
                 b.AppendLine("        " + PoolingBuilderAttribute);
             b.AppendLine($$"""
-                        {{(typedInvoker ? "internal" : "private")}} async {{result}} {{(typedInvoker ? "InvokeAsync" : "ExecuteAsync" + typeParameters)}}({{h.RequestName}} request, global::System.Threading.CancellationToken cancellationToken){{(typedInvoker ? "" : constraints)}}
+                        {{(typedInvoker ? "internal" : "private")}} async {{result}} {{(typedInvoker ? "InvokeAsync" : "ExecuteAsync" + typeParameters)}}({{h.RequestName}} request, {{h.Framework.Token}} cancellationToken){{(typedInvoker ? "" : constraints)}}
                         {
                             cancellationToken.ThrowIfCancellationRequested();
                 """);
@@ -207,23 +207,23 @@ internal static class CanonicalAsyncSourceEmitter
     private static void EmitTypedCalls(StringBuilder b, CanonicalAsyncCompositionEmission c)
     {
         var h = c.Handler;
-        const string token = "global::System.Threading.CancellationToken";
-        var task = "global::System.Threading.Tasks.ValueTask";
+        var token = h.Framework.Token;
+        var task = h.Framework.Task;
         for (var i = 0; i < c.Hooks.Count; i++)
         {
             var hook = c.Hooks[i];
             var receiver = hook.HookIsValueType ? "object" : hook.HookName;
-            EmitCall(b, "Before" + i, task + "<" + h.RequestName + ">", receiver, hook.Before.ContractName, hook.Before.MethodName,
+            EmitCall(b, "Before" + i, h.Framework.Result(hook.Before.RequestName ?? h.RequestName), receiver, hook.Before.ContractName, hook.Before.MethodName,
                 hook.Before.CallTarget, new[] { h.RequestName, token }, new[] { "request", "cancellationToken" });
-            EmitCall(b, "After" + i, h.ResultName == null ? task : task + "<" + h.ResultName + ">", receiver, hook.Success.ContractName, hook.Success.MethodName,
+            EmitCall(b, "After" + i, h.Framework.Result(h.ResultName), receiver, hook.Success.ContractName, hook.Success.MethodName,
                 hook.Success.CallTarget, h.ResultName == null ? new[] { h.RequestName, token } : new[] { h.RequestName, h.ResultName, token },
                 h.ResultName == null ? new[] { "request", "cancellationToken" } : new[] { "request", "response", "cancellationToken" });
             EmitCall(b, "Observe" + i, task, receiver, hook.Exception.ContractName, hook.Exception.MethodName,
-                hook.Exception.CallTarget, new[] { h.RequestName, "global::System.Exception", token }, new[] { "request", "error", "cancellationToken" });
+                hook.Exception.CallTarget, new[] { hook.Exception.RequestName ?? h.RequestName, "global::System.Exception", token }, new[] { "request", "error", "cancellationToken" });
             EmitCall(b, "Finally" + i, task, receiver, hook.Finally.ContractName, hook.Finally.MethodName,
-                hook.Finally.CallTarget, new[] { h.RequestName, "global::Zendiator.SendExitInfo", token }, new[] { "request", "exit", "cancellationToken" });
+                hook.Finally.CallTarget, new[] { hook.Finally.RequestName ?? h.RequestName, "global::Zendiator.SendExitInfo", token }, new[] { "request", "exit", "cancellationToken" });
         }
-        EmitCall(b, "Handle", h.ResultName == null ? task : task + "<" + h.ResultName + ">", h.HandlerIsValueType ? "object" : h.HandlerName,
+        EmitCall(b, "Handle", h.Framework.Result(h.ResultName), h.HandlerIsValueType ? "object" : h.HandlerName,
             h.ContractName, h.MethodName, h.CallTarget, new[] { h.RequestName, token }, new[] { "request", "cancellationToken" });
     }
 

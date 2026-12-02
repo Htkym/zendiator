@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using static Zendiator.SourceGenerator.SymbolUtilities;
@@ -14,6 +15,18 @@ internal static class CanonicalStreamTypeClosure
     internal static Result SendHandler(INamedTypeSymbol type, INamedTypeSymbol request,
         Compilation compilation, CanonicalStreamOpenBinding open, bool async) => Close(type, request, null,
         async ? new[] { ContractNames.Handler, ContractNames.VoidHandler } : new[] { ContractNames.SyncHandler, ContractNames.SyncVoidHandler }, compilation, open, requestOnly: true);
+
+    internal static INamedTypeSymbol? CloseUnionHandler(INamedTypeSymbol type, ITypeSymbol pattern, INamedTypeSymbol request,
+        ImmutableArray<NullableAnnotation> annotations, Compilation compilation)
+    {
+        var definition = type.OriginalDefinition;
+        var map = new Dictionary<ITypeParameterSymbol, ITypeSymbol>(SymbolEqualityComparer.Default);
+        if (!Match(pattern, request, definition, map, compilation) || definition.TypeParameters.Any(p => !map.ContainsKey(p)))
+            return null;
+
+        var arguments = definition.TypeParameters.Select(p => map[p]).ToImmutableArray();
+        return definition.Construct(arguments, annotations);
+    }
 
     internal static Result SendHook(INamedTypeSymbol type, INamedTypeSymbol request,
         Compilation compilation, CanonicalStreamOpenBinding open, bool async) => Close(type, request, null,
@@ -85,12 +98,13 @@ internal static class CanonicalStreamTypeClosure
         var assembly = compilation.GetTypeByMetadataName(ContractNames.Handler)?.ContainingAssembly;
         var contracts = names.Select(n => assembly?.GetTypeByMetadataName(n)).Where(d => d != null).ToArray();
         var candidates = new List<INamedTypeSymbol>();
+        var preserveNullability = open?.PreserveNullability == true;
         bool constraintFailure = false, missingArgument = false;
         foreach (var contract in definition.AllInterfaces.Where(i => contracts.Any(d => Same(d, i.OriginalDefinition))))
         {
             var map = new Dictionary<ITypeParameterSymbol, ITypeSymbol>(SymbolEqualityComparer.Default);
-            if (!Match(contract.TypeArguments[0], request, definition, map, compilation) ||
-                (!requestOnly && !Match(contract.TypeArguments[1], item!, definition, map, compilation)))
+            if (!Match(contract.TypeArguments[0], request, definition, map, compilation, preserveNullability) ||
+                (!requestOnly && !Match(contract.TypeArguments[1], item!, definition, map, compilation, preserveNullability)))
                 continue;
             if (definition.TypeParameters.Any(p => !map.ContainsKey(p)))
             {
@@ -126,25 +140,27 @@ internal static class CanonicalStreamTypeClosure
         return true;
     }
     private static bool Match(ITypeSymbol pattern, ITypeSymbol actual, INamedTypeSymbol owner,
-        Dictionary<ITypeParameterSymbol, ITypeSymbol> map, Compilation compilation)
+        Dictionary<ITypeParameterSymbol, ITypeSymbol> map, Compilation compilation, bool preserveNullability = false)
     {
         if (pattern is ITypeParameterSymbol parameter && Same(parameter.ContainingSymbol, owner))
         {
             if (map.TryGetValue(parameter, out var prior))
                 return RegistrationIdentity(prior, compilation) == RegistrationIdentity(actual, compilation);
-            map.Add(parameter, actual);
+            map.Add(parameter, preserveNullability && parameter.NullableAnnotation == NullableAnnotation.Annotated &&
+                actual.NullableAnnotation == NullableAnnotation.Annotated && !actual.IsValueType
+                    ? actual.WithNullableAnnotation(NullableAnnotation.NotAnnotated) : actual);
             return true;
         }
         if (pattern is IArrayTypeSymbol array && actual is IArrayTypeSymbol otherArray)
-            return array.Rank == otherArray.Rank && Match(array.ElementType, otherArray.ElementType, owner, map, compilation);
+            return array.Rank == otherArray.Rank && Match(array.ElementType, otherArray.ElementType, owner, map, compilation, preserveNullability);
         if (pattern is INamedTypeSymbol named && actual is INamedTypeSymbol other && Same(named.OriginalDefinition, other.OriginalDefinition))
         {
             if ((named.ContainingType == null) != (other.ContainingType == null) || named.TypeArguments.Length != other.TypeArguments.Length)
                 return false;
-            if (named.ContainingType != null && !Match(named.ContainingType, other.ContainingType!, owner, map, compilation))
+            if (named.ContainingType != null && !Match(named.ContainingType, other.ContainingType!, owner, map, compilation, preserveNullability))
                 return false;
             for (var i = 0; i < named.TypeArguments.Length; i++)
-                if (!Match(named.TypeArguments[i], other.TypeArguments[i], owner, map, compilation))
+                if (!Match(named.TypeArguments[i], other.TypeArguments[i], owner, map, compilation, preserveNullability))
                     return false;
             return true;
         }

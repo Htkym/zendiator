@@ -31,13 +31,16 @@ internal static class CanonicalStreamEmissionNormalizer
             CanonicalStreamConnectionKind kind;
             string reason;
             CanonicalStreamFallbackModel? canonical = null;
-            if (catalog.Compositions.Count(other => other.Identity == c.Identity || other.Key == c.Key ||
-                c.GeneratedNamespace != null && other.GeneratedNamespace == c.GeneratedNamespace) != 1)
+            using var matches = catalog.Compositions.Where(other => other.Identity == c.Identity || other.Key == c.Key ||
+                c.GeneratedNamespace != null && other.GeneratedNamespace == c.GeneratedNamespace).GetEnumerator();
+            var composition = matches.MoveNext() ? matches.Current : null;
+            if (composition == null || matches.MoveNext())
             {
                 kind = CanonicalStreamConnectionKind.ConflictingComposition;
                 reason = "Stream generation requires one authoritative composition call site and a unique marker/key/namespace.";
             }
             else if (row.Route.Graph?.IsValid != true || c.Errors.Count != 0 || c.CompilerOwnsHandlerError ||
+                !composition.Facts.Any(f => f.Key == "IncompleteExecutionContract" && f.Anchor == route.Anchor) ||
                 c.Facts.Any(f => f.Key != "IncompleteExecutionContract") ||
                 route.Handlers.Any(h => h.CompilerOwnsError) || route.Stages.Any(s => s.CompilerOwnsError))
             {

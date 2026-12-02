@@ -23,7 +23,7 @@ internal sealed class EmissionModelFactory(GenerationContracts contracts, Func<I
             var definition = named.OriginalDefinition;
             if (!_openNames.TryGetValue(definition, out openName))
             {
-                openName = OpenTypeofName(definition);
+                openName = nameOf(definition.ConstructUnboundGenericType());
                 _openNames.Add(definition, openName);
             }
         }

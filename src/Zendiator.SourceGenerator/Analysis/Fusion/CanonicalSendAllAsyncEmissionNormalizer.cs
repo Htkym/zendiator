@@ -13,7 +13,7 @@ internal static class CanonicalSendAllAsyncEmissionNormalizer
         {
             var c = catalog.Compositions[i];
             if (c.GeneratedNamespace == null || c.MarkerName == null || c.Errors.Count != 0 || c.CompilerOwnsHandlerError ||
-                c.ExternAliases.Count != 0 || c.Pipelines.Count != 1 || c.Facts.Count != 1 || c.Facts[0].Key != "IncompleteExecutionContract" ||
+                c.Pipelines.Count != 1 || c.Facts.Count != 1 || c.Facts[0].Key != "IncompleteExecutionContract" ||
                 catalog.Compositions.Count(x => x.Identity == c.Identity || x.Key == c.Key || x.GeneratedNamespace == c.GeneratedNamespace) != 1)
                 continue;
             var r = c.Pipelines[0];

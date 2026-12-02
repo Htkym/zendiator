@@ -20,9 +20,11 @@ internal static class SessionFactoryContractBinding
 
     internal static (BoundSessionModel? Session, bool CompilerOwnsError) Bind(INamedTypeSymbol factory,
         INamedTypeSymbol session, INamedTypeSymbol request, BoundDispatchFamily family, string anchor,
-        Compilation compilation, List<CompositionDiagnosticFact> facts, CanonicalStreamOpenBinding? open = null)
+        Compilation compilation, List<CompositionDiagnosticFact> facts, CanonicalStreamOpenBinding? open = null,
+        bool validateAsyncNullability = false)
     {
-        string Name(ITypeSymbol symbol) => open?.Display(symbol) ?? CanonicalSymbolName.Display(symbol, compilation);
+        string Name(ITypeSymbol symbol) => open?.Display(symbol) ?? CanonicalSymbolName.Display(symbol, compilation, preserveOblivious: validateAsyncNullability);
+        string ServiceName(INamedTypeSymbol symbol) => open?.DisplayService(symbol) ?? CanonicalSymbolName.DisplayService(symbol, compilation);
         void Reject(string key, string message) => facts.Add(new(key, anchor, message));
         if (factory.TypeKind == TypeKind.Error)
             return (null, true);
@@ -46,8 +48,11 @@ internal static class SessionFactoryContractBinding
         var matches = Roles.SelectMany(role => factory.AllInterfaces
             .Where(i => Same(i.OriginalDefinition, assembly?.GetTypeByMetadataName("Zendiator." + role.Name)))
             .Select(i => (Contract: i, role.Ownership, role.Completion))).ToArray();
-        var relevant = matches.Where(m => RegistrationIdentity(m.Contract.TypeArguments[0], compilation) == RegistrationIdentity(request, compilation) &&
-            RegistrationIdentity(m.Contract.TypeArguments[1], compilation) == RegistrationIdentity(session, compilation)).ToArray();
+        var relevant = matches.Where(m => Matches(request, m.Contract.TypeArguments[0]) &&
+            Matches(session, m.Contract.TypeArguments[1])).ToArray();
+        bool Matches(ITypeSymbol supplied, ITypeSymbol parameter) => validateAsyncNullability
+            ? MatchesGuardedRequest(compilation, supplied, parameter)
+            : RegistrationIdentity(supplied, compilation) == RegistrationIdentity(parameter, compilation);
         if (relevant.Length == 0)
         {
             Reject(matches.Length == 0 ? "StageContractMismatch" : "StageTypeMismatch",
@@ -109,13 +114,14 @@ internal static class SessionFactoryContractBinding
             FactoryIsPublic = Public(factory),
             FactoryHierarchy = StageContractBinding.DescribeHierarchy(factory),
             SyncEmission = family is (BoundDispatchFamily.SendSync or BoundDispatchFamily.SendAllSync) && factory.TypeKind is (TypeKind.Class or TypeKind.Struct) && compilation.IsSymbolAccessibleWithin(factory, compilation.Assembly)
-                    ? new(Name(factory), Name(selected.Contract), selected.Contract.GetMembers().OfType<IMethodSymbol>().Single().Name, cleanupContractName)
+                    ? new(ServiceName(factory), ServiceName(selected.Contract), selected.Contract.GetMembers().OfType<IMethodSymbol>().Single().Name, cleanupContractName)
                     {
                         FactoryIsValueType = factory.IsValueType,
                         IsSourceDeclaration = factory.Locations.Any(l => l.IsInSource)
                     } : null,
             AsyncEmission = family is (BoundDispatchFamily.SendAsync or BoundDispatchFamily.SendAllAsync or BoundDispatchFamily.Stream) && factory.TypeKind is (TypeKind.Class or TypeKind.Struct) && compilation.IsSymbolAccessibleWithin(factory, compilation.Assembly)
-                    ? new(Name(factory), Name(selected.Contract), selected.Contract.GetMembers().OfType<IMethodSymbol>().Single().Name,
+                    ? new(ServiceName(factory), validateAsyncNullability ? Name(selected.Contract) : ServiceName(selected.Contract),
+                        selected.Contract.GetMembers().OfType<IMethodSymbol>().Single().Name,
                         cleanupContractName, selected.Completion == BoundCompletionKind.ValueTask)
                     {
                         FactoryIsValueType = factory.IsValueType,

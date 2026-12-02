@@ -14,6 +14,8 @@ internal sealed record BoundSyncFactoryEmission(string FactoryName, string Contr
 }
 internal sealed record BoundSyncHandlerEmission(string RequestName, string HandlerName, string ContractName, string MethodName, string? ResultName)
 {
+    public string PublicRequestName { get; init; } = RequestName;
+    public AsyncFrameworkTypes Framework { get; init; } = AsyncFrameworkTypes.Default;
     public bool RequestIsValueType
     {
         get; init;
@@ -72,6 +74,10 @@ internal sealed record CanonicalSyncCompositionEmission(int Index, string Namesp
         get; init;
     }
     public EquatableArray<string> CatalogMarkerTypes
+    {
+        get; init;
+    }
+    public EquatableArray<string> RequestUnionTypes
     {
         get; init;
     }

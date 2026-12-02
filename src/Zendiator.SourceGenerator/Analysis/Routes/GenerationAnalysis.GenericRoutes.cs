@@ -15,8 +15,8 @@ internal sealed partial class GenerationAnalysis
                 varying.Add(i);
         var reqArgs = new string[binding.PatternMap.Length];
         for (var i = 0; i < reqArgs.Length; i++)
-            reqArgs[i] = binding.PatternMap[i] >= 0 ? def.TypeParameters[i].Name : Name(binding.PatternFixed[i]);
-        var reqDisplay = ClosedGenericName(def, reqArgs);
+            reqArgs[i] = binding.PatternMap[i] >= 0 ? CanonicalSymbolName.Identifier(def.TypeParameters[i].Name) : Name(binding.PatternFixed[i]);
+        var reqDisplay = ClosedGenericName(def, reqArgs, compilation);
         string respDisplay = "";
         if (!isVoid)
         {
@@ -27,16 +27,16 @@ internal sealed partial class GenerationAnalysis
         }
         var hArgs = new string[binding.Definition.TypeParameters.Length];
         for (var j = 0; j < hArgs.Length; j++)
-            hArgs[j] = def.TypeParameters[binding.HandlerToDef[j]].Name;
+            hArgs[j] = CanonicalSymbolName.Identifier(def.TypeParameters[binding.HandlerToDef[j]].Name);
         var route = new Route(def, template, binding.Definition, isVoid: isVoid, isSync: isSync) { IsOpen = true };
         foreach (var vi in varying)
         {
-            route.OpenTypeParams.Add(def.TypeParameters[vi].Name);
-            route.MethodConstraints.Add(RenderConstraints(binding.Merged[vi]));
+            route.OpenTypeParams.Add(CanonicalSymbolName.Identifier(def.TypeParameters[vi].Name));
+            route.MethodConstraints.Add(RenderConstraints(binding.Merged[vi], compilation));
         }
         route.RequestDisplay = reqDisplay;
         route.ResponseDisplay = respDisplay;
-        route.HandlerDisplay = ClosedGenericName(binding.Definition, hArgs);
+        route.HandlerDisplay = ClosedGenericName(binding.Definition, hArgs, compilation);
         route.HandlerContractDisplay = isSync
             ? (isVoid ? $"global::Zendiator.ISyncRequestHandler<{reqDisplay}>" : $"global::Zendiator.ISyncRequestHandler<{reqDisplay}, {respDisplay}>")
             : (isVoid ? $"global::Zendiator.IRequestHandler<{reqDisplay}>" : $"global::Zendiator.IRequestHandler<{reqDisplay}, {respDisplay}>");

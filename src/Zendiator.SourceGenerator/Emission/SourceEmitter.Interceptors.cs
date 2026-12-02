@@ -10,6 +10,7 @@ internal sealed partial class SourceEmitter
         if (target.CallSites.Count == 0)
             return "";
         var b = CreateSourceBuilder();
+        b.Append(CanonicalSymbolName.Declarations(target.Directives));
         EmitShims(b, target);
         return b.ToString();
     }

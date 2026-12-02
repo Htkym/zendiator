@@ -2,6 +2,10 @@ namespace Zendiator.SourceGenerator;
 
 internal sealed record BoundWrapperEmission(string WrapperName, string ContractName, string MethodName, BoundCompletionKind Completion)
 {
+    public string? RequestName
+    {
+        get; init;
+    }
     public bool WrapperIsValueType
     {
         get; init;

@@ -18,7 +18,7 @@ internal static class CanonicalRegistrationSourceEmitter
                     {
                         global::System.ArgumentNullException.ThrowIfNull(services);
                         global::System.ArgumentNullException.ThrowIfNull(snapshot);
-                        var expected = new global::Zendiator.DependencyInjection.ZendiatorConfiguration();
+                        global::Zendiator.DependencyInjection.ZendiatorConfiguration expected = new();
             """);
         if (c.UseLocalHandlers)
             b.AppendLine("            expected.UseLocalHandlers();");
@@ -26,6 +26,8 @@ internal static class CanonicalRegistrationSourceEmitter
             b.AppendLine("            expected.UseCatalogFrom<" + marker + ">();");
         foreach (var type in c.ExplicitHandlerTypes)
             b.AppendLine("            expected.AddHandler(typeof(" + type + "));");
+        foreach (var union in c.RequestUnionTypes)
+            b.AppendLine("            expected.RequestUnion<" + union + ">();");
         foreach (var route in plan.Routes.OrderBy(r => r.HandlerOrdinal))
             Handler(b, route);
         foreach (var route in plan.Routes.OrderBy(r => r.PipelineOrdinal))
@@ -73,12 +75,12 @@ internal static class CanonicalRegistrationSourceEmitter
         else if (route.BranchHandlers.Count != 0)
         {
             var entries = string.Join(", ", route.BranchHandlers.Select(h => h.FactoryName == null ? "typeof(" + h.HandlerName + ")" : "global::Zendiator.HandlerEntry.Session<" + h.HandlerName + ", " + h.FactoryName + ">()"));
-            b.AppendLine($$"""            expected.Handlers<{{c.Handler.RequestName}}>(global::Zendiator.DispatchFamily.{{route.Family}}, {{entries}});""");
+            b.AppendLine($$"""            expected.Handlers<{{c.Handler.PublicRequestName}}>(global::Zendiator.DispatchFamily.{{route.Family}}, {{entries}});""");
         }
         else
         {
             var entry = c.Factory == null ? "typeof(" + c.Handler.HandlerName + ")" : "global::Zendiator.HandlerEntry.Session<" + c.Handler.HandlerName + ", " + c.Factory.FactoryName + ">()";
-            b.AppendLine($$"""            expected.Handlers<{{c.Handler.RequestName}}>(global::Zendiator.DispatchFamily.{{route.Family}}, {{entry}});""");
+            b.AppendLine($$"""            expected.Handlers<{{c.Handler.PublicRequestName}}>(global::Zendiator.DispatchFamily.{{route.Family}}, {{entry}});""");
         }
     }
 
@@ -98,10 +100,10 @@ internal static class CanonicalRegistrationSourceEmitter
         else if (route.FinalItemName != null)
             b.AppendLine($$"""            expected.StreamPipeline<{{c.Handler.RequestName}}, {{route.FinalItemName}}>({{Stages(route.DeclaredStages)}});""");
         else if (c.RegistrationStages.Count != 0)
-            b.AppendLine($$"""            expected.Pipeline<{{c.Handler.RequestName}}>({{(c.PipelineFamily == null ? "" : "global::Zendiator.DispatchFamily." + route.Family + ", ")}}{{string.Join(", ", c.RegistrationStages.Select(s => "global::Zendiator.Stage." + s.Kind + "<" + s.TypeName + (s.FactoryName == null ? "" : ", " + s.FactoryName) + ">()"))}});""");
+            b.AppendLine($$"""            expected.Pipeline<{{c.Handler.PublicRequestName}}>({{(c.PipelineFamily == null ? "" : "global::Zendiator.DispatchFamily." + route.Family + ", ")}}{{string.Join(", ", c.RegistrationStages.Select(s => "global::Zendiator.Stage." + s.Kind + "<" + s.TypeName + (s.FactoryName == null ? "" : ", " + s.FactoryName) + ">()"))}});""");
         else if (c.Hooks.Count != 0)
-            b.AppendLine($$"""            expected.Pipeline<{{c.Handler.RequestName}}>({{(c.PipelineFamily == null ? "" : "global::Zendiator.DispatchFamily." + route.Family + ", ")}}{{string.Join(", ", c.Hooks.Select(h => h.Factory == null ? "global::Zendiator.Stage.Hook<" + h.HookName + ">()" : "global::Zendiator.Stage.Hook<" + h.HookName + ", " + h.Factory.FactoryName + ">()"))}});""");
+            b.AppendLine($$"""            expected.Pipeline<{{c.Handler.PublicRequestName}}>({{(c.PipelineFamily == null ? "" : "global::Zendiator.DispatchFamily." + route.Family + ", ")}}{{string.Join(", ", c.Hooks.Select(h => h.Factory == null ? "global::Zendiator.Stage.Hook<" + h.HookName + ">()" : "global::Zendiator.Stage.Hook<" + h.HookName + ", " + h.Factory.FactoryName + ">()"))}});""");
         else if (c.HasEmptyPipeline)
-            b.AppendLine($$"""            expected.Pipeline<{{c.Handler.RequestName}}>({{(c.PipelineFamily == null ? "" : "global::Zendiator.DispatchFamily." + route.Family)}});""");
+            b.AppendLine($$"""            expected.Pipeline<{{c.Handler.PublicRequestName}}>({{(c.PipelineFamily == null ? "" : "global::Zendiator.DispatchFamily." + route.Family)}});""");
     }
 }

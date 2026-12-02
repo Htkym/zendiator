@@ -102,10 +102,10 @@ internal static class CanonicalSplitSourceEmitter
     internal static EquatableArray<CanonicalOutputSelection> Accepted(CanonicalSyncEmissionModel sync, CanonicalAsyncEmissionModel async,
         CanonicalWrapperEmissionModel wrappers, CanonicalCapabilityEmissionModel capabilities, CanonicalMultiEmissionModel multi) => new(
         sync.Compositions.Select(c => new CanonicalOutputSelection(c.Namespace, c.Handler.RequestName, BoundDispatchFamily.SendSync))
-        .Concat(async.Compositions.Select(c => new CanonicalOutputSelection(c.Namespace, c.Handler.RequestName, BoundDispatchFamily.SendAsync)))
-        .Concat(wrappers.Compositions.Select(c => new CanonicalOutputSelection(c.Registration.Namespace, c.Registration.Handler.RequestName, c.Family)))
-        .Concat(capabilities.Compositions.Select(c => new CanonicalOutputSelection(c.Registration.Namespace, c.Registration.Handler.RequestName, c.Family)))
-        .Concat(multi.Compositions.SelectMany(c => c.Routes.Select(r => new CanonicalOutputSelection(c.Namespace, r.Registration.Handler.RequestName,
+        .Concat(async.Compositions.Select(c => new CanonicalOutputSelection(c.Namespace, c.Handler.PublicRequestName, BoundDispatchFamily.SendAsync)))
+        .Concat(wrappers.Compositions.Select(c => new CanonicalOutputSelection(c.Registration.Namespace, c.Registration.Handler.PublicRequestName, c.Family)))
+        .Concat(capabilities.Compositions.Select(c => new CanonicalOutputSelection(c.Registration.Namespace, c.Registration.Handler.PublicRequestName, c.Family)))
+        .Concat(multi.Compositions.SelectMany(c => c.Routes.Select(r => new CanonicalOutputSelection(c.Namespace, r.Registration.Handler.PublicRequestName,
             r.Family)))));
     internal static CanonicalSourceFile? SelectRoute(CanonicalRouteText route, CanonicalSourceFile file, EquatableArray<CanonicalOutputSelection> selected) =>
         file.Source.Length != 0 && selected.Any(s => s.Namespace == route.Namespace && s.RequestName == route.RequestName && s.Family == route.Family) ? file : null;

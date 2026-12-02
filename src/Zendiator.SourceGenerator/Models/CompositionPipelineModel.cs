@@ -166,6 +166,10 @@ internal sealed record BoundPipelineModel(string Anchor, string Request, string 
         get; init;
     }
     public string RequestRuntimeIdentity { get; init; } = "";
+    public string? ResultRuntimeIdentity
+    {
+        get; init;
+    }
     public BoundStreamGenericEmission? StreamGeneric
     {
         get; init;

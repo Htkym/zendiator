@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -22,6 +23,8 @@ internal static class SymbolUtilities
                 return FullNameOf(array.ElementType) is string element
                     ? element + "[" + new string(',', array.Rank - 1) + "]"
                     : null;
+            case IDynamicTypeSymbol:
+                return "System.Object";
             case INamedTypeSymbol named when named.IsUnboundGenericType:
                 return QualifiedMetadataName(named.OriginalDefinition);
             case INamedTypeSymbol named when named.IsGenericType && !IsOpenDefinition(named):
@@ -56,8 +59,16 @@ internal static class SymbolUtilities
         var chain = new Stack<string>();
         for (var t = definition; t != null; t = t.ContainingType)
             chain.Push(t.MetadataName);
-        var ns = definition.ContainingNamespace.IsGlobalNamespace ? "" : definition.ContainingNamespace.ToDisplayString() + ".";
-        return ns + string.Join("+", chain);
+        var ns = NamespaceName(definition.ContainingNamespace, static n => n.MetadataName);
+        return (ns.Length == 0 ? "" : ns + ".") + string.Join("+", chain);
+    }
+
+    internal static string NamespaceName(INamespaceSymbol ns, Func<INamespaceSymbol, string> segment)
+    {
+        var names = new Stack<string>();
+        for (var current = ns; !current.IsGlobalNamespace; current = current.ContainingNamespace)
+            names.Push(segment(current));
+        return string.Join(".", names);
     }
 
     internal static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol ns, CancellationToken ct)
@@ -98,6 +109,25 @@ internal static class SymbolUtilities
 
     internal static bool Same(ISymbol? a, ISymbol? b) => SymbolEqualityComparer.Default.Equals(a, b);
 
+    internal static bool MatchesGuardedRequest(Compilation compilation, ITypeSymbol request, ITypeSymbol parameter) =>
+        compilation.ClassifyCommonConversion(request, parameter).IsIdentity &&
+        CompatibleNullability(request, parameter.WithNullableAnnotation(request.NullableAnnotation));
+
+    internal static bool CompatibleNullability(ITypeSymbol left, ITypeSymbol right)
+    {
+        if (left.NullableAnnotation != right.NullableAnnotation &&
+            left.NullableAnnotation != NullableAnnotation.None && right.NullableAnnotation != NullableAnnotation.None)
+            return false;
+        return (left, right) switch
+        {
+            (IArrayTypeSymbol first, IArrayTypeSymbol second) => CompatibleNullability(first.ElementType, second.ElementType),
+            (INamedTypeSymbol first, INamedTypeSymbol second) =>
+                (first.ContainingType == null || CompatibleNullability(first.ContainingType, second.ContainingType!)) &&
+                first.TypeArguments.Zip(second.TypeArguments, CompatibleNullability).All(equal => equal),
+            _ => true
+        };
+    }
+
     internal static string Name(ITypeSymbol type) => type.ToDisplayString(TypeFormat);
 
     internal static bool IsOpenDefinition(INamedTypeSymbol type) =>
@@ -137,24 +167,11 @@ internal static class SymbolUtilities
         return false;
     }
 
-    internal static string QualifiedName(INamedTypeSymbol def)
+    internal static string ClosedGenericName(INamedTypeSymbol def, string[] ownArgs, Compilation compilation)
     {
-        var chain = new List<string>();
-        for (var t = def; t != null; t = t.ContainingType)
-            chain.Add(t.Name);
-        chain.Reverse();
-        var ns = def.ContainingNamespace.IsGlobalNamespace ? null : def.ContainingNamespace.ToDisplayString();
-        return (ns == null ? "global::" : "global::" + ns + ".") + string.Join(".", chain);
+        var name = CanonicalSymbolName.Display(ownArgs.Length == 0 ? def : def.ConstructUnboundGenericType(), compilation);
+        return ownArgs.Length == 0 ? name : name.Substring(0, name.LastIndexOf('<')) + "<" + string.Join(", ", ownArgs) + ">";
     }
-
-    internal static string ClosedGenericName(INamedTypeSymbol def, string[] ownArgs)
-    {
-        var name = QualifiedName(def);
-        return ownArgs.Length == 0 ? name : name + "<" + string.Join(", ", ownArgs) + ">";
-    }
-
-    internal static string OpenTypeofName(INamedTypeSymbol def) =>
-        QualifiedName(def) + "<" + new string(',', def.Arity - 1) + ">";
 
     internal static bool MayBeRefLike(ITypeSymbol type, INamedTypeSymbol owner) => type switch
     {

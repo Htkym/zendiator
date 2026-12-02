@@ -31,6 +31,10 @@ internal sealed record GenerationTarget
         get;
     }
     public bool EmitExtensions => ConfigurationFingerprint == null;
+    public EquatableArray<string> Directives
+    {
+        get; init;
+    }
     public bool InheritServiceResolver { get; init; } = true;
     public EquatableArray<(int Version, string Data, bool IsLambda, bool IsExtensionForm)> CallSites
     {

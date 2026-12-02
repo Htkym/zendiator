@@ -11,6 +11,10 @@ internal sealed partial class GenerationAnalysis
         if (errors.Count != 0)
             return new GenerationResult(null, null, errors);
         var target = CreateGenerationTarget();
+        target = target with
+        {
+            Directives = CanonicalSymbolName.ScopeDirectives(compilation, target.Namespace)
+        };
         var model = new GenerationModel(target with
         {
             CallSites = default
@@ -25,7 +29,8 @@ internal sealed partial class GenerationAnalysis
             return new GenerationTarget(diNamespace!, "global::" + diNamespace! + ".Zendiator", diFingerprint, diCallSites);
         if (assemblyMode)
             return new GenerationTarget(assemblyNamespace!, "global::" + assemblyNamespace! + ".Zendiator");
-        var targetNamespace = mediator!.ContainingNamespace.IsGlobalNamespace ? null : mediator.ContainingNamespace.ToDisplayString();
+        var targetNamespace = mediator!.ContainingNamespace.IsGlobalNamespace ? null :
+            NamespaceName(mediator.ContainingNamespace, static ns => CanonicalSymbolName.Identifier(ns.Name));
         return new GenerationTarget(targetNamespace, Name(mediator))
         {
             // An explicit object base in any partial declaration must remain the direct base.

@@ -21,30 +21,30 @@ internal static class CanonicalCapabilitySourceEmitter
             var r = c.Registration;
             var h = r.Handler;
             var async = c.Family == BoundDispatchFamily.SendAsync;
-            var result = async ? (h.ResultName == null ? "global::System.Threading.Tasks.ValueTask" : "global::System.Threading.Tasks.ValueTask<" + h.ResultName + ">") : h.ResultName ?? "void";
+            var result = async ? h.Framework.Result(h.ResultName) : h.ResultName ?? "void";
             var typed = CanOptimizeAsync(c);
             var dependencies = CanonicalRouteDependenciesEmitter.Plan(r, c.Family);
             var outcomeBoundary = typed && dependencies != null;
             b.AppendLine($$"""
                 namespace {{r.Namespace}} {
-                public interface IZendiator { {{result}} {{(async ? "SendAsync" : "Send")}}({{h.RequestName}} request,global::System.Threading.CancellationToken cancellationToken=default); }
+                public interface IZendiator { {{result}} {{(async ? "SendAsync" : "Send")}}({{h.PublicRequestName}} request,{{h.Framework.Token}} cancellationToken=default); }
                 public sealed class Zendiator:IZendiator {
                     private readonly global::System.IServiceProvider _provider;
                     public Zendiator(global::System.IServiceProvider provider){
                         global::System.ArgumentNullException.ThrowIfNull(provider);
                         _provider=provider;
                     }
-                    public {{result}} {{(async ? "SendAsync" : "Send")}}({{h.RequestName}} request,global::System.Threading.CancellationToken cancellationToken=default){{{CanonicalCapabilitySourceEmitter.RequestGuard(h.RequestIsValueType, "global::System.ArgumentNullException.ThrowIfNull(request);")}}{{(async || h.ResultName != null ? "return " : "")}}{{(typed ? "new SendInvoker(_provider).InvokeAsync(request,cancellationToken)" : "Execute(request,cancellationToken)")}};}
+                    public {{result}} {{(async ? "SendAsync" : "Send")}}({{h.PublicRequestName}} request,{{h.Framework.Token}} cancellationToken=default){{{CanonicalCapabilitySourceEmitter.RequestGuard(h.RequestIsValueType, "global::System.ArgumentNullException.ThrowIfNull(request);")}}{{(async || h.ResultName != null ? "return " : "")}}{{(typed ? "new SendInvoker(_provider).InvokeAsync(request,cancellationToken)" : "Execute(request,cancellationToken)")}};}
                 """);
             CanonicalRouteDependenciesEmitter.Emit(b, dependencies);
             if (typed)
                 b.AppendLine("private readonly struct SendInvoker { private readonly global::System.IServiceProvider _provider; internal SendInvoker(global::System.IServiceProvider provider) { _provider=provider; }");
             if (outcomeBoundary)
-                EmitOutcomeBoundary(b, h.RequestName, h.ResultName!);
+                EmitOutcomeBoundary(b, h.RequestName, h.ResultName!, h.Framework);
             if (typed)
                 b.AppendLine(PoolingBuilderAttribute);
             b.AppendLine($$"""
-                    {{(outcomeBoundary ? "private" : typed ? "internal" : "private")}} {{(async ? "async " : "")}}{{(outcomeBoundary ? "global::System.Threading.Tasks.ValueTask<SendOutcome>" : result)}} {{(outcomeBoundary ? "InvokeOutcomeAsync" : typed ? "InvokeAsync" : "Execute")}}({{h.RequestName}} request,global::System.Threading.CancellationToken cancellationToken){
+                    {{(outcomeBoundary ? "private" : typed ? "internal" : "private")}} {{(async ? "async " : "")}}{{(outcomeBoundary ? h.Framework.Result("SendOutcome") : result)}} {{(outcomeBoundary ? "InvokeOutcomeAsync" : typed ? "InvokeAsync" : "Execute")}}({{h.RequestName}} request,{{h.Framework.Token}} cancellationToken){
                     {{(outcomeBoundary ? "try {" : "")}}
                     cancellationToken.ThrowIfCancellationRequested();
                 """);
@@ -145,7 +145,7 @@ internal static class CanonicalCapabilitySourceEmitter
         b.AppendLine("}");
         Cleanup(b, hook.Factory, receiver, async);
     }
-    private static void EmitOutcomeBoundary(StringBuilder b, string request, string result)
+    private static void EmitOutcomeBoundary(StringBuilder b, string request, string result, AsyncFrameworkTypes framework)
     {
         b.AppendLine($$"""
             private readonly struct SendOutcome {
@@ -153,18 +153,18 @@ internal static class CanonicalCapabilitySourceEmitter
                 internal readonly global::System.Exception? Error;
                 internal SendOutcome({{result}} result, global::System.Exception? error) { Result = result; Error = error; }
             }
-            internal global::System.Threading.Tasks.ValueTask<{{result}}> InvokeAsync({{request}} request, global::System.Threading.CancellationToken cancellationToken) {
+            internal {{framework.Result(result)}} InvokeAsync({{request}} request, {{framework.Token}} cancellationToken) {
                 var pending = InvokeOutcomeAsync(request, cancellationToken);
                 if (pending.IsCompletedSuccessfully) {
                     var outcome = pending.GetAwaiter().GetResult();
-                    if (outcome.Error is null) return new global::System.Threading.Tasks.ValueTask<{{result}}>(outcome.Result);
+                    if (outcome.Error is null) return new {{framework.Result(result)}}(outcome.Result);
                     var failure = global::System.Runtime.CompilerServices.AsyncValueTaskMethodBuilder<{{result}}>.Create();
                     failure.SetException(outcome.Error);
                     return failure.Task;
                 }
                 return AwaitOutcome(pending);
             }
-            private static async global::System.Threading.Tasks.ValueTask<{{result}}> AwaitOutcome(global::System.Threading.Tasks.ValueTask<SendOutcome> pending) {
+            private static async {{framework.Result(result)}} AwaitOutcome({{framework.Result("SendOutcome")}} pending) {
                 var outcome = await pending.ConfigureAwait(false);
                 if (outcome.Error is not null) global::System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(outcome.Error).Throw();
                 return outcome.Result;
@@ -175,21 +175,21 @@ internal static class CanonicalCapabilitySourceEmitter
     private static void EmitTypedCalls(StringBuilder b, CanonicalCapabilityCompositionEmission c)
     {
         var h = c.Registration.Handler;
-        const string token = "global::System.Threading.CancellationToken";
-        const string task = "global::System.Threading.Tasks.ValueTask";
+        var token = h.Framework.Token;
+        var task = h.Framework.Task;
         for (var i = 0; i < c.Hooks.Count; i++)
         {
             var hook = c.Hooks[i];
-            EmitCall(b, "Before" + i, task + "<" + h.RequestName + ">", hook.HookName, hook.Before!.ContractName, hook.Before.MethodName,
+            EmitCall(b, "Before" + i, h.Framework.Result(hook.Before!.RequestName ?? h.RequestName), hook.HookName, hook.Before.ContractName, hook.Before.MethodName,
                 hook.Before.CallTarget, new[] { h.RequestName, token }, new[] { "request", "cancellationToken" });
-            EmitCall(b, "After" + i, task + "<" + h.ResultName + ">", hook.HookName, hook.Success!.ContractName, hook.Success.MethodName,
+            EmitCall(b, "After" + i, h.Framework.Result(h.ResultName), hook.HookName, hook.Success!.ContractName, hook.Success.MethodName,
                 hook.Success.CallTarget, new[] { h.RequestName, h.ResultName!, token }, new[] { "request", "response", "cancellationToken" });
             EmitCall(b, "Observe" + i, task, hook.HookName, hook.Exception!.ContractName, hook.Exception.MethodName,
-                hook.Exception.CallTarget, new[] { h.RequestName, "global::System.Exception", token }, new[] { "request", "error", "cancellationToken" });
+                hook.Exception.CallTarget, new[] { hook.Exception.RequestName ?? h.RequestName, "global::System.Exception", token }, new[] { "request", "error", "cancellationToken" });
             EmitCall(b, "Finally" + i, task, hook.HookName, hook.Finally!.ContractName, hook.Finally.MethodName,
-                hook.Finally.CallTarget, new[] { h.RequestName, "global::Zendiator.SendExitInfo", token }, new[] { "request", "exit", "cancellationToken" });
+                hook.Finally.CallTarget, new[] { hook.Finally.RequestName ?? h.RequestName, "global::Zendiator.SendExitInfo", token }, new[] { "request", "exit", "cancellationToken" });
         }
-        EmitCall(b, "Handle", task + "<" + h.ResultName + ">", h.HandlerName, h.ContractName, h.MethodName,
+        EmitCall(b, "Handle", h.Framework.Result(h.ResultName), h.HandlerName, h.ContractName, h.MethodName,
             c.HandlerCallTarget, new[] { h.RequestName, token }, new[] { "request", "cancellationToken" });
     }
 }

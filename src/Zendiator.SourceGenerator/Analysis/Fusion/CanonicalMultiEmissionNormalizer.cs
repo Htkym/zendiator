@@ -68,7 +68,10 @@ internal static class CanonicalMultiEmissionNormalizer
                     SendAllAsync = allAsync
                 });
             }
-            var composition = new CanonicalMultiCompositionEmission(i, c.GeneratedNamespace, new(routes));
+            var composition = new CanonicalMultiCompositionEmission(i, c.GeneratedNamespace, new(routes))
+            {
+                RequestUnionTypes = c.RequestUnionTypes
+            };
             if (routes.Count == c.Pipelines.Count && CanonicalRegistrationPlan.Compatible(composition))
                 result.Add(composition);
         }

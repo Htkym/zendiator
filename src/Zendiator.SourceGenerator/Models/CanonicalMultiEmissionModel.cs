@@ -25,5 +25,11 @@ internal sealed record CanonicalMultiRouteEmission(string Key, int HandlerOrdina
         Stream != null ? BoundDispatchFamily.Stream : SendAllSync != null ? BoundDispatchFamily.SendAllSync :
         SendAllAsync != null ? BoundDispatchFamily.SendAllAsync : Capability!.Family;
 }
-internal sealed record CanonicalMultiCompositionEmission(int Index, string Namespace, EquatableArray<CanonicalMultiRouteEmission> Routes);
+internal sealed record CanonicalMultiCompositionEmission(int Index, string Namespace, EquatableArray<CanonicalMultiRouteEmission> Routes)
+{
+    public EquatableArray<string> RequestUnionTypes
+    {
+        get; init;
+    }
+}
 internal sealed record CanonicalMultiEmissionModel(EquatableArray<CanonicalMultiCompositionEmission> Compositions);

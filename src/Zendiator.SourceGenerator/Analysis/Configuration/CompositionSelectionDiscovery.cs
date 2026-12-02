@@ -20,6 +20,10 @@ internal static class CompositionSelectionDiscovery
         {
             get; init;
         }
+        internal IReadOnlyDictionary<string, CompositionListBinding.AsyncHandler>? AsyncHandlers
+        {
+            get; init;
+        }
     }
 
     internal static ImmutableArray<Binding> Bind(ImmutableArray<InvocationExpressionSyntax> invocations,
@@ -43,7 +47,7 @@ internal static class CompositionSelectionDiscovery
             var lambda = invocation.ArgumentList.Arguments.Select(a => a.Expression).OfType<LambdaExpressionSyntax>().SingleOrDefault();
             var explicitDefault = method.Arity == 0 && lambda != null && lambda.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(call =>
                 semantic.GetSymbolInfo(call, ct).Symbol is IMethodSymbol operation && Same(operation.ContainingType, configuration) &&
-                operation.Name is "UseLocalHandlers" or "UseCatalogFrom" or "AddHandler" or "Pipeline" or "StreamPipeline" or "Handlers" or "StreamBefore");
+                operation.Name is "UseLocalHandlers" or "UseCatalogFrom" or "AddHandler" or "Pipeline" or "StreamPipeline" or "Handlers" or "StreamBefore" or "RequestUnion");
             if (method.Arity == 0 && !explicitDefault)
                 continue;
 
@@ -65,7 +69,7 @@ internal static class CompositionSelectionDiscovery
                     globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
                     typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
                     miscellaneousOptions: SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers));
-                var identifier = SyntaxFacts.GetKeywordKind(composition.Name) != SyntaxKind.None ? "@" + composition.Name : composition.Name;
+                var identifier = CanonicalSymbolName.Identifier(composition.Name);
                 generatedNamespace = composition.ContainingType != null ? null :
                     (composition.ContainingNamespace.IsGlobalNamespace ? "Zendiator" : ns) + ".Generated." + identifier;
                 var attributes = composition.GetAttributes().Where(a => Same(a.AttributeClass, compositionAttribute)).ToArray();
@@ -92,7 +96,7 @@ internal static class CompositionSelectionDiscovery
                                 if (item.Value is INamedTypeSymbol dependency && dependency.IsReferenceType &&
                                     !dependency.IsUnboundGenericType && Public(dependency))
                                 {
-                                    var name = Name(dependency.WithNullableAnnotation(NullableAnnotation.NotAnnotated));
+                                    var name = CanonicalSymbolName.DisplayService(dependency, compilation);
                                     if (eagerDependencies.Contains(name))
                                         errors.Add("EagerDependencies must not contain duplicates.");
                                     else
@@ -120,6 +124,9 @@ internal static class CompositionSelectionDiscovery
             var explicitHandlerNames = new List<string>();
             var catalogMarkerNames = new List<string>();
             var catalogAssemblies = new Dictionary<IAssemblySymbol, string>(SymbolEqualityComparer.Default);
+            Dictionary<string, RequestUnionDeclaration>? requestUnions = null;
+            ImmutableArray<ITypeSymbol>.Builder? unionCases = null;
+            SemanticModel? allImports = null;
             var lists = new CompositionListBinding(compilation, semantic, marked, Select, ct);
             if (explicitDefault)
                 SelectLocal(); // The default composition has implicit local membership.
@@ -183,7 +190,7 @@ internal static class CompositionSelectionDiscovery
                         else
                         {
                             // Keep the symbol's typeof spelling before normalizing membership to its definition.
-                            var registrationName = Name(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated));
+                            var registrationName = CanonicalSymbolName.DisplayService(type, compilation);
                             if (type.IsUnboundGenericType)
                                 type = type.OriginalDefinition;
                             if (!explicitTypes.Add(MarkedHandlerDiscovery.RegistrationIdentity(type, compilation)))
@@ -194,10 +201,38 @@ internal static class CompositionSelectionDiscovery
                     }
                     else if (operation.Name is "Pipeline" or "StreamPipeline" or "Handlers" or "StreamBefore")
                         lists.Parse(call, operation, ordinal);
+                    else if (operation.Name == "RequestUnion")
+                    {
+                        var anchor = "union:" + ordinal;
+                        lists.Sources.Add(anchor, call.GetLocation());
+                        void Reject(string message) => lists.Facts.Add(new("UnsupportedGenerationShape", anchor, message));
+                        if (method.Arity != 1)
+                            Reject("RequestUnion requires a named AddZendiator<TComposition> composition.");
+                        else
+                        {
+                            var union = operation.TypeArguments[0];
+                            var name = Name(union);
+                            var unionIdentity = MarkedHandlerDiscovery.RegistrationIdentity(union, compilation);
+                            var declarations = requestUnions ??= new(StringComparer.Ordinal);
+                            if (declarations.ContainsKey(unionIdentity))
+                                Reject($"Request union {name} is declared more than once.");
+                            else
+                            {
+                                declarations.Add(unionIdentity, new(name,
+                                    CanonicalSymbolName.Display(union, compilation, preserveOblivious: true), anchor));
+                                var (cases, _, isValid) = RequestUnionBinding.ReadCases((CSharpCompilation)compilation, union, call, name,
+                                    () => allImports ??= RequestUnionBinding.ImportAllMembers((CSharpCompilation)compilation)
+                                        .GetSemanticModel(invocation.SyntaxTree), static _ => { }, ct);
+                                if (isValid)
+                                    (unionCases ??= ImmutableArray.CreateBuilder<ITypeSymbol>()).AddRange(cases);
+                            }
+                        }
+                    }
                     else
                         errors.Add($"Composition selection operation {operation.Name} is not connected yet.");
                 }
-            var pipelines = lists.Bind(selected.Keys);
+            var asyncHandlers = requestUnions == null ? null : new Dictionary<string, CompositionListBinding.AsyncHandler>(StringComparer.Ordinal);
+            var pipelines = lists.Bind(selected.Keys, unionCases?.ToImmutable() ?? default, asyncHandlers);
             var eagerEligible = new HashSet<string>(pipelines.Where(p => (p.Family is BoundDispatchFamily.SendSync or BoundDispatchFamily.SendAsync) &&
                 !p.RequestIsGeneric && !CanonicalCapabilityEmissionNormalizer.ExcludesEagerDependencies(p) && p.Handlers.All(h => h.Sessions.Count == 0) &&
                 p.Stages.All(s => s.Sessions.Count == 0 && s.Callbacks.All(callback => callback.Completion == BoundCompletionKind.Synchronous)))
@@ -205,7 +240,8 @@ internal static class CompositionSelectionDiscovery
             foreach (var dependency in eagerDependencies)
                 if (!eagerEligible.Contains(dependency))
                     errors.Add("Eager dependency " + dependency + " must be a direct closed Send-route service with synchronous stages, not a carrier, session receiver, or unrelated service.");
-            if (lists.Facts.Any(f => f.Anchor.StartsWith("catalog:", StringComparison.Ordinal)))
+            if (lists.Facts.Any(f => f.Anchor.StartsWith("catalog:", StringComparison.Ordinal) ||
+                requestUnions == null && RequestUnionBinding.IsUnionError(f)))
                 lists.Facts.RemoveAll(f => f.Key == "IncompleteExecutionContract");
             if (generatedNamespace != null && GeneratedTypeConflict(compilation, generatedNamespace))
                 generatedNamespace = null;
@@ -221,13 +257,15 @@ internal static class CompositionSelectionDiscovery
                 HasExplicitSelection = hasExplicitSelection,
                 ExplicitHandlerTypes = new(explicitHandlerNames),
                 CatalogMarkerTypes = new(catalogMarkerNames),
+                RequestUnions = requestUnions == null ? default : new(requestUnions.Values),
                 ClosedCache = closedCache,
                 EagerDependencies = new(eagerDependencies),
-                ExternAliases = CanonicalSymbolName.Aliases(compilation)
+                ExternAliases = CanonicalSymbolName.ScopeDirectives(compilation, generatedNamespace)
             };
             var location = semantic.GetInterceptableLocation(invocation, ct);
             result.Add(new(model, invocation, lists.Sources.ToImmutableDictionary(StringComparer.Ordinal))
             {
+                AsyncHandlers = asyncHandlers,
                 RegistrationCallSite = location == null || generatedNamespace == null ? null :
                     new(generatedNamespace, markerName, location.Version, location.Data, method.ReducedFrom != null)
                     {

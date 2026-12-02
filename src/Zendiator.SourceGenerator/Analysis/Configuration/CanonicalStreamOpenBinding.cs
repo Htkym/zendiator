@@ -16,20 +16,24 @@ internal sealed class CanonicalStreamOpenBinding
     private readonly INamedTypeSymbol _owner;
     private readonly Dictionary<ITypeParameterSymbol, string> _names = new(SymbolEqualityComparer.Default);
     private readonly MergedParam[] _constraints;
+    internal bool PreserveNullability
+    {
+        get;
+    }
     private ITypeSymbol? _sendResponse;
     internal INamedTypeSymbol Request
     {
         get;
     }
-    private CanonicalStreamOpenBinding(Compilation compilation, INamedTypeSymbol owner, INamedTypeSymbol request)
+    private CanonicalStreamOpenBinding(Compilation compilation, INamedTypeSymbol owner, INamedTypeSymbol request, bool preserveObliviousConstraints = false)
     {
-        (_compilation, _owner, Request) = (compilation, owner, request);
+        (_compilation, _owner, Request, PreserveNullability) = (compilation, owner, request, preserveObliviousConstraints);
         _constraints = owner.TypeParameters.Select((p, i) =>
         {
             var name = "__ZendiatorType" + i;
             _names.Add(p, name);
             var value = new MergedParam(name);
-            GenericConstraints.MergeHandlerParam(value, p, owner, owner.TypeParameters.Cast<ITypeSymbol>().ToArray(), compilation);
+            GenericConstraints.MergeHandlerParam(value, p, owner, owner.TypeParameters.Cast<ITypeSymbol>().ToArray(), compilation, preserveObliviousConstraints);
             return value;
         }).ToArray();
     }
@@ -71,10 +75,12 @@ internal sealed class CanonicalStreamOpenBinding
         error = binding.ApplyConstraints(pattern);
         return error == null ? binding : null;
     }
-    internal string Display(ITypeSymbol type) => CanonicalSymbolName.Display(type, _compilation, _names);
+    internal string Display(ITypeSymbol type, bool preserveOblivious = false) =>
+        CanonicalSymbolName.Display(type, _compilation, _names, preserveOblivious: PreserveNullability || preserveOblivious);
+    internal string DisplayService(INamedTypeSymbol type) => CanonicalSymbolName.DisplayService(type, _compilation, _names);
     // Share symbol projection and constraint merging, not Stream's request/item contract.
     internal static CanonicalStreamOpenBinding? CreateSend(INamedTypeSymbol definition, INamedTypeSymbol handler,
-        Compilation compilation, bool async, out string? error, bool allowReferenceResponse = false)
+        Compilation compilation, bool async, out string? error, bool allowReferenceResponse = false, bool preserveObliviousConstraints = false)
     {
         error = null;
         handler = handler.OriginalDefinition;
@@ -91,7 +97,7 @@ internal sealed class CanonicalStreamOpenBinding
         }
         var contract = matches[0];
         var pattern = (INamedTypeSymbol)contract.TypeArguments[0];
-        var binding = new CanonicalStreamOpenBinding(compilation, handler, pattern);
+        var binding = new CanonicalStreamOpenBinding(compilation, handler, pattern, preserveObliviousConstraints);
         var used = Parameters(pattern).ToArray();
         if (handler.TypeParameters.Any(p => !used.Any(u => Same(p, u)) || p.AllowsRefLikeType) ||
             !binding.Contains(pattern) || !binding.Public(pattern) || !binding.Public(handler))
@@ -147,7 +153,7 @@ internal sealed class CanonicalStreamOpenBinding
                 if (args[i] is ITypeParameterSymbol parameter && Same(parameter.ContainingSymbol, _owner))
                 {
                     if (!GenericConstraints.MergeHandlerParam(_constraints[parameter.Ordinal], current.OriginalDefinition.TypeParameters[i],
-                        current.OriginalDefinition, args, _compilation))
+                        current.OriginalDefinition, args, _compilation, PreserveNullability))
                         return "Stream request/handler/stage constraints have incompatible reference/value requirements.";
                 }
                 else if (!GenericConstraints.SatisfiesParameterConstraints(current.OriginalDefinition, args, i, _compilation))
@@ -223,7 +229,7 @@ internal sealed class CanonicalStreamOpenBinding
             else if (m.NotNull)
                 parts.Add("notnull");
             parts.AddRange(m.Types.Where(t => t is not ITypeParameterSymbol p || !Same(p.ContainingSymbol, _owner) || p.Ordinal != i)
-                .OrderBy(t => t is INamedTypeSymbol { TypeKind: TypeKind.Class } ? 0 : 1).Select(Display));
+                .OrderBy(t => t is INamedTypeSymbol { TypeKind: TypeKind.Class } ? 0 : 1).Select(t => Display(t)));
             if (m.New && !m.Struct && !m.Unmanaged)
                 parts.Add("new()");
             return parts.Count == 0 ? "" : " where " + m.Name + " : " + string.Join(", ", parts);

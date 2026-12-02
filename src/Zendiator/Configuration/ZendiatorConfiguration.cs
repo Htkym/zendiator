@@ -27,6 +27,18 @@ public sealed class ZendiatorConfiguration
     private readonly List<(Type Request, DispatchFamily Family, IReadOnlyList<HandlerEntry> Handlers)> _routeHandlers = new();
     private readonly List<(Type Request, Type Item)> _streamOutputs = new();
     private readonly List<(Type Request, IReadOnlyList<Type> BeforeTypes)> _streamBefore = new();
+    private List<Type>? _requestUnions;
+
+    /// <summary>Declares a named request union in an AddZendiator composition whose cases have typed SendAsync routes with the same result.</summary>
+    public void RequestUnion<TUnion>()
+    {
+        ThrowIfFrozen();
+        var union = typeof(TUnion);
+        var unions = _requestUnions ??= new();
+        if (unions.Contains(union))
+            throw new InvalidOperationException($"Request union {TypeName(union)} is declared more than once.");
+        unions.Add(union);
+    }
 
     /// <summary>Declares ordered callbacks before the first Move opens a Stream pipeline.</summary>
     public void StreamBefore<TRequest>(params Type[] beforeTypes) => StreamBefore(typeof(TRequest), beforeTypes);
@@ -246,7 +258,8 @@ public sealed class ZendiatorConfiguration
             _handlerOrders.OrderBy(static entry => entry.HandlerType, StringComparer.Ordinal).ToList(),
             _useLocalHandlers,
             _handlers.Select(static type => type.AssemblyQualifiedName ?? TypeName(type)).OrderBy(static name => name, StringComparer.Ordinal).ToList(),
-            _pipelines.ToList(), _routeHandlers.ToList(), _catalogMarkers.ToList(), _streamOutputs.ToList(), _streamBefore.ToList());
+            _pipelines.ToList(), _routeHandlers.ToList(), _catalogMarkers.ToList(), _streamOutputs.ToList(), _streamBefore.ToList(),
+            _requestUnions?.ToArray());
     }
 
     private static string TypeName(Type type) => type.IsGenericTypeDefinition ? type.FullName ?? type.Name : type.ToString();

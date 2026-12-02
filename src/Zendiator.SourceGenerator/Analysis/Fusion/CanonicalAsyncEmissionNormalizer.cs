@@ -79,6 +79,7 @@ internal static class CanonicalAsyncEmissionNormalizer
                 Hooks = new(hooks),
                 ExplicitHandlerTypes = c.ExplicitHandlerTypes,
                 CatalogMarkerTypes = c.CatalogMarkerTypes,
+                RequestUnionTypes = c.RequestUnionTypes,
                 ExternAliases = c.ExternAliases
             });
         }
@@ -98,11 +99,7 @@ internal static class CanonicalAsyncEmissionNormalizer
 
     // Registration and call-site binding only need callable names; no synchronous body is reused.
     internal static CanonicalSyncCompositionEmission Registration(CanonicalAsyncCompositionEmission c) => new(c.Index, c.Namespace, c.MarkerName, c.UseLocalHandlers,
-        new(c.Handler.RequestName, c.Handler.HandlerName, c.Handler.ContractName, c.Handler.MethodName, c.Handler.ResultName)
-        {
-            RequestIsValueType = c.Handler.RequestIsValueType,
-            HandlerIsValueType = c.Handler.HandlerIsValueType
-        },
+        RegistrationHandler(c.Handler),
         c.Factory == null ? null : new(c.Factory.FactoryName, c.Factory.ContractName, c.Factory.MethodName, c.Factory.CleanupContractName)
         {
             FactoryIsValueType = c.Factory.FactoryIsValueType
@@ -113,6 +110,7 @@ internal static class CanonicalAsyncEmissionNormalizer
         OpenRegistration = c.OpenRegistration,
         ExplicitHandlerTypes = c.ExplicitHandlerTypes,
         CatalogMarkerTypes = c.CatalogMarkerTypes,
+        RequestUnionTypes = c.RequestUnionTypes,
         ExternAliases = c.ExternAliases,
         RouteDependencyTypes = c.Generic == null && c.OpenRegistration == null && c.Factory == null &&
             !c.Handler.HandlerIsValueType && c.Hooks.Count != 0 && c.Hooks.All(h => !h.HookIsValueType && h.Factory == null)
@@ -125,6 +123,15 @@ internal static class CanonicalAsyncEmissionNormalizer
             Factory = h.Factory == null ? null : new(h.Factory.FactoryName, h.Factory.ContractName, h.Factory.MethodName, h.Factory.CleanupContractName) { FactoryIsValueType = h.Factory.FactoryIsValueType }
         }))
     };
+
+    internal static BoundSyncHandlerEmission RegistrationHandler(BoundAsyncHandlerEmission handler) =>
+        new(handler.RequestName, handler.HandlerName, handler.ContractName, handler.MethodName, handler.ResultName)
+        {
+            PublicRequestName = handler.PublicRequestName,
+            RequestIsValueType = handler.RequestIsValueType,
+            HandlerIsValueType = handler.HandlerIsValueType,
+            Framework = handler.Framework
+        };
 
     internal static CanonicalSyncInterceptorModel BindCallSites(CanonicalAsyncEmissionModel model,
         EquatableArray<CanonicalSyncCallSite?> current, CancellationToken token) =>
