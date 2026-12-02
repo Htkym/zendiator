@@ -56,12 +56,7 @@ internal static class FixProbe
         var document = workspace.CurrentSolution.GetDocument(documentId)!;
         var before = await Generate(document, generator, parse);
         var diagnostic = before.Diagnostics.Single(d => d.Id == "ZEN0035");
-        Console.WriteLine(JsonSerializer.Serialize(new
-        {
-            step = "before",
-            diagnostic = Describe(diagnostic),
-            before.Errors
-        }));
+        Console.WriteLine(JsonSerializer.Serialize(new { step = "before", diagnostic = Describe(diagnostic), before.Errors }));
         Check(diagnostic.Properties["Zendiator.Reason"] == "MissingHandlerAttribute", "Before route did not produce a real missing marker diagnostic");
         Check(initial.Substring(diagnostic.AdditionalLocations.Single().SourceSpan.Start, diagnostic.AdditionalLocations[0].SourceSpan.Length)
               == "AddNumbersHandler", "Diagnostic points to a different class");
@@ -76,15 +71,7 @@ internal static class FixProbe
             "[global::Zendiator.HandlerAttribute]" + newline + "public sealed class AddNumbersHandler", StringComparison.Ordinal);
         Check(changedText != initial && changedText == expected, "Code action did not produce exactly the expected insertion");
         var after = await Generate(document, generator, parse);
-        Console.WriteLine(JsonSerializer.Serialize(new
-        {
-            step = "after",
-            action.Title,
-            action.EquivalenceKey,
-            operation = operation.GetType().FullName,
-            after.Errors,
-            after.HintNames
-        }));
+        Console.WriteLine(JsonSerializer.Serialize(new { step = "after", action.Title, action.EquivalenceKey, operation = operation.GetType().FullName, after.Errors, after.HintNames }));
         Check(after.Diagnostics.All(d => d.Id != "ZEN0035") && after.Errors.Length == 0 && after.HintNames.Length != 0,
             "The edited consumer did not regenerate cleanly");
         await File.WriteAllTextAsync(afterPath, changedText);
@@ -94,12 +81,7 @@ internal static class FixProbe
         var negative = await Generate(document, generator, parse);
         var unsupported = negative.Diagnostics.Single(d => d.Id == "ZEN0035");
         var negativeActions = await GetActions(provider, document, unsupported);
-        Console.WriteLine(JsonSerializer.Serialize(new
-        {
-            step = "control",
-            diagnostic = Describe(unsupported),
-            actions = negativeActions.Count
-        }));
+        Console.WriteLine(JsonSerializer.Serialize(new { step = "control", diagnostic = Describe(unsupported), actions = negativeActions.Count }));
         Check(unsupported.GetMessage().Contains("ClosedServiceCache", StringComparison.Ordinal) &&
               !unsupported.Properties.ContainsKey("Zendiator.Reason") && negativeActions.Count == 0 &&
               (await workspace.CurrentSolution.GetDocument(documentId)!.GetTextAsync()).ToString() == control,
@@ -111,44 +93,12 @@ internal static class FixProbe
             workspace = workspace.GetType().FullName,
             hostAssemblies = new[] { typeof(Compilation).Assembly, typeof(CSharpCompilation).Assembly, typeof(Workspace).Assembly, csharpWorkspace, typeof(ContainerConfiguration).Assembly }
                 .Select(item => new { item.FullName, item.Location, item.ManifestModule.ModuleVersionId }).ToArray(),
-            provider = new
-            {
-                type = provider.GetType().FullName,
-                assembly.FullName,
-                assembly.Location,
-                assembly.ManifestModule.ModuleVersionId,
-                diagnosticIds = provider.FixableDiagnosticIds,
-                fixAllScopes = scopes.Select(s => s.ToString())
-            },
-            generator = new
-            {
-                location = generator.FullPath,
-                type = generator.GetGenerators(LanguageNames.CSharp).Single().GetGeneratorType().FullName
-            },
-            before = new
-            {
-                diagnostic = Describe(diagnostic),
-                before.Errors
-            },
-            edit = new
-            {
-                action.Title,
-                action.EquivalenceKey,
-                operation = operation.GetType().FullName,
-                exactAttributeInsertion = true
-            },
-            after = new
-            {
-                diagnostics = after.Diagnostics.Select(Describe),
-                after.Errors,
-                after.HintNames
-            },
-            control = new
-            {
-                diagnostic = Describe(unsupported),
-                actions = negativeActions.Count,
-                sourceUnchanged = true
-            }
+            provider = new { type = provider.GetType().FullName, assembly.FullName, assembly.Location, assembly.ManifestModule.ModuleVersionId, diagnosticIds = provider.FixableDiagnosticIds, fixAllScopes = scopes.Select(s => s.ToString()) },
+            generator = new { location = generator.FullPath, type = generator.GetGenerators(LanguageNames.CSharp).Single().GetGeneratorType().FullName },
+            before = new { diagnostic = Describe(diagnostic), before.Errors },
+            edit = new { action.Title, action.EquivalenceKey, operation = operation.GetType().FullName, exactAttributeInsertion = true },
+            after = new { diagnostics = after.Diagnostics.Select(Describe), after.Errors, after.HintNames },
+            control = new { diagnostic = Describe(unsupported), actions = negativeActions.Count, sourceUnchanged = true }
         };
         await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
         return 0;
@@ -193,9 +143,7 @@ internal static class FixProbe
 
     private sealed class PackageLoader : IAnalyzerAssemblyLoader
     {
-        public void AddDependencyLocation(string fullPath)
-        {
-        }
+        public void AddDependencyLocation(string fullPath) { }
 
         public Assembly LoadFromPath(string fullPath) => AssemblyLoadContext.Default.LoadFromAssemblyPath(fullPath);
     }
