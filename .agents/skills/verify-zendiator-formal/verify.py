@@ -48,11 +48,13 @@ def extract_packages(feed, manifest_sha, commit, target):
     version = manifest["Version"]
     if manifest["SourceCommit"] != commit or not re.fullmatch("[0-9a-f]{40}", commit):
         raise ValueError("Release manifest source commit differs")
-    subprocess.run(["git", "diff", "--quiet", commit, "--", ":(glob)src/**/*.cs"], cwd=ROOT, check=True)
-    tracked = subprocess.check_output(["git", "ls-files", "--", ":(glob)src/**/*.cs"], cwd=ROOT, text=True).splitlines()
+    paths = ["src/**/*.cs", "src/**/*.csproj", "src/**/*.props", "src/**/*.targets", "src/**/README.md",
+             "Directory.Build.props", "global.json", "README.md", "docs/icon/icon.png"]
+    subprocess.run(["git", "diff", "--quiet", commit, "--", *paths], cwd=ROOT, check=True)
+    tracked = subprocess.check_output(["git", "ls-files", "--", *paths], cwd=ROOT, text=True).splitlines()
     sources = {s["Path"]: s["SHA256"].lower() for s in manifest["Sources"]}
     if set(tracked) != sources.keys() or any(sha(ROOT / name) != digest for name, digest in sources.items()):
-        raise ValueError("Compiled product source inventory differs from the release manifest")
+        raise ValueError("Package input inventory differs from the release manifest")
     published = {f["Name"]: f["SHA256"].lower() for f in manifest["Files"] if f["Name"].endswith(".nupkg")}
     if published.keys() != {f"{name}.{version}.nupkg" for name in ASSETS}:
         raise ValueError("Expected the exact five release packages")

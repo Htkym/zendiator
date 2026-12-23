@@ -103,6 +103,12 @@ static string Configure(string path, MetadataReference[] references)
         public union Right(B, A);
         public sealed record A : IRequest<int>;
         public readonly record struct B : IRequest<int>;
+        public sealed record C : IRequest<int>;
+        [Handler]
+        public sealed class Scanned : IRequestHandler<C,int>
+        {
+            public ValueTask<int> HandleAsync(C request, CancellationToken token) => new(3);
+        }
         [Handler]
         public sealed class Both : IRequestHandler<A,int>, IRequestHandler<B,int>
         {
@@ -111,7 +117,7 @@ static string Configure(string path, MetadataReference[] references)
         }
         public static class Registration
         {
-            public static void Register(IServiceCollection services) => services.AddZendiator(c => { {{sequence}} });
+            public static void Register(IServiceCollection services) => services.AddZendiator(c => { c.AddHandler<Both>(); {{sequence}} });
         }
         """;
     var parse = new CSharpParseOptions(LanguageVersion.CSharp15)
@@ -126,7 +132,7 @@ static string Configure(string path, MetadataReference[] references)
     if (mediator == null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ||
         output.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
         throw new InvalidOperationException(path + ": " + string.Join("\n", diagnostics.Concat(output.GetDiagnostics())));
-    var overloads = mediator.GetMembers("SendAsync").OfType<IMethodSymbol>().Select(m => m.Parameters[0].Type.Name).Order();
+    var overloads = mediator.GetMembers("SendAsync").OfType<IMethodSymbol>().Select(m => m.Parameters[0].Type.Name).Order(StringComparer.Ordinal);
     return string.Join(",", overloads);
 }
 [ZendiatorComposition("formal")]

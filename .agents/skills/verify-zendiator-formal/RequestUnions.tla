@@ -9,15 +9,19 @@ Modes == {"success", "fault", "deferred", "deferredFault"}
 Expected(s) == CASE s = {} -> "A,B"
                  [] s = {1} -> "A,B,Left"
                  [] s = {2} -> "A,B,Right"
-                 [] OTHER -> "A,B,Left,Right"
+                 [] s = {1,2} -> "A,B,Left,Right"
+                 [] s = {3} -> "A,B,C"
+                 [] s = {1,3} -> "A,B,C,Left"
+                 [] s = {2,3} -> "A,B,C,Right"
+                 [] OTHER -> "A,B,C,Left,Right"
 
 Init == /\ node = 0 /\ depth = 0 /\ declared = {} /\ duplicate = FALSE /\ ok = TRUE /\ call = 0
 
 Configure(a) ==
     /\ call = 0 /\ depth < 4
     /\ LET child == 3 * node + a
-           repeated == duplicate \/ a \in declared
-           newSet == IF a = 3 THEN declared ELSE declared \cup {a}
+           repeated == duplicate \/ (a # 3 /\ a \in declared)
+           newSet == declared \cup {a}
            wanted == IF repeated THEN "rejected" ELSE Expected(newSet)
        IN /\ ok' = (Registrations[child] = wanted)
           /\ node' = child

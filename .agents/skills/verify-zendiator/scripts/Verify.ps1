@@ -84,6 +84,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot determine the source commit.' }
 $sourceTree = git -C $repo rev-parse 'HEAD:src'
 if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the product source tree.' }
 $PackageManifest = (Resolve-Path -LiteralPath $PackageManifest).Path
+$PackageManifest = (Resolve-Path -LiteralPath $PackageManifest).Path
 $manifest = Get-Content -LiteralPath $PackageManifest -Raw | ConvertFrom-Json -AsHashtable
 $manifestHash = Get-Sha256 $PackageManifest
 $version = $manifest["Version"]

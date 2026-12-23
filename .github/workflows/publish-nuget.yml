@@ -94,7 +94,9 @@ jobs:
           ./scripts/aot-matrix-test.ps1 -PackageVersion $version -PackagesDir artifacts/packages
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $manifest = Get-Content artifacts/packages/manifest.json -Raw | ConvertFrom-Json
-          ./scripts/Test-V2Native.ps1
+          ./.agents/skills/verify-zendiator/scripts/Verify.ps1 -Mode Drive -Cases adapters -NativeAot `
+            -PackagesDir artifacts/packages -PackageManifest artifacts/packages/manifest.json `
+            -WorkingDir "$env:RUNNER_TEMP/adapters" -EvidenceDir "$env:RUNNER_TEMP/adapter-evidence"
           $manifest.Verification = [ordered]@{ Consumer = 'Passed'; DI = 'Passed'; AOT = 'linux-x64 matrix and Minimal API passed' }
           $manifest | ConvertTo-Json -Depth 6 | Set-Content artifacts/packages/manifest.json
 

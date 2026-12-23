@@ -66,9 +66,10 @@ $mixedDir = (New-Item -ItemType Directory (Join-Path $scratch 'mixed')).FullName
 $mixedProject = Join-Path $mixedDir 'Mixed.csproj'
 Copy-Item -LiteralPath "$PackagesDir/Zendiator.$version.nupkg" -Destination $mixedDir
 & "$PSScriptRoot/Write-PackageSmokeConfig.ps1" -Path $config -PackagesDir $mixedDir -DependencySource $DependencySource
+$nextMajor = "$($current.Major + 1).$($current.Minor).0"
 $nextMinor = "$($current.Major).$($current.Minor + 1).0"
 $nextPatch = "$($current.Major).$($current.Minor).$($current.Patch + 1)"
-foreach ($contracts in $nextMinor, $nextPatch) {
+foreach ($contracts in $nextMajor, $nextMinor, $nextPatch) {
     dotnet pack "$repo/src/Zendiator.Abstractions/Zendiator.Abstractions.csproj" -c Release --no-build -o $mixedDir "-p:PackageVersion=$contracts"
     if ($LASTEXITCODE -ne 0) { throw "Failed to prepare contracts $contracts for a mixed-version build." }
 @"
@@ -81,9 +82,9 @@ foreach ($contracts in $nextMinor, $nextPatch) {
 </Project>
 "@ | Set-Content -LiteralPath $mixedProject -Encoding utf8
     $mixed = @(dotnet build $mixedProject --configfile $config "-p:RestorePackagesPath=$scratch/mixed-packages" 2>&1)
-    if ($contracts -eq $nextMinor) {
+    if ($contracts -ne $nextPatch) {
         if ($LASTEXITCODE -eq 0 -or !($mixed -match 'require matching major and minor versions')) {
-            throw "Expected a minor version mismatch for $version and ${contracts}: $($mixed -join [Environment]::NewLine)"
+            throw "Expected a major or minor version mismatch for $version and ${contracts}: $($mixed -join [Environment]::NewLine)"
         }
     } elseif ($LASTEXITCODE -ne 0) {
         throw "Expected patch compatibility for $version and ${contracts}: $($mixed -join [Environment]::NewLine)"

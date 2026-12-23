@@ -48,7 +48,7 @@ jobs:
         shell: pwsh
         run: |
           foreach ($name in 'HPeerComparison', 'ShortCircuitComparison', 'FoundatioReleaseComparison') {
-            dotnet restore "benchmarks/$name/$name.csproj" --locked-mode -p:ZendiatorFormalMeasurement=true
+            dotnet restore "benchmarks/$name/$name.csproj" --locked-mode
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
@@ -85,7 +85,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           foreach ($name in 'HPeerComparison', 'ShortCircuitComparison', 'FoundatioReleaseComparison') {
-            dotnet build "benchmarks/$name/$name.csproj" -c Release --no-restore -p:ZendiatorFormalMeasurement=true
+            dotnet build "benchmarks/$name/$name.csproj" -c Release --no-restore
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $env:COLD_RUN = Join-Path $env:RUNNER_TEMP ("zendiator-semantic-$name-" + [Guid]::NewGuid().ToString('N'))
             Push-Location "benchmarks/$name"
@@ -187,9 +187,12 @@ jobs:
           $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version
           ./scripts/struct-upstream-package-smoke-test.ps1 -PackageVersion $version -PackagesDir artifacts/packages -WorkingDir (Join-Path $env:RUNNER_TEMP 'standard-stream-smoke') -Aot
 
-      - name: Run the NativeAOT Minimal API and verify its execution plan
+      - name: Verify the packaged test adapter, execution plan and Native AOT API
         shell: pwsh
-        run: ./scripts/Test-V2Native.ps1
+        run: |
+          ./.agents/skills/verify-zendiator/scripts/Verify.ps1 -Mode Drive -Cases adapters -NativeAot `
+            -PackagesDir artifacts/packages -PackageManifest artifacts/packages/manifest.json `
+            -WorkingDir "$env:RUNNER_TEMP/adapters" -EvidenceDir "$env:RUNNER_TEMP/adapter-evidence"
 
       - name: Record validation outcome
         if: always()
