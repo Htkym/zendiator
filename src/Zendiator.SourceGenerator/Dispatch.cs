@@ -107,14 +107,16 @@ internal sealed partial class Fusion
                 _api.AppendLine(signature + ";");
             if (awaits)
                 _body.AppendLine(Pool(route.Void));
-            _body.AppendLine((wrapped ? "private " : "public ") + (awaits ? "async " : "") + signature + " {");
+            var transform = !route.Async && !wrapped && hooks.Any(s => s.Before?.Result == route.Request.Type);
+            var implementation = transform ? signature.Replace(" request,", " input,") : signature;
+            _body.AppendLine((wrapped ? "private " : "public ") + (awaits ? "async " : "") + implementation + " {");
             if (measured)
                 Telemetry(route, _body);
-            if (hooks.Length > 0 && !route.Async && !wrapped && hooks.Any(s => s.Before?.Result == route.Request.Type))
-            {
-                _body.Replace(" request, CancellationToken", " input, CancellationToken", _body.Length - signature.Length - 4, signature.Length + 4);
+            if (transform)
                 _body.AppendLine("var request = input;");
-            }
+            var needsResult = !route.Void && (!route.Async || awaits);
+            if (needsResult)
+                _body.AppendLine($"{route.Value} result;");
             foreach (var step in hooks)
                 Enter(route, step, awaits);
             if (route.Publish)
@@ -130,21 +132,22 @@ internal sealed partial class Fusion
                 else
                 {
                     if (!route.Void)
-                        _body.Append("var result = ");
+                        _body.Append("result = ");
                     _body.AppendLine((awaits ? $"await {expression}.ConfigureAwait(false)" : expression) + ";");
                 }
             }
             foreach (var step in hooks.AsEnumerable().Reverse())
+            {
                 if (step.After != null)
                 {
                     if (step.After.Result != "void")
                         _body.Append("result = ");
                     _body.AppendLine(Invoke(route, step, step.After) + ";");
                 }
-            if (!route.Void && (!route.Async || awaits))
-                _body.AppendLine("return result;");
-            foreach (var step in hooks.AsEnumerable().Reverse())
                 Exit(route, step);
+            }
+            if (needsResult)
+                _body.AppendLine("return result;");
             _body.AppendLine("}");
             if (around == null)
                 break;
@@ -256,7 +259,7 @@ internal sealed partial class Fusion
         var request = route.Request.Type;
         var result = route.Void ? "Unit" : route.Result;
         var continuation = route.Async ? "IContinuation" : "ISyncContinuation";
-        var signature = route.Async ? $"ValueTask<{result}> InvokeAsync(" : $"{result} Invoke(scoped ";
+        var signature = route.Async ? $"ValueTask<{result}> InvokeAsync(" : $"{result} Invoke(" + (route.Request.RefLike ? "scoped " : "");
         var call = $"owner.Run{tag}(request, token)";
         _body.AppendLine($"private readonly struct Next{tag}(Mediator owner) : {continuation}<{request}, {result}> {{");
         _body.AppendLine($"public {signature}{request} request, CancellationToken token)");
@@ -270,7 +273,7 @@ internal sealed partial class Fusion
     private void Multi(Route route)
     {
         if (!route.Void)
-            _body.AppendLine($"var result = new {route.Result}[{route.Handlers.Length}];");
+            _body.AppendLine($"result = new {route.Result}[{route.Handlers.Length}];");
         for (var i = 0; i < route.Handlers.Length; i++)
         {
             var call = Call(route.Handlers[i], "request", "token");
