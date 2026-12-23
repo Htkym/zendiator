@@ -1,6 +1,9 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Zendiator;
 
-/// <summary>Marks a handler for explicit composition selection.</summary>
-/// <remarks>Marked handlers are excluded from legacy automatic discovery.</remarks>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false, Inherited = false)]
-public sealed class HandlerAttribute : Attribute;
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Method, Inherited = false)]
+public sealed class HandlerAttribute : Attribute
+{
+    public ServiceLifetime Lifetime { get; set; } = ServiceLifetime.Scoped;
+}
