@@ -43,8 +43,35 @@ public sealed class ReadNumber(Factor factor) : ISyncRequestHandler<Read, int>
     public int Handle(Read request, CancellationToken token) => _factor.Value;
 }
 
+public sealed class Snapshots;
+public sealed record Settings(int Version);
+public sealed record GetVersion : IRequest<int>;
+
+[Handler]
+public sealed class VersionHandler(Settings settings) : IRequestHandler<GetVersion, int>
+{
+    public ValueTask<int> HandleAsync(GetVersion request, CancellationToken token) => new(settings.Version);
+}
+
 public sealed class ActivationTests
 {
+    [Fact]
+    public async Task Each_provider_supplies_its_own_constructor_dependencies()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(new Settings(1));
+        services.AddZendiator<Snapshots>(c => c.AddHandler<VersionHandler>());
+        await using var first = services.BuildServiceProvider(validateScopes: true);
+        services.AddSingleton(new Settings(2));
+        await using var second = services.BuildServiceProvider(validateScopes: true);
+        await using var a = first.CreateAsyncScope();
+        await using var b = second.CreateAsyncScope();
+        var token = TestContext.Current.CancellationToken;
+        var request = new GetVersion();
+        Assert.Equal(2, await b.ServiceProvider.GetRequiredService<Generated.Snapshots.IZendiator>().SendAsync(request, token));
+        Assert.Equal(1, await a.ServiceProvider.GetRequiredService<Generated.Snapshots.IZendiator>().SendAsync(request, token));
+    }
+
     [Fact]
     public void A_scoped_value_handler_mutates_and_disposes_the_DI_owned_instance()
     {

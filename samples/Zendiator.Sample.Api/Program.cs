@@ -144,7 +144,7 @@ namespace Orders
     public union OrderResult(OrderCreated, ValidationFailed, UnauthorizedError);
 
     [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-    [JsonSerializable(typeof(IOutbox))]
+    [JsonSerializable(typeof(IOutbox), GenerationMode = JsonSourceGenerationMode.Metadata)]
     [JsonSerializable(typeof(CreateOrder))]
     [JsonSerializable(typeof(OrderCreated))]
     public partial class OrderJson : JsonSerializerContext;

@@ -329,10 +329,7 @@ internal sealed partial class Fusion(Composition composition)
         }
         else
         {
-            if (service.Dependencies.Count == 1)
-                _register.AppendLine($"r.Add<{type}, {service.Dependencies[0].TrimEnd('?')}>({lifetime}, static dependency => new {type}(dependency));");
-            else
-                _register.AppendLine($"r.Add<{type}>({lifetime}, static sp => new {type}({dependencies}));");
+            _register.AppendLine($"r.Add<{type}>({lifetime}, static sp => new {type}({dependencies}));");
             if (index < 0)
                 receiver = $"_sp.GetRequiredService<{type}>()";
             else if (blocks)

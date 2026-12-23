@@ -159,7 +159,7 @@ public sealed class Audit<TRequest, TResponse> where TRequest : struct, IOutbox
     public static void Before(in TRequest request) => Calls++;
 }
 
-[JsonSerializable(typeof(IOutbox))]
+[JsonSerializable(typeof(IOutbox), GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(Replay))]
 public partial class SmokeJson : JsonSerializerContext;
 "@ | Set-Content "$WorkingDir/host/Outbox.cs" -Encoding UTF8

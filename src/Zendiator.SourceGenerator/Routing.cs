@@ -124,6 +124,7 @@ internal sealed partial class Fusion
             json.AppendLine($"internal static class {type.Substring(index + 1)}Json {{");
             json.AppendLine("public static void Configure(global::System.Text.Json.Serialization.Metadata.JsonTypeInfo info) {");
             json.AppendLine($"if (info.Type != typeof({root.Type}) || info.PolymorphismOptions != null) return;");
+            json.AppendLine($"if (info is global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<{root.Type}> {{ SerializeHandler: not null }}) throw new global::System.InvalidOperationException(\"Set GenerationMode = JsonSourceGenerationMode.Metadata on the JsonSerializable attribute for {type}.\");");
             json.AppendLine("var options = new global::System.Text.Json.Serialization.Metadata.JsonPolymorphismOptions();");
             foreach (var item in cases)
                 json.AppendLine($"options.DerivedTypes.Add(new(typeof({item.Type}), \"{item.Name}\"));");

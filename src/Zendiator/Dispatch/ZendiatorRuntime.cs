@@ -34,15 +34,6 @@ public static class ZendiatorRuntime
             }
         }
 
-        public void Add<T, TDependency>(ServiceLifetime lifetime, Func<TDependency, T> create)
-            where T : class where TDependency : notnull
-        {
-            if (_existing.TryGetValue(typeof(TDependency), out var dependency) && dependency.ImplementationInstance is TDependency instance)
-                Add<T>(lifetime, _ => create(instance));
-            else
-                Add<T>(lifetime, sp => create(sp.GetRequiredService<TDependency>()));
-        }
-
         public void Add<T>(ServiceLifetime lifetime, Func<IServiceProvider, T> create) where T : class =>
             Add(typeof(T), lifetime, create);
 
