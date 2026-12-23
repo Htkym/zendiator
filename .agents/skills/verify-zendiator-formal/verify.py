@@ -16,6 +16,8 @@ ROOT = HERE.parents[2]
 JAR_SHA = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 ASSETS = {"Zendiator": ["lib/net10.0/Zendiator.dll", "analyzers/dotnet/cs/Zendiator.SourceGenerator.dll"],
           "Zendiator.Abstractions": ["lib/net10.0/Zendiator.Abstractions.dll"],
+          "Zendiator.Testing": ["lib/net10.0/Zendiator.Testing.dll"],
+          "Zendiator.AspNetCore": ["lib/net10.0/Zendiator.AspNetCore.dll"],
           "Zendiator.CodeFixes": ["analyzers/dotnet/cs/Zendiator.CodeFixes.dll"]}
 
 
@@ -53,7 +55,7 @@ def extract_packages(feed, manifest_sha, commit, target):
         raise ValueError("Compiled product source inventory differs from the release manifest")
     published = {f["Name"]: f["SHA256"].lower() for f in manifest["Files"] if f["Name"].endswith(".nupkg")}
     if published.keys() != {f"{name}.{version}.nupkg" for name in ASSETS}:
-        raise ValueError("Expected the exact three release packages")
+        raise ValueError("Expected the exact five release packages")
     target.mkdir()
     packages = {}
     for name, members in ASSETS.items():
@@ -106,8 +108,7 @@ def model_check(out, probe, model, java, jar):
         domain = {"streamCases": len(obs)}
     else:
         module, measurements = "RequestUnions", "Observations"
-        registrations = [s if s in ("added", "rejected") else hashlib.sha256(s.encode()).hexdigest()
-                         for s in obs["configurations"]]
+        registrations = obs["configurations"]
         definitions = "Registrations == " + tla(registrations) + "\nCalls == " + tla(obs["calls"])
         domain = {"registrations": len(registrations), "dispatches": len(obs["calls"])}
     (location / (measurements + ".tla")).write_text(f"---- MODULE {measurements} ----\n{definitions}\n====\n", encoding="utf-8")
@@ -163,7 +164,7 @@ def main():
     if code:
         return code
     probe, = (compiled / "bin/Probe").rglob("Probe.dll")
-    emit, = (compiled / "obj/Probe").rglob("Zendiator.RequestUnions.*.g.cs")
+    emit, = (compiled / "obj/Probe").rglob("Generated_Formal.Composition.g.cs")
     (out / "forwarder.g.cs").write_bytes(file_bytes(emit))
     analyzers, = (compiled / "obj/Probe").rglob("formal-analyzers.txt")
     generator, = [Path(line) for line in analyzers.read_text(encoding="utf-8-sig").splitlines()
@@ -183,7 +184,7 @@ def main():
     generated = {}
     for path in (compiled / "obj/Probe").rglob("*.g.cs"):
         body = file_bytes(path)
-        if b"global::StreamItems" in body and b"DisposeCoreAsync" in body:
+        if b"global::StreamItems" in body and b"CloseAsync" in body:
             generated[path.name] = hashlib.sha256(body).hexdigest()
     if "stream" in receipts and not generated:
         raise ValueError("No generated stream owner was found")

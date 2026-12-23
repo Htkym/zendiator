@@ -1,58 +1,68 @@
 ---
 name: verify-zendiator-formal
-description: Check named request-union registration and forwarding, plus generated Stream ownership, early stop, failures and cancellation against bounded implementation observations for Zendiator releases.
+description: Compare generated request-union registration, forwarding and stream ownership with bounded TLA+ specifications.
 ---
 
-# Verify request unions and Stream ownership
+# Verify request unions and stream ownership
 
-Use this check when changing `ZendiatorConfiguration.RequestUnion`, `Snapshot`, `GetFingerprint`, `RequestUnionBinding`, `ZendiatorRequestUnionGuard`, the generated typed `SendAsync` route or its cancellation and hook behavior. The [public contract inventory](coverage.md) identifies the other package-consumer checks. Use the companion [verify-zendiator](../verify-zendiator/SKILL.md) for those journeys.
+Run after changes to `Discovery`, `UnionDiscovery`, `Fusion`, dispatch, the pooled cursor or its generator. [Coverage](coverage.md) distinguishes these observations from the [package journeys](../verify-zendiator/SKILL.md).
 
-Run the Stream check after changes to `StreamCursorState.TryStart`, `DisposeAsync`, `CloseMove`, `BeginClose`, linked-token cleanup or the generator's Stream cursor, upstream lease, sink and cleanup emitters. Both models run by default. Use `--model stream` or `--model union` for a focused change.
+## Registration and forwarding
 
-The probe compiles the actual generator and runtime or reads their assemblies from a digest-pinned release feed. It records public calls before the independent TLA+ specification sees them. TLC checks all 120 nonempty registration prefixes of length at most four and all 36 dispatch combinations. The request-union model contains 157 reachable states including its initial state.
+`Probe.cs` compiles a real C# 15 consumer for every nonempty prefix of up to four calls. The actions declare Left, declare Right or scan the assembly. The old v1 snapshot and fingerprint operations disappeared in v2. Inspect the sorted set of public typed overloads on the generated interface instead. The two ordinary requests always have routes. A duplicate union must report ZEN2000 and suppress the invalid composition. A repeated scan is idempotent.
 
-| Property | Product evidence and effect |
+```mermaid
+stateDiagram-v2
+    [*] --> Requests
+    Requests --> Left : add Left
+    Requests --> Right : add Right
+    Left --> Both : add Right
+    Right --> Both : add Left
+    Left --> Rejected : add Left
+    Right --> Rejected : add Right
+    Both --> Rejected : add either
+    Rejected --> Rejected : any call
+    note right of Requests
+        Scanning preserves each valid set.
+        Each path ends after four calls or earlier.
+    end note
+```
+
+TLC checks 120 registration prefixes and 36 forwarding observations. Child index `3 * node + a` encodes left, right and scan for a = 1, 2, 3. For a dispatch counterexample, look up the one-based call index in `union/observations.json`.
+
+| Invariant | Observable result |
 | --- | --- |
-| `InputCoverage` | Two distinct union registrations and a snapshot generate a ternary tree. Every dispatch input occurs exactly once in the domain of the observations. |
-| `Registration` | Run the actual `RequestUnion<TUnion>()` and `Snapshot()`. A second declaration of the same type and every operation after the first snapshot throw. The public fingerprint distinguishes four declared sets and is independent of declaration order. |
-| `Forwarding` | The generated facade receives an empty union, a reference case, or a zero-valued struct case. Empty throws `ArgumentException` with parameter `request`, including with a cancelled token. A pre-cancelled valid case reports that token. Otherwise exactly the selected hook and typed handler see the original token and transformed payload. The caller observes the returned value or original exception and whether the operation was pending. |
+| InputCoverage | All prefixes and all combinations of form, token and completion mode exist. |
+| Registration | The overload set matches the declarations, independent of their order. Rejection persists after a duplicate. |
+| Forwarding | An empty union throws an ArgumentException for request, even with a cancelled token. Cancellation wins before the first hook for a valid case. A reference or zero-valued struct case otherwise reaches exactly its hook and handler with the original token, transformed payload and expected completion or exception. |
 
-The three token inputs are default, live and pre-cancelled. The four handler behaviors are immediate success/fault and pending success/fault. Each call uses a fresh DI scope. The producer is completed explicitly after the caller has observed `IsCompleted`. Registration is sequential. The model assumes a conforming C# 15 compiler, CLR, DI provider and single consumption of each `ValueTask`. Its equivalence of public fingerprints uses SHA-256 of the original strings. The probe retains the strings and ordered callbacks in `observations.json`.
+The caller checks for pending completion before releasing deferred success or failure. Every call uses a new scope and consumes its ValueTask once.
 
 ## Stream properties
 
-`StreamProbe.cs` registers an actual five-wrapper typed source. Four borrowed pass-through stages and one owned outer session surround a leaf cursor that records each open, move and disposal, including duplicate disposals. Public `StreamAsync` and `StreamSource(...).ConsumeAsync` run in fresh scopes. The consumer stops after one item by leaving enumeration or returning false. Two items followed by EOF exercise full enumeration.
+`StreamProbe.cs` runs a typed source, four pass-through middleware stages and an outer async-disposable state. It uses both `StreamAsync` and `StreamSource(...).ConsumeAsync`. The leaf records acquisition, moves and disposal, including duplicate disposal.
 
-`StreamClose.tla` checks every event prefix for 80 traces, with 968 reachable states in the synchronized product revision. The Cartesian domain contains two APIs, ten termination cases, an inline or deliberately suspended first move, and successful or throwing upstream cleanup.
-
-| Property | Observable contract |
+| Invariant | Observable result |
 | --- | --- |
-| `StreamInputs` | All combinations of unopened, pre-cancelled, empty, full, early stop, open fault, move fault, caller cancellation after an item, cancellation inside the next upstream move, and cancellation as the consumer accepts the stop are represented. |
-| `Ownership` | Opening happens after the public source/enumerator is obtained. An acquired leaf closes once before the owned session releases; a failed leaf open releases the session only. Repeated sequential disposal acquires and releases nothing further. No move or item follows upstream close. |
-| `Termination` | Verify the five-stage opening order, item prefix, number of upstream moves, original error identity, exact single cancellation token and cleanup-error precedence. A stop already accepted by the sink stays successful unless cleanup fails. |
+| StreamInputs | Two APIs, ten flows, inline or suspended first move, normal or throwing upstream cleanup produce 80 traces. |
+| Ownership | Acquire lazily, release the leaf once before the session and release only acquired state when opening fails. A second sequential disposal must release nothing. |
+| Termination | Match opening order, move count, item prefix, token and exception identity, and cleanup precedence. An accepted stop succeeds unless cleanup fails. |
 
-Each case has one enumeration/consumption, one upstream leaf, an owned session, a single token source and at most two items. Only the first upstream move may suspend; it resumes through a test-controlled completion. Consumers await each operation. The two cancellation sites and the stop decision are deterministic observation points; the model makes no claim about arbitrary thread interleavings, linked-token combinations, concurrent disposal joins, retained aliases, reopening, borrowed-service disposal or AOT code generation. Those boundaries are covered separately in the inventory. A repeat after a synchronous cleanup fault is checked for no further releases; the model permits success or the original cleanup exception on that repeat.
+Look up `caseId` and the first `pos` events of a counterexample. The model covers unopened, pre-cancelled, empty, full, early stop, open and move faults, cancellation after one item, during the next move or when accepting a stop. It bounds the stream to two items, a single token and a single controlled suspension. Test arbitrary interleavings, two-token registration, concurrent disposal and pool reuse in the runtime suites.
 
 ## Run
 
-Use Python 3.10 or newer, the .NET 11 SDK selected by the adjacent `global.json`, Java and the TLA+ tools 1.7.4 `tla2tools.jar` (TLC2 reports version 2.19) with SHA-256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`. Set `JAVA_HOME` or put Java on PATH. Set `TLA2TOOLS` to that JAR, or use the installed copy under `~/.agents/tools/tlc-1.7.4/`. From the repository root, use a new output directory outside the checkout. The program uses the installed `rtk-dotnet-verify` build wrapper when available and keeps the same-run MSBuild log.
+Use Python 3.10+, the SDK selected by the adjacent global.json, Java and the TLA+ 1.7.4 tools. Set `JAVA_HOME` or put Java on PATH. Set `TLA2TOOLS` to the JAR with SHA-256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`. The default location is `~/.agents/tools/tlc-1.7.4/tla2tools.jar`. Use a fresh directory outside the checkout for each run.
 
-~~~powershell
+```powershell
 python -I -B .agents/skills/verify-zendiator-formal/verify.py --out ../formal-source
-~~~
-
-For a release, obtain the feed directory, manifest digest and source commit from the release owner. Use those three values as `$feed`, `$manifestSha` and `$sourceCommit`. Run on the integrated checkout. The verifier checks the manifest digest, its C# file inventory and the three archive hashes and nuspec commits. It compiles against the exact two runtime contract DLLs and loads the packaged generator as an analyzer. The separately inventoried CodeFix DLL has its own behavioral check in the companion skill.
-
-~~~powershell
 python -I -B .agents/skills/verify-zendiator-formal/verify.py --packages $feed --manifest-sha256 $manifestSha --source-commit $sourceCommit --out ../formal-packages
-~~~
+```
 
-Inspect `verification.json`, `msbuild.log` and the emitted generator files. The `union/` and `stream/` directories retain their respective `observations.json`, TLA+ inputs and `tlc.log`. Apply the installed `statechart` skill to each emitted model and config to read the reachable states or shortest counterexample. In a registration trace, child index `3 * node + a` denotes left declaration, right declaration or snapshot for `a = 1, 2, 3`. A forwarding trace gives the one-based index into the `calls` array. For Stream, inspect the one-based `caseId` and the first `pos` events. Follow that sequence in the real probe. A compiler or dependency failure prevents a model verdict.
+Add `--model stream` or `--model union` for a focused check. The packaged run verifies the manifest digest, C# source inventory, five archive hashes and repository commits. It uses the extracted runtime, abstractions and generator. The companion skill drives the adapters and the CodeFix provider.
+
+Inspect `verification.json`, `msbuild.log`, the generated sources, raw observations and each `tlc.log`. A build or dependency failure leaves the model unverified.
 
 ## Maintain
 
-Both models were matched to product commit `af6e52a573fa7637075824364e628caf110590e9`. Registration uses `src/Zendiator/Configuration/ZendiatorConfiguration.cs` and `ZendiatorConfigurationSnapshot.cs`. Forwarding uses `RequestUnionBinding.Bind` in `src/Zendiator.SourceGenerator/Analysis/Configuration`, the empty guard in `src/Zendiator/Dispatch`, and the typed async dispatch generated for the two probe handlers. Review changes to those paths, the generator and documented public behavior since this commit before moving the sync point.
-
-The Stream checks use the same product revision. `src/Zendiator/Streaming/StreamCursorState.cs` claims moves, starts a close, disposes the linked token and publishes errors. `CanonicalStreamFallbackEmitter.EmitCleanup` emits the actual upstream disposal and reverse session cleanup; the Stream identity-lease and struct-upstream emitters connect the five stages. On an isolated checkout, suppress the generated upstream disposal, then separately dispose the captured source twice. Confirm a concrete `Ownership` violation for each, restore the original bytes and re-run. Review changed propagation against `Termination` as well.
-
-Use `maintain-formal-verification-skill` when the implementation or promise changes. Run the existing model first. Reproduce a failing path in the real code and distinguish a changed public promise, model drift and a product defect. On a disposable checkout, permit the second duplicate request-union declaration to reach the list and verify that `Registration` fails. Restore the bytes. Separately replace the forwarded caller token by `default` in the generated case arm and verify that `Forwarding` fails. Restore and rerun. Keep the original logs and concrete traces. Have an independent reviewer apply the installed `no-comments` skill to changed model, driver, probe and representative generated code. Record that result separately from the model verdict.
+Keep the specification independent of the extraction code. Reproduce counterexamples through the real consumer. Retain the original logs and record the behavior change before updating any promise. In a disposable checkout, allow a duplicate registration, drop the caller token from a forwarding arm, skip a leaf disposal and duplicate a release in separate runs. Require the corresponding Registration, Forwarding or Ownership violation. Restore and rerun the unchanged product. Review changed propagation against Termination and review representative generated C# alongside the models and probes.

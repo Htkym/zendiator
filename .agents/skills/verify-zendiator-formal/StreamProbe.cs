@@ -1,7 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Zendiator;
-using Zendiator.DependencyInjection;
-using StreamMediator = Zendiator.Generated.StreamApp.IZendiator;
+using StreamMediator = Generated.StreamApp.IZendiator;
 
 public static class StreamProbe
 {
@@ -10,9 +9,12 @@ public static class StreamProbe
         var services = new ServiceCollection();
         services.AddZendiator<StreamApp>(static c =>
         {
-            c.Handlers<StreamItems>(DispatchFamily.Stream, typeof(StreamHandler));
-            c.StreamPipeline<StreamItems, int>(Stage.Wrapper<PassStage<long>>(), Stage.Wrapper<PassStage<int>>(),
-                Stage.Wrapper<PassStage<short>>(), Stage.Wrapper<PassStage<byte>>(), Stage.Wrapper<OuterStage, OuterFactory>());
+            c.AddHandler<StreamHandler>();
+            c.UseMiddleware<OuterFactory>();
+            c.UseMiddleware<PassStage<byte>>();
+            c.UseMiddleware<PassStage<short>>();
+            c.UseMiddleware<PassStage<int>>();
+            c.UseMiddleware<PassStage<long>>();
         });
         await using var provider = services.BuildServiceProvider();
         var observations = new List<object>();
@@ -152,26 +154,20 @@ public sealed class StreamSink(StreamTrace trace) : IStreamSink<int>
     }
 }
 
-public sealed class OuterFactory : IOwnedSessionFactory<StreamItems, OuterStage>
+[Middleware]
+public sealed class OuterFactory
 {
-    public OuterStage Create(StreamItems request, CancellationToken token)
+    public OuterStage Before(StreamItems request, CancellationToken token)
     {
         request.Trace.Check(token);
         request.Trace.Events.Add("session");
+        request.Trace.Events.Add("outer");
         return new(request.Trace);
     }
 }
 
-public sealed class OuterStage(StreamTrace trace) : IStreamMiddleware<StreamItems, int>, IAsyncDisposable
+public sealed class OuterStage(StreamTrace trace) : IAsyncDisposable
 {
-    public ValueTask<IAsyncEnumerator<int>> OpenAsync<TNext>(StreamItems request, TNext next, CancellationToken token)
-        where TNext : struct, IStreamUpstream<StreamItems, int>
-    {
-        trace.Check(token);
-        trace.Events.Add("outer");
-        return next.OpenAsync(request, token);
-    }
-
     public ValueTask DisposeAsync()
     {
         trace.Events.Add("release");
@@ -179,17 +175,15 @@ public sealed class OuterStage(StreamTrace trace) : IStreamMiddleware<StreamItem
     }
 }
 
-public sealed class PassStage<T> : IStreamMiddleware<StreamItems, int>
+[Middleware]
+public sealed class PassStage<T>
 {
-    public ValueTask<IAsyncEnumerator<int>> OpenAsync<TNext>(StreamItems request, TNext next, CancellationToken token)
-        where TNext : struct, IStreamUpstream<StreamItems, int>
+    public void Before(StreamItems request, CancellationToken token)
     {
         request.Trace.Check(token);
         request.Trace.Events.Add(typeof(T).Name);
-        return next.OpenAsync(request, token);
     }
 }
-
 [Handler]
 public sealed class StreamHandler : IStreamSourceHandler<StreamItems, int, Leaf>
 {

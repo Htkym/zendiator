@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Zendiator;
-using Zendiator.DependencyInjection;
-using Zendiator.Generated.Formal;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Zendiator.SourceGenerator;
+using Generated.Formal;
 
 if (args.Length == 2 && args[1] == "stream")
 {
@@ -10,13 +12,15 @@ if (args.Length == 2 && args[1] == "stream")
     return;
 }
 
+var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+    .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
 var configurations = new List<string>();
 var paths = new List<string> { "" };
 for (var depth = 1; depth <= 4; depth++)
 {
     paths = paths.SelectMany(path => new[] { path + "L", path + "R", path + "S" }).ToList();
     foreach (var path in paths)
-        configurations.Add(Configure(path));
+        configurations.Add(Configure(path, references));
 }
 
 var calls = new List<object>();
@@ -25,10 +29,8 @@ services.AddScoped<Recorder>();
 services.AddZendiator<Formal>(static c =>
 {
     c.RequestUnion<Choice>();
-    c.Handlers<Letter>(DispatchFamily.SendAsync, typeof(Handler));
-    c.Handlers<Number>(DispatchFamily.SendAsync, typeof(Handler));
-    c.Pipeline<Letter>(DispatchFamily.SendAsync, Stage.Hook<Hook>());
-    c.Pipeline<Number>(DispatchFamily.SendAsync, Stage.Hook<Hook>());
+    c.AddHandler<Handler>();
+    c.UseMiddleware<Hook>();
 });
 await using var provider = services.BuildServiceProvider();
 foreach (var form in new[] { "empty", "letter", "number" })
@@ -83,41 +85,53 @@ foreach (var form in new[] { "empty", "letter", "number" })
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(new { configurations, calls }));
 
-static string Configure(string path)
+static string Configure(string path, MetadataReference[] references)
 {
-    var config = new ZendiatorConfiguration();
-    var last = "";
-    foreach (var action in path)
+    var sequence = string.Join(" ", path.Select(action => action switch
     {
-        try
+        'L' => "c.RequestUnion<Left>();",
+        'R' => "c.RequestUnion<Right>();",
+        _ => "c.ScanHandlers<A>();"
+    }));
+    var code = $$"""
+        using System.Threading;
+        using System.Threading.Tasks;
+        using Microsoft.Extensions.DependencyInjection;
+        using Zendiator;
+        namespace Consumer;
+        public union Left(A, B);
+        public union Right(B, A);
+        public sealed record A : IRequest<int>;
+        public readonly record struct B : IRequest<int>;
+        [Handler]
+        public sealed class Both : IRequestHandler<A,int>, IRequestHandler<B,int>
         {
-            switch (action)
-            {
-                case 'L':
-                    config.RequestUnion<Choice>();
-                    last = "added";
-                    break;
-                case 'R':
-                    config.RequestUnion<OtherChoice>();
-                    last = "added";
-                    break;
-                case 'S':
-                    last = config.Snapshot().GetFingerprint();
-                    break;
-            }
+            public ValueTask<int> HandleAsync(A request, CancellationToken token) => new(1);
+            public ValueTask<int> HandleAsync(B request, CancellationToken token) => new(2);
         }
-        catch (InvalidOperationException)
+        public static class Registration
         {
-            last = "rejected";
+            public static void Register(IServiceCollection services) => services.AddZendiator(c => { {{sequence}} });
         }
-    }
-    return last;
+        """;
+    var parse = new CSharpParseOptions(LanguageVersion.CSharp15)
+        .WithFeatures([new KeyValuePair<string,string>("InterceptorsNamespaces", "Zendiator.Generated.Interceptors")]);
+    var compilation = CSharpCompilation.Create("Consumer", [CSharpSyntaxTree.ParseText(code, parse, "Input.cs")],
+        references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    var driver = CSharpGeneratorDriver.Create([new ZendiatorGenerator().AsSourceGenerator()], parseOptions: parse);
+    driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+    var mediator = output.Assembly.GetTypeByMetadataName("Zendiator.IZendiator");
+    if (diagnostics.Any(d => d.Id == "ZEN2000" && d.GetMessage().Contains("conflicts with an existing registration")))
+        return mediator == null ? "rejected" : "partial";
+    if (mediator == null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ||
+        output.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
+        throw new InvalidOperationException(path + ": " + string.Join("\n", diagnostics.Concat(output.GetDiagnostics())));
+    var overloads = mediator.GetMembers("SendAsync").OfType<IMethodSymbol>().Select(m => m.Parameters[0].Type.Name).Order();
+    return string.Join(",", overloads);
 }
-
 [ZendiatorComposition("formal")]
 public sealed class Formal;
 public union Choice(Letter, Number);
-public union OtherChoice(Letter, Number);
 public sealed record Letter(int Value) : IRequest<int>;
 public readonly record struct Number(int Value) : IRequest<int>;
 
@@ -156,7 +170,8 @@ public sealed class Recorder
     }
 }
 
-public sealed class Hook(Recorder log) : ISendRequestTransform<Letter>, ISendRequestTransform<Number>
+[Middleware]
+public sealed class Hook(Recorder log)
 {
     public Letter Before(Letter value, CancellationToken token)
     {
