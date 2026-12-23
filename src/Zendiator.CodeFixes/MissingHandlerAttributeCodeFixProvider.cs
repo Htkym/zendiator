@@ -49,7 +49,7 @@ public sealed class MissingHandlerAttributeCodeFixProvider : CodeFixProvider
             var argument = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true);
             if (argument.Parent is not TypeArgumentListSyntax { Arguments.Count: 1, Parent: GenericNameSyntax name } ||
                 model.GetSymbolInfo(name, ct).Symbol is not IMethodSymbol
-                    { Name: "AddHandler", ContainingAssembly.Name: "Zendiator" } method ||
+                { Name: "AddHandler", ContainingAssembly.Name: "Zendiator" } method ||
                 method.ContainingType.ToDisplayString() != "Zendiator.ZendiatorConfiguration" ||
                 method.TypeArguments[0] is not INamedTypeSymbol handler ||
                 !handler.AllInterfaces.Any(i => i.ContainingAssembly.Name == "Zendiator.Abstractions" && i.Name is

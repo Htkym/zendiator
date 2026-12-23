@@ -30,7 +30,7 @@ internal static class RouteCall
         var receiverExpression = call.Expression is MemberAccessExpressionSyntax member
             ? member.Expression : call.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>()?.Expression;
         if (receiverExpression == null || model.GetTypeInfo(receiverExpression, ct).Type is not INamedTypeSymbol
-                { Name: "IZendiator" or "Mediator" } receiver ||
+            { Name: "IZendiator" or "Mediator" } receiver ||
             !receiver.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.CodeDom.Compiler.GeneratedCodeAttribute" &&
                 a.ConstructorArguments.FirstOrDefault().Value as string == "Zendiator"))
             return null;
@@ -41,7 +41,7 @@ internal static class RouteCall
         var arg = call.ArgumentList.Arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText is "request" or "notification" or "input")
             ?? call.ArgumentList.Arguments[0];
         if (model.GetTypeInfo(arg.Expression, ct).Type is not INamedTypeSymbol
-                { TypeKind: TypeKind.Class or TypeKind.Struct, IsAbstract: false } request)
+            { TypeKind: TypeKind.Class or TypeKind.Struct, IsAbstract: false } request)
             return null;
         var contract = request.AllInterfaces.FirstOrDefault(i => i.Name == contractName &&
             i.ContainingAssembly.Name == "Zendiator.Abstractions" && i.ContainingNamespace.ToDisplayString() == "Zendiator");

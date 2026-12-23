@@ -150,8 +150,11 @@ public sealed class MiddlewareCodeFixProvider : CodeFixProvider
                 if (value is ConditionalExpressionSyntax choice)
                     return choice.WithWhenTrue(ConvertReturn(choice.WhenTrue)).WithWhenFalse(ConvertReturn(choice.WhenFalse));
                 if (value is ThrowExpressionSyntax || value.IsKind(SyntaxKind.DefaultLiteralExpression) ||
-                    value is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax
-                        { Expression: IdentifierNameSyntax receiver, Name.Identifier.ValueText: "InvokeAsync" } } &&
+                    value is InvocationExpressionSyntax
+                    {
+                        Expression: MemberAccessExpressionSyntax
+                        { Expression: IdentifierNameSyntax receiver, Name.Identifier.ValueText: "InvokeAsync" }
+                    } &&
                     receiver.Identifier.ValueText == method.ParameterList.Parameters[1].Identifier.ValueText)
                     return value;
                 return InvocationExpression(ParseExpression("global::Zendiator.ZendiatorRuntime.AsUnit"))

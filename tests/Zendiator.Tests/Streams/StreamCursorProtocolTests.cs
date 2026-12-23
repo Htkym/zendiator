@@ -486,11 +486,26 @@ public sealed class StreamCursorProtocolTests
             _cursor = stream.GetAsyncEnumerator(enumerationToken);
         }
 
-        public Func<ValueTask>? Cleanup { get; init; }
-        public Exception? MoveError { get; set; }
-        public OnceSource<bool>? Publication { get; init; }
-        public int Disposals { get; private set; }
-        public CancellationToken CancellationToken { get; private set; }
+        public Func<ValueTask>? Cleanup
+        {
+            get; init;
+        }
+        public Exception? MoveError
+        {
+            get; set;
+        }
+        public OnceSource<bool>? Publication
+        {
+            get; init;
+        }
+        public int Disposals
+        {
+            get; private set;
+        }
+        public CancellationToken CancellationToken
+        {
+            get; private set;
+        }
         public int Current => _cursor.Current;
         public ValueTask<bool> MoveNextAsync() => _cursor.MoveNextAsync();
         public ValueTask DisposeAsync() => _cursor.DisposeAsync();
