@@ -6,7 +6,7 @@
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <DevelopmentDependency>true</DevelopmentDependency>
     <PackageIcon>icon.png</PackageIcon>
-    <Description>Optional C# code fixes for explicit Zendiator handler registrations.</Description>
+    <Description>C# code fixes for Zendiator handler registration and v1 middleware migration.</Description>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
@@ -15,6 +15,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.14.0" PrivateAssets="all" />
     <Compile Include="../Zendiator.SourceGenerator/Diagnostics/MissingHandlerAttribute.cs" Link="MissingHandlerAttribute.cs" />
+    <Compile Include="../Zendiator.SourceGenerator/CallSites/LegacyMiddleware.cs" Link="LegacyMiddleware.cs" />
+    <Compile Include="../Zendiator.SourceGenerator/CallSites/RouteCall.cs" Link="RouteCall.cs" />
     <None Include="$(TargetPath)" Pack="true" PackagePath="analyzers/dotnet/cs" />
     <None Update="README.md" Pack="true" PackagePath="/" />
     <None Include="../../docs/icon/icon.png" Pack="true" PackagePath="/" />

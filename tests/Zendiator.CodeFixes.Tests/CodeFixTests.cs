@@ -1,0 +1,188 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeActions;
+using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
+using Xunit;
+using Zendiator.CodeFixes;
+using Zendiator.SourceGenerator;
+
+namespace Zendiator.CodeFixes.Tests;
+
+public sealed partial class CodeFixTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+        .Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+
+    private static readonly CSharpParseOptions ParseOptions = new CSharpParseOptions(LanguageVersion.Preview)
+        .WithFeatures([new("InterceptorsNamespaces", "Zendiator.Generated.Interceptors")]);
+
+    private static Project AddProject(AdhocWorkspace workspace, string name, params string[] sources)
+    {
+        var project = workspace.AddProject(name, LanguageNames.CSharp).WithMetadataReferences(References)
+            .WithParseOptions(ParseOptions)
+            .WithCompilationOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
+                nullableContextOptions: NullableContextOptions.Enable));
+        for (int i = 0; i < sources.Length; i++)
+        {
+            var file = $"Source{i}.cs";
+            project = project.AddDocument(file, SourceText.From(sources[i]), filePath: Path.Combine(name, file)).Project;
+        }
+        Assert.True(workspace.TryApplyChanges(project.Solution));
+        return workspace.CurrentSolution.GetProject(project.Id)!;
+    }
+
+    private static async Task<ImmutableArray<Diagnostic>> Diagnostics(Project project) =>
+        await (await project.GetCompilationAsync(Token))!.WithAnalyzers([new CallSiteAnalyzer()]).GetAnalyzerDiagnosticsAsync(Token);
+
+    private static async Task<List<CodeAction>> Actions(Document doc, Diagnostic diagnostic, CodeFixProvider provider)
+    {
+        var actions = new List<CodeAction>();
+        await provider.RegisterCodeFixesAsync(new CodeFixContext(doc, diagnostic, (action, _) => actions.Add(action), Token));
+        return actions;
+    }
+
+    private static async Task Apply(AdhocWorkspace workspace, CodeAction action)
+    {
+        var operation = Assert.Single((await action.GetOperationsAsync(Token)).OfType<ApplyChangesOperation>());
+        Assert.True(workspace.TryApplyChanges(operation.ChangedSolution));
+    }
+
+    private static async Task Compiles(Project project)
+    {
+        var diagnostics = (await project.GetCompilationAsync(Token))!.GetDiagnostics(Token);
+        Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(await Diagnostics(project));
+    }
+
+    private sealed class FixDiagnostics(ImmutableArray<Diagnostic> diagnostics) : FixAllContext.DiagnosticProvider
+    {
+        public override async Task<IEnumerable<Diagnostic>> GetDocumentDiagnosticsAsync(Document document, CancellationToken cancellationToken)
+        {
+            var tree = await document.GetSyntaxTreeAsync(cancellationToken);
+            return diagnostics.Where(d => d.Location.SourceTree == tree);
+        }
+
+        public override Task<IEnumerable<Diagnostic>> GetProjectDiagnosticsAsync(Project project, CancellationToken cancellationToken) =>
+            Task.FromResult(Enumerable.Empty<Diagnostic>());
+
+        public override async Task<IEnumerable<Diagnostic>> GetAllDiagnosticsAsync(Project project, CancellationToken cancellationToken)
+        {
+            var compilation = await project.GetCompilationAsync(cancellationToken);
+            return diagnostics.Where(d => d.Location.SourceTree != null && compilation!.ContainsSyntaxTree(d.Location.SourceTree));
+        }
+    }
+
+    [Fact]
+    public async Task OnlyMissingTypedRoutesOnGeneratedReceiversAreReported()
+    {
+        using var workspace = new AdhocWorkspace();
+        var project = AddProject(workspace, "Routes", """
+            using Zendiator;
+            using System.Threading;
+            using System.Threading.Tasks;
+            public record Existing : IRequest<int>;
+            public record Missing : IRequest<int>;
+            public readonly record struct SyncMissing : ISyncRequest<string>;
+            [System.CodeDom.Compiler.GeneratedCode("Zendiator", "2.0.0")]
+            public interface IZendiator
+            {
+                ValueTask<int> SendAsync(Existing request, CancellationToken token = default);
+            }
+            public interface Mediator { }
+            public class Client
+            {
+                public void Run(Mediator other, IZendiator mediator, IRequest<int> dynamicRequest)
+                {
+                    other.SendAsync(new Missing());
+                    mediator.SendAsync(new Existing());
+                    mediator.SendAsync(new Existing(), "wrong token");
+                    mediator.SendAsync(dynamicRequest);
+                    mediator.SendAsync(new object());
+                    mediator.SendAsync(token: default, request: new Missing());
+                    mediator?.Send(new SyncMissing());
+                }
+            }
+            """);
+        var diagnostics = await Diagnostics(project);
+        Assert.Equal(2, diagnostics.Length);
+        Assert.All(diagnostics, d => Assert.Equal("ZEN2001", d.Id));
+        Assert.Contains(diagnostics, d => d.GetMessage().Contains("'Missing'", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, d => d.GetMessage().Contains("'SyncMissing'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SolutionFixAllConvertsHooksAndWrappersWithoutTouchingOtherLibraries()
+    {
+        using var workspace = new AdhocWorkspace();
+        var one = AddProject(workspace, "Orders", """
+            using System;
+            using System.Threading;
+            using Zendiator;
+            public record Request(int Value) : IRequest<int>;
+            public sealed class Audit : ISendRequestTransform<Request>, ISendExceptionObserver<Request>, IDisposable
+            {
+                public Request Before(Request request, CancellationToken token) => request;
+                void ISendExceptionObserver<Request>.OnException(Request request, Exception error, CancellationToken token) => throw error;
+                public void Dispose() { }
+            }
+            """, """
+            using Z = Zendiator;
+            using System.Threading;
+            using System.Threading.Tasks;
+            public sealed class Wrapper : Z.IAsyncSendWrapper<Request, int>
+            {
+                public ValueTask<int> InvokeAsync<T>(Request request, T next, CancellationToken token)
+                    where T : Z.IAsyncSendContinuation<Request, int> => next.InvokeAsync(request, token);
+            }
+            namespace Other
+            {
+                public interface ISendWrapper<T, TResult> { }
+                public sealed class Keep : ISendWrapper<Request, int> { }
+            }
+            """);
+        var two = AddProject(workspace, "Warehouse", """
+            using Zendiator;
+            using System.Threading;
+            using System.Threading.Tasks;
+            public record Message : IRequest;
+            public record Write : ISyncRequest;
+            public sealed class Retry : IPipelineBehavior<Message>
+            {
+                public async ValueTask HandleAsync<TNext>(Message request, TNext next, CancellationToken token)
+                    where TNext : struct, IRequestContinuation<Message>
+                {
+                    if (token.IsCancellationRequested) return;
+                    await next.InvokeAsync(request, token);
+                }
+            }
+            public sealed class Sync : global::Zendiator.ISendWrapper<Write>
+            {
+                public void Invoke<TNext>(Write request, TNext next, CancellationToken token)
+                    where TNext : ISendContinuation<Write> => next.Invoke(request, token);
+            }
+            """);
+        one = workspace.CurrentSolution.GetProject(one.Id)!;
+        var diagnostics = (await Diagnostics(one)).AddRange(await Diagnostics(two));
+        Assert.Equal(4, diagnostics.Length);
+        var provider = new MiddlewareCodeFixProvider();
+        var first = one.Documents.First();
+        var tree = await first.GetSyntaxTreeAsync(Token);
+        var diagnostic = Assert.Single(diagnostics, d => d.Location.SourceTree == tree);
+        var single = Assert.Single(await Actions(first, diagnostic, provider));
+        var context = new FixAllContext(first, provider, FixAllScope.Solution, single.EquivalenceKey, provider.FixableDiagnosticIds,
+            new FixDiagnostics(diagnostics), Token);
+        var fixAll = await provider.GetFixAllProvider().GetFixAsync(context);
+        Assert.NotNull(fixAll);
+        await Apply(workspace, fixAll);
+        foreach (var project in workspace.CurrentSolution.Projects)
+            await Compiles(project);
+        var text = (await workspace.CurrentSolution.GetDocument(first.Id)!.GetTextAsync(Token)).ToString();
+        Assert.Contains("public void OnError(", text);
+        Assert.Contains("global::Zendiator.MiddlewareAttribute", text);
+    }
+}
