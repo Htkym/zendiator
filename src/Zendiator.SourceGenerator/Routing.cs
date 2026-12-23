@@ -74,6 +74,19 @@ internal sealed partial class Fusion
             .GroupBy(r => r.Request.Type).Select(group => group.OrderByDescending(r => r.Async).First())
             .OrderByDescending(r => r.Request.Bases.Count).ToArray();
         var code = new StringBuilder();
+        var notifications = _routes.Where(r => r.Family == Family.Publish).ToArray();
+        if (notifications.Length != 0)
+        {
+            const string signature = "void Publish<TNotification>(in TNotification notification, CT token = default, PublishStrategy? strategy = null) where TNotification : global::Zendiator.INotification";
+            _api.AppendLine(signature + ";");
+            code.AppendLine("public " + signature + " {");
+            foreach (var route in notifications)
+            {
+                var type = route.Request.Type;
+                code.AppendLine($"if (typeof(TNotification) == typeof({type})) {{ Publish(in Unsafe.As<TNotification, {type}>(ref Unsafe.AsRef(in notification)), token, strategy); return; }}");
+            }
+            code.AppendLine("throw new ArgumentException(\"Unknown notification type.\", nameof(notification)); }");
+        }
         code.AppendLine("public ValueTask<object?> SendObjectAsync(object request, CancellationToken token = default) => TrySendAsync(request, out var result, token) ? result : throw ZendiatorRuntime.UnknownRequest();");
         code.AppendLine("public bool TrySendAsync(object request, out ValueTask<object?> result, CancellationToken token = default) { switch (request) {");
         foreach (var route in types)

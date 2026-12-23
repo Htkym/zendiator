@@ -35,12 +35,14 @@ internal static class RouteCall
                 a.ConstructorArguments.FirstOrDefault().Value as string == "Zendiator"))
             return null;
 
-        if (model.GetSymbolInfo(call, ct).Symbol is IMethodSymbol bound &&
-            (bound.IsExtensionMethod || IsTypedRoute(bound)))
+        var bound = model.GetSymbolInfo(call, ct).Symbol as IMethodSymbol;
+        if (bound != null && (bound.IsExtensionMethod || IsTypedRoute(bound)))
             return null;
         var arg = call.ArgumentList.Arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText is "request" or "notification" or "input")
             ?? call.ArgumentList.Arguments[0];
-        if (model.GetTypeInfo(arg.Expression, ct).Type is not INamedTypeSymbol
+        var genericPublish = bound is { Name: "Publish", Arity: 1 };
+        var actual = genericPublish ? bound!.TypeArguments[0] : model.GetTypeInfo(arg.Expression, ct).Type;
+        if (actual is not INamedTypeSymbol
             { TypeKind: TypeKind.Class or TypeKind.Struct, IsAbstract: false } request)
             return null;
         var contract = request.AllInterfaces.FirstOrDefault(i => i.Name == contractName &&
@@ -49,7 +51,10 @@ internal static class RouteCall
             return null;
         foreach (var method in receiver.GetMembers(name!.Identifier.ValueText).OfType<IMethodSymbol>())
         {
-            if (IsTypedRoute(method) && model.Compilation.ClassifyConversion(request, method.Parameters[0].Type).IsImplicit)
+            if (!IsTypedRoute(method))
+                continue;
+            var conversion = model.Compilation.ClassifyConversion(request, method.Parameters[0].Type);
+            if (genericPublish ? conversion.IsIdentity : conversion.IsImplicit)
                 return null;
         }
         return (name, receiver, request, contract);

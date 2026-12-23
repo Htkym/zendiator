@@ -109,7 +109,8 @@ public class NotificationTests
         await mediator.PublishAsync(new Events(new Placed(trace)), token);
         Assert.Equal(["before", "specific", "base", "audit", "done"], trace);
         trace.Clear();
-        mediator.Publish(new Shipped(trace), token);
+        var shipped = new Shipped(trace);
+        mediator.Publish<Shipped>(in shipped, token);
         Assert.Equal(["before", "audit", "done"], trace);
         trace.Clear();
         var error = new InvalidOperationException();

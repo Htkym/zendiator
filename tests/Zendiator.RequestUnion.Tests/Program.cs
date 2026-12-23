@@ -67,6 +67,9 @@ other.Publish(in notice);
 notice = new Archived(notices);
 await other.PublishAsync(notice);
 Check(notices.SequenceEqual(["created", "archived"]), "default sync and async notification union");
+var created = new Created(notices);
+other.Publish<Created>(in created);
+Check(notices.SequenceEqual(["created", "archived", "created"]), "generic synchronous value notification");
 #endif
 var routes = new (string Name, Func<bool, string, CancellationToken, ValueTask<Outcome>> Send)[]
 {

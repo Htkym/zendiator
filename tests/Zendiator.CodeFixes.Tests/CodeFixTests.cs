@@ -112,10 +112,14 @@ public sealed partial class CodeFixTests
             public record Existing : IRequest<int>;
             public record Missing : IRequest<int>;
             public readonly record struct SyncMissing : ISyncRequest<string>;
+            public record Known : INotification;
+            public record Unknown : Known;
             [System.CodeDom.Compiler.GeneratedCode("Zendiator", "2.0.0")]
             public interface IZendiator
             {
                 ValueTask<int> SendAsync(Existing request, CancellationToken token = default);
+                void Publish(in Known notification);
+                void Publish<T>(in T notification) where T : INotification;
             }
             public interface Mediator { }
             public class Client
@@ -129,12 +133,15 @@ public sealed partial class CodeFixTests
                     mediator.SendAsync(new object());
                     mediator.SendAsync(token: default, request: new Missing());
                     mediator?.Send(new SyncMissing());
+                    mediator.Publish<Known>(new Known());
+                    mediator.Publish<Unknown>(new Unknown());
                 }
             }
             """);
         var diagnostics = await Diagnostics(project);
-        Assert.Equal(2, diagnostics.Length);
+        Assert.Equal(3, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal("ZEN2001", d.Id));
+        Assert.Contains(diagnostics, d => d.GetMessage().Contains("'Unknown'", StringComparison.Ordinal));
         Assert.Contains(diagnostics, d => d.GetMessage().Contains("'Missing'", StringComparison.Ordinal));
         Assert.Contains(diagnostics, d => d.GetMessage().Contains("'SyncMissing'", StringComparison.Ordinal));
     }
