@@ -10,7 +10,7 @@ internal sealed partial class Fusion
     {
         var handler = route.Handlers.Single();
         var name = "Cursor" + route.Index;
-        var steps = route.Stages.Select((stage, i) => Bind(route, stage, i)).ToArray();
+        var steps = BindStages(route);
         var request = route.Request.Type;
         var item = route.Result;
         var transforms = steps.AsEnumerable().Reverse().Where(s => s.Map != null || s.Filter != null).ToList();
@@ -53,13 +53,23 @@ internal sealed partial class Fusion
                 open.AppendLine($"{step.Variable} = {Resolve(step.Stage.Service)};");
                 clear.AppendLine($"{step.Variable} = default!;");
             }
+            if (step.Saved != null)
+            {
+                _body.AppendLine($"private {request} {step.Saved} = default!;");
+                open.AppendLine($"{step.Saved} = request;");
+                clear.AppendLine($"{step.Saved} = default!;");
+            }
             if (step.Protected || step.After != null)
                 open.AppendLine($"_entered = {step.Index + 1};");
             if (step.Before is not { } before)
                 continue;
             var call = Invoke(route, step, before, token: "Token");
             if (before.Result == request)
+            {
+                if (step.Saved != null)
+                    open.Append(step.Saved + " = ");
                 open.Append("Request = request = ");
+            }
             else if (before.Result != "void")
             {
                 _body.AppendLine($"private {before.Result} {step.Local} = default!;");
@@ -67,6 +77,8 @@ internal sealed partial class Fusion
                 clear.AppendLine(step.Local + " = default!;");
             }
             open.AppendLine(call + ";");
+            if (before.Result == request && route.Request.Bases.Contains("class"))
+                open.AppendLine("ArgumentNullException.ThrowIfNull(request);");
             if (step.Owned)
             {
                 _body.AppendLine($"private bool acquired{step.Index};");
@@ -132,12 +144,11 @@ internal sealed partial class Fusion
             close.AppendLine("} catch (Exception cleanup) { error = cleanup; }");
             foreach (var step in lifecycle.AsEnumerable().Reverse())
             {
-                close.AppendLine($"if (_entered > {step.Index}) {{ Exception? {step.Exception} = error; try {{");
+                close.AppendLine($"if (_entered > {step.Index}) {{ Exception? {step.Exception} = error;");
                 if (step.After != null)
-                    close.AppendLine($"if (error == null) {Invoke(route, step, step.After, token: "Token")};");
+                    close.AppendLine($"if (error == null) try {{ {Invoke(route, step, step.After, token: "Token")}; }} catch (Exception replacement) {{ {step.Exception} = error = replacement; }}");
                 if (step.Error != null)
-                    close.AppendLine($"if (error != null) {Invoke(route, step, step.Error, token: "Token")};");
-                close.AppendLine($"}} catch (Exception replacement) {{ {step.Exception} = error = replacement; }}");
+                    close.AppendLine($"if (error != null) try {{ {Invoke(route, step, step.Error, token: "Token")}; }} catch (Exception replacement) {{ {step.Exception} = error = replacement; }}");
                 if (step.Finally != null)
                     close.AppendLine($"try {{ {Invoke(route, step, step.Finally, token: "Token")}; }} catch (Exception replacement) {{ error = replacement; }}");
                 if (DisposeState(route, step) is { } dispose)

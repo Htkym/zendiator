@@ -14,6 +14,10 @@ internal sealed partial class Fusion
     private sealed record Step(int Index, Stage Stage, Callback? Before, Callback? After,
         Callback? Error, Callback? Finally, Callback? Around, Callback? Map, Callback? Filter, bool State)
     {
+        internal string? Saved
+        {
+            get; init;
+        }
         internal bool Owned => State && Before is { Disposable: true } or { AsyncDisposable: true };
         internal bool Protected => Error != null || Finally != null || Owned;
         internal string Variable => "s" + Index;
@@ -22,6 +26,26 @@ internal sealed partial class Fusion
     }
 
     private static bool IsOutcome(string type) => type.StartsWith("global::Zendiator.UnionOutcome<", StringComparison.Ordinal);
+
+    private Step[] BindStages(Route route)
+    {
+        var steps = route.Stages.Select((s, i) => Bind(route, s, i)).ToArray();
+        var replaced = false;
+        for (var i = steps.Length - 1; i >= 0; --i)
+        {
+            var step = steps[i];
+            if (step.Around != null)
+                replaced = false;
+            if (replaced && (step.After?.Parameters.Count > 0 || step.Error?.Parameters.Count > 0 ||
+                step.Finally?.Parameters.Count > 0 || step.Map?.Parameters.Count > 0 || step.Filter?.Parameters.Count > 0))
+                steps[i] = step with
+                {
+                    Saved = "saved" + i
+                };
+            replaced |= step.Before?.Result == route.Request.Type;
+        }
+        return steps;
+    }
 
     private Step Bind(Route route, Stage stage, int index)
     {
@@ -57,8 +81,9 @@ internal sealed partial class Fusion
         return step;
     }
 
-    private string Invoke(Route route, Step step, Callback method, string request = "request", string token = "token", string? item = null)
+    private string Invoke(Route route, Step step, Callback method, string token = "token", string? item = null)
     {
+        var request = method == step.Before ? "request" : step.Saved ?? "request";
         var args = new List<string>();
         var resultUsed = false;
         for (var i = 0; i < method.Parameters.Count; i++)
@@ -123,7 +148,7 @@ internal sealed partial class Fusion
             Multi(route);
             return;
         }
-        var steps = route.Stages.Select((s, i) => Bind(route, s, i)).ToArray();
+        var steps = BindStages(route);
         var start = 0;
         while (true)
         {
@@ -238,6 +263,8 @@ internal sealed partial class Fusion
         if (!step.Stage.Service.Static)
             _body.AppendLine($"var {step.Variable} = {(shared ? SharedReceiver(step.Stage.Service) : Receiver(step.Stage.Service))};");
         var before = step.Before;
+        if (step.Saved != null)
+            _body.AppendLine($"var {step.Saved} = request;");
         if (step.State && before!.Result != route.Request.Type)
             _body.AppendLine($"{before.Result} {step.Local} = default!;");
         if (step.Owned)
@@ -267,12 +294,17 @@ internal sealed partial class Fusion
         }
         else
         {
+            if (before.Result == route.Request.Type && step.Saved != null)
+                _body.Append(step.Saved + " = ");
             if (before.Result != "void")
                 _body.Append(before.Result == route.Request.Type ? "request = " : step.Local + " = ");
             _body.AppendLine(call + ";");
             if (step.Owned)
                 _body.AppendLine($"acquired{step.Index} = true;");
+            if (before.Result == route.Request.Type && route.Request.Bases.Contains("class"))
+                _body.AppendLine("ArgumentNullException.ThrowIfNull(request);");
         }
+        _body.AppendLine("token.ThrowIfCancellationRequested();");
     }
 
     private void Exit(Route route, Step step)

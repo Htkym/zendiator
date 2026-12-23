@@ -58,7 +58,7 @@ Constructor arguments and named constants become generated initializers. Treat t
 | `OnError` | On failure. The exception continues to the enclosing stage unless a callback replaces it. |
 | `Finally` | On exit. A nullable exception indicates how the stage finished. |
 
-Use the corresponding `Async` suffix for callbacks returning a task. A synchronous route needs synchronous callbacks. Exit callbacks run from the inner stage to the outer stage. The pipeline releases each acquired disposable state after its stage exits, including on exceptions. An asynchronous route prefers asynchronous disposal when both forms are available. If acquisition itself fails, a callback receiving state must tolerate its default value.
+Use the corresponding `Async` suffix for callbacks returning a task. A synchronous route needs synchronous callbacks. Exit callbacks run from the inner stage to the outer stage. When several stages replace the request, each exit callback receives the value its own stage passed on. If a stage changes a mutable object in place, other stages still see that change. The pipeline checks cancellation after each successful Before callback. The pipeline releases each acquired disposable state after its stage exits, including on exceptions. An asynchronous route prefers asynchronous disposal when both forms are available. If acquisition itself fails, a callback receiving state must tolerate its default value.
 
 For validation, return a nullable error or `UnionOutcome<TError>` from `Before`. A present error constructs the response union and skips the later stages and handler. A missing case produces `ZEN2010`. Returning a cached reference case can avoid allocation. A varying value case needs [inline storage](release/known-limitations.md#dispatch-and-unions) to avoid boxing.
 
@@ -93,7 +93,7 @@ public union Events(Placed, Shipped);
 
 Publishing a `Placed` value reaches subscriptions for `Placed`, `DomainEvent` and `IAudited` in the generated order. Use `[HandlerOrder(-1)]` to run a subscriber before subscribers with the default order. Publish the concrete type or a registered union case to select the concrete route.
 
-`Publish(in notification)` invokes synchronous subscribers. `PublishAsync` includes both synchronous and asynchronous subscribers. The call's strategy overrides the event attribute, which overrides the composition setting.
+`Publish(in notification)` invokes synchronous subscribers. A generic caller can use `Publish<TNotification>(in notification)` with `where TNotification : INotification`. Use the registered event type for the type argument. `PublishAsync` includes both synchronous and asynchronous subscribers. The call's strategy overrides the event attribute, which overrides the composition setting.
 
 | Strategy | Failure and completion |
 | --- | --- |

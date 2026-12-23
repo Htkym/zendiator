@@ -41,7 +41,7 @@ The call creates a description of the stream. Each enumeration rents its own cur
 - Keep the DI scope open until enumeration and disposal finish. `await foreach` also disposes on break or failure.
 - Await a move once before reading Current, moving again or disposing. Overlapping moves fail. If you call GetAsyncEnumerator yourself, await DisposeAsync in a finally block. A copied enumerator refers to the same lease.
 - The API and enumerator tokens both cancel the enumeration. When both are cancellable and distinct, two registrations feed a reusable source. Do not retain the effective token or cursor beyond the enumeration.
-- Normal exhaustion and early exit release the source, then unwind the middleware in reverse order. A disposable state acquired by Before is released after Finally. A cleanup exception can replace an earlier exception.
+- Normal exhaustion and early exit release the source, then unwind the middleware in reverse order. Mapping and exit callbacks receive the request passed on by their own stage. If After fails, that stage's OnError and Finally callbacks still run. A disposable state acquired by Before is released after Finally. A cleanup exception can replace an earlier exception.
 
 ## Transform items or use a custom source
 
