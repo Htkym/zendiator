@@ -92,8 +92,7 @@ $files = foreach ($id in $expectedDependencies.Keys) {
             ($metadata.developmentDependency -eq 'true') -ne ($id -eq 'Zendiator.CodeFixes')) {
           throw "Invalid package metadata in $file"
         }
-        $readme = if ($id -eq 'Zendiator.CodeFixes') { 'src/Zendiator.CodeFixes/README.md' } else { 'README.md' }
-        Assert-PackageAsset $archive 'README.md' $readme
+        Assert-PackageAsset $archive 'README.md' "src/$id/README.md"
         Assert-PackageAsset $archive 'icon.png' 'docs/icon/icon.png'
         if ($symbols) { Assert-PackageAsset $archive "buildTransitive/$id.targets" "src/$id/buildTransitive/$id.targets" }
         if ($id -eq 'Zendiator') {

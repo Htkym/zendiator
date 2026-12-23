@@ -1,22 +1,30 @@
-# Zendiator.CodeFixes
+# Zendiator.CodeFixes 2.0
 
-Install the optional code fixes in the project that calls `AddZendiator`. Match the Zendiator version.
+This optional Roslyn package adds C# code actions for Zendiator 2.0 registration and migration. The `Zendiator` package provides the diagnostics. Add the code fixes as a private development dependency in each project where you want the actions.
 
 ```xml
-<PackageReference Include="Zendiator.CodeFixes" Version="2.0.0" PrivateAssets="all" />
+<ItemGroup>
+  <PackageReference Include="Zendiator" Version="2.0.0" />
+  <PackageReference Include="Zendiator.CodeFixes" Version="2.0.0" PrivateAssets="all" />
+</ItemGroup>
 ```
 
-Open the diagnostic in your C# editor and select a fix.
+## Choose a code action
 
-| Diagnostic | Action | Result |
+Open the diagnostic in your editor and review the proposed edit.
+
+| Diagnostic | Code action | What changes |
 | --- | --- | --- |
-| `ZEN0035` | Add Handler attribute | Marks the handler selected by `AddHandler<T>()`. Fix All covers the current document. |
-| `ZEN2001` | Generate handler or Register | Creates a typed handler for a missing route or registers an existing implementation. Explicit selections gain an `AddHandler<T>()` call. |
-| `ZEN2002` | Migrate to Zendiator v2 | Updates v1 imports, lifecycle hooks, stream filters and maps, send wrappers and pipeline behaviors. Fix All covers the entire solution. |
+| `ZEN0035` | **Add Handler attribute** | Marks the class selected by `AddHandler<T>()`. Fix All covers the current document. |
+| `ZEN2001` | **Generate handler for …** or **Register …** | Creates a skeleton or selects an existing handler. The action adds an explicit registration where needed. |
+| `ZEN2002` | **Migrate to Zendiator v2** | Migrates the old DI import and supported middleware. Fix All can update the solution. |
 
-Replace the generated handler's `NotImplementedException` with your implementation before running the application.
-For a missing route, the fix needs an editable project with one matching registration and an unambiguous handler choice.
+A missing route needs an editable project, one matching registration and an unambiguous handler choice. Replace the generated `NotImplementedException` before running the application. If several handlers could match, choose the correct one with `AddHandler<T>()`.
 
-After a v1 upgrade, review the converted middleware and register it with `UseMiddleware<T>()` or `[UseMiddleware<T>]`.
-The fix converts stream middleware that validates a request and returns `next.OpenAsync(request, token)` unchanged.
-Migrate custom cursor ownership, token or request replacement, and session factories manually.
+## Review a 1.x migration
+
+The migration covers recognized lifecycle hooks, stream filters and maps, send wrappers and pipeline behaviors. It also handles stream middleware that validates the request and forwards `next.OpenAsync(request, token)` unchanged.
+
+Port custom cursor ownership, changes to tokens or requests in stream wrappers, and session factories manually. Select the converted stages with `UseMiddleware<T>()` or `[UseMiddleware<T>]`. Rebuild and check the resulting order in the execution plan.
+
+[Upgrade guide](https://github.com/Htkym/zendiator/blob/main/docs/upgrading.md) · [Diagnostics and execution plans](https://github.com/Htkym/zendiator/blob/main/docs/diagnostics/configuration.md)

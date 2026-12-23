@@ -1,14 +1,13 @@
 namespace Zendiator;
 
-/// <summary>Consumes one item and reports whether the Stream may produce another.</summary>
+/// <summary>Consumes one item and reports whether the stream may produce another.</summary>
 /// <remarks>
-/// Callbacks are sequential. Return false to stop the operation normally; cancellation does not
-/// replace that already accepted stop with a cancellation exception. Return true to continue,
-/// subject to cancellation before the next item. The Mediator never disposes a borrowed sink.
-/// A value-type sink is passed by value: put externally observed mutable state in a shared owner.
+/// The stream calls the sink sequentially. Returning false ends consumption normally even
+/// if cancellation follows. The caller owns the sink. A struct sink is copied, so store any
+/// state the caller needs in a shared object.
 /// </remarks>
 public interface IStreamSink<in TItem>
 {
-    /// <summary>Returns a single-consumption operation; false is a monotonic operation-wide stop.</summary>
+    /// <summary>Return true to request another item or false to stop and close the source.</summary>
     ValueTask<bool> OnNextAsync(TItem item, CancellationToken cancellationToken);
 }

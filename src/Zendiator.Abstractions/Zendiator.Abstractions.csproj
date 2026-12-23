@@ -7,12 +7,13 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <Description>Request, handler and middleware contracts for Zendiator.</Description>
+    <Description>Contracts and attributes for Zendiator requests, handlers, notifications, streams and middleware. Share CQRS messages across .NET projects without installing the generator.</Description>
+    <PackageTags>$(PackageTags);contracts;abstractions;messages</PackageTags>
     <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
-    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
     <None Include="../../docs/icon/icon.png" Pack="true" PackagePath="/" />
     <None Include="buildTransitive/Zendiator.Abstractions.targets" Pack="true" PackagePath="buildTransitive/" />
   </ItemGroup>

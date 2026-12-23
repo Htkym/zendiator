@@ -3,12 +3,13 @@
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <Description>Test generated Zendiator routes and replace individual subrequests.</Description>
+    <Description>Unit test Zendiator handlers with generated middleware. Record calls and replace nested requests with ZendiatorSpy without building a DI container.</Description>
+    <PackageTags>$(PackageTags);testing;unit-testing;spy</PackageTags>
     <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Zendiator/Zendiator.csproj" />
-    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
     <None Include="../../docs/icon/icon.png" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

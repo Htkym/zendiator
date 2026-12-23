@@ -2,10 +2,9 @@ namespace Zendiator;
 
 /// <summary>Opens one typed, asynchronous cursor for a streaming request.</summary>
 /// <remarks>
-/// The generated Mediator returns an <see cref="IAsyncEnumerable{TItem}"/>. Each enumeration owns an
-/// independent cursor, and handler resolution and this method are deferred until its first Move.
-/// A cursor can be a class or a struct and must be accessible to the generated route.
-/// Dependencies remain borrowed. The operation disposes the cursor and any sessions it creates.
+/// Each enumeration opens an independent cursor on the first move. Use a class or struct
+/// accessible to the generated route. The pipeline disposes the cursor before unwinding
+/// middleware. DI retains ownership of the services it creates.
 /// </remarks>
 public interface IStreamSourceHandler<TRequest, TItem, TCursor>
     where TRequest : IStreamRequest<TItem>

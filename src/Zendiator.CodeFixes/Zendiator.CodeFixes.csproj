@@ -6,7 +6,8 @@
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <DevelopmentDependency>true</DevelopmentDependency>
     <PackageIcon>icon.png</PackageIcon>
-    <Description>C# code fixes for Zendiator handler registration and v1 middleware migration.</Description>
+    <Description>Roslyn code fixes for Zendiator 2.0. Generate or register a missing handler, add the Handler attribute and migrate supported Zendiator 1.x middleware.</Description>
+    <PackageTags>Zendiator;Roslyn;code-fix;analyzer;migration;mediator</PackageTags>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
