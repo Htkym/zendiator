@@ -1,0 +1,383 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Zendiator.SourceGenerator;
+
+internal static class Discovery
+{
+    private const string Library = "Zendiator.";
+    private static readonly SymbolDisplayFormat Format = SymbolDisplayFormat.FullyQualifiedFormat
+        .WithMiscellaneousOptions(SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions |
+            SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
+    private static string Name(ITypeSymbol type)
+    {
+        if (type is ITypeParameterSymbol parameter)
+            return parameter.Ordinal == 0 ? "$R" : "$T";
+        if (type is INamedTypeSymbol { IsGenericType: true } named && named.TypeArguments.Any(HasParameter))
+        {
+            var prefix = named.ConstructUnboundGenericType().ToDisplayString(Format);
+            return prefix.Substring(0, prefix.LastIndexOf('<')) + "<" + string.Join(",", named.TypeArguments.Select(Name)) + ">";
+        }
+        return type.ToDisplayString(Format);
+    }
+
+    private static bool HasParameter(ITypeSymbol type) => type is ITypeParameterSymbol ||
+        type is INamedTypeSymbol named && named.TypeArguments.Any(HasParameter);
+
+    private static bool Has(ISymbol type, string name) => Attribute(type, name) != null;
+    private static AttributeData? Attribute(ISymbol type, string name) =>
+        type.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == Library + name + "Attribute");
+
+    private static int? Option(AttributeData? attribute, string name) =>
+        attribute?.NamedArguments.FirstOrDefault(k => k.Key == name).Value.Value as int?;
+
+    private static IEnumerable<INamedTypeSymbol> Bases(ITypeSymbol type)
+    {
+        foreach (var implemented in type.AllInterfaces)
+            yield return implemented;
+        for (var parent = type.BaseType; parent != null; parent = parent.BaseType)
+            yield return parent;
+    }
+
+    private static bool Implements(ITypeSymbol type, string contract) =>
+        type.ToDisplayString() == contract || type.AllInterfaces.Any(i => i.ToDisplayString() == contract);
+
+    private static bool Public(ITypeSymbol type) => type is not INamedTypeSymbol named ||
+        named.DeclaredAccessibility == Accessibility.Public &&
+        (named.ContainingType == null || Public(named.ContainingType)) && named.TypeArguments.All(Public);
+
+    internal static Message? Notification(GeneratorSyntaxContext ctx, CancellationToken token) =>
+        ctx.SemanticModel.GetDeclaredSymbol(ctx.Node, token) is INamedTypeSymbol { IsGenericType: false, IsAbstract: false } type &&
+        Implements(type, "Zendiator.INotification") && ctx.SemanticModel.Compilation.IsSymbolAccessibleWithin(type, ctx.SemanticModel.Compilation.Assembly)
+            ? MessageOf(type) : null;
+
+    private static Message MessageOf(ITypeSymbol type)
+    {
+        var bases = Bases(type).ToList();
+        var endpoint = type.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() is
+            "Zendiator.MapPostAttribute" or "Microsoft.AspNetCore.Mvc.HttpPostAttribute");
+        var json = bases.FirstOrDefault(t => Has(t, "GenerateRequestJsonPolymorphism"));
+        return new(Name(type), type.Name, new(bases.Select(Name)), new(Attributes(type)),
+            Option(Attribute(type, "Notification"), "Strategy"),
+            bases.Any(b => b.ContainingNamespace.ToDisplayString() == "Zendiator" && b.Name is "IMultiRequest" or "ISyncMultiRequest"),
+            type.IsRefLikeType, endpoint?.ConstructorArguments.FirstOrDefault().Value as string,
+            json == null ? null : Name(json), Public(type));
+    }
+
+    private static EquatableArray<string> Cases(ITypeSymbol type)
+    {
+        if (type is not INamedTypeSymbol named ||
+            !Implements(named, "System.Runtime.CompilerServices.IUnion") &&
+            !type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.UnionAttribute") &&
+            !named.DeclaringSyntaxReferences.Any(s => s.GetSyntax().GetFirstToken().Parent?.AncestorsAndSelf()
+                .OfType<TypeDeclarationSyntax>().Any(t => t.Keyword.ValueText == "union") == true))
+            return default;
+        return new(named.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public &&
+            c.Parameters.Length == 1 && c.Parameters[0].RefKind == RefKind.None)
+            .Select(c => Name(c.Parameters[0].Type)));
+    }
+
+    private static bool Pure(INamedTypeSymbol type, HashSet<ISymbol> path)
+    {
+        if (!path.Add(type))
+            return false;
+        try
+        {
+            if (type.IsAbstract || type.IsRefLikeType || type.BaseType?.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType) ||
+                Implements(type, "System.IDisposable") || Implements(type, "System.IAsyncDisposable") ||
+                Option(Attribute(type, "Handler") ?? Attribute(type, "Middleware"), "Lifetime") is not null)
+                return false;
+            var constructors = type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).ToArray();
+            if (constructors.Length != 1)
+                return false;
+            bool Safe(ITypeSymbol field) => field.SpecialType is >= SpecialType.System_Boolean and <= SpecialType.System_Decimal
+                or SpecialType.System_String || field.TypeKind == TypeKind.Enum ||
+                field is INamedTypeSymbol dependency && Has(dependency, "Middleware") && Pure(dependency, path);
+            return type.GetMembers().OfType<IFieldSymbol>().All(f => f.IsStatic || f.IsReadOnly && Safe(f.Type))
+                && constructors[0].Parameters.All(p => p.Type is INamedTypeSymbol child &&
+                    (Has(child, "Handler") || Has(child, "Middleware")) && Pure(child, path));
+        }
+        finally
+        {
+            path.Remove(type);
+        }
+    }
+
+    private static Service Activation(INamedTypeSymbol type, bool isStatic = false)
+    {
+        var ctor = type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public)
+            .OrderByDescending(c => c.Parameters.Length).FirstOrDefault();
+        var lifetime = Option(Attribute(type, "Handler") ?? Attribute(type, "Middleware"), "Lifetime");
+        var shared = isStatic || Pure(type, new(SymbolEqualityComparer.Default));
+        return new(Name(type), shared ? null : lifetime ?? 1,
+            ctor == null ? default : new(ctor.Parameters.Select(p => Name(p.Type))), isStatic, type.IsValueType,
+            isStatic || ctor != null && !type.IsAbstract);
+    }
+
+    internal static IEnumerable<Handler> Handlers(ISymbol symbol, Compilation compilation, CancellationToken token)
+    {
+        var type = symbol as INamedTypeSymbol ?? symbol.ContainingType;
+        if (type == null || type.IsUnboundGenericType || type.TypeArguments.Any(HasParameter))
+            yield break;
+        if (symbol is IMethodSymbol method)
+        {
+            if (!method.IsStatic || method.Parameters.Length == 0)
+                yield break;
+            var request = method.Parameters[0].Type;
+            var family = method.Name == "HandleAsync" ? Family.SendAsync : Family.Send;
+            var result = method.ReturnType;
+            if (result is INamedTypeSymbol rt && rt.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks" &&
+                rt.Name is "ValueTask" or "Task")
+            {
+                family = Family.SendAsync;
+                result = rt.TypeArguments.FirstOrDefault() ?? compilation.GetSpecialType(SpecialType.System_Void);
+            }
+            if (result is INamedTypeSymbol stream && stream.Name == "IAsyncEnumerable" && stream.Arity == 1)
+            {
+                family = Family.Stream;
+                result = stream.TypeArguments[0];
+            }
+            if (Implements(request, "Zendiator.INotification"))
+                family = family == Family.Send ? Family.Publish : Family.PublishAsync;
+            yield return new(MessageOf(request), family, Name(result), Activation(type, true), method.Name,
+                new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method)), Cases(result), 0,
+                Iterator: family == Family.Stream ? ConvertIterator(method, compilation, token) : null);
+            yield break;
+        }
+        foreach (var contract in type.AllInterfaces)
+        {
+            if (contract.ContainingNamespace.ToDisplayString() != "Zendiator" || contract.Arity == 0)
+                continue;
+            var family = contract.Name switch
+            {
+                "IRequestHandler" => Family.SendAsync,
+                "ISyncRequestHandler" => Family.Send,
+                "IStreamHandler" or "IStreamSourceHandler" => Family.Stream,
+                "INotificationHandler" => Family.PublishAsync,
+                "ISyncNotificationHandler" => Family.Publish,
+                _ => (Family?)null
+            };
+            if (family == null)
+                continue;
+            var member = contract.GetMembers().OfType<IMethodSymbol>().First();
+            var implementation = type.FindImplementationForInterfaceMember(member) as IMethodSymbol;
+            var args = contract.TypeArguments;
+            var result = args.Length > 1 ? args[1] : compilation.GetSpecialType(SpecialType.System_Void);
+            var order = Attribute(type, "HandlerOrder");
+            yield return new(MessageOf(args[0]), family.Value, Name(result), Activation(type), member.Name,
+                new(member.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(type)), Cases(result),
+                Option(order, "Order") ?? order?.ConstructorArguments.FirstOrDefault().Value as int? ?? 0,
+                args.Length == 3 ? Name(args[2]) : null,
+                family == Family.Stream && implementation != null && args.Length == 2 ? ConvertIterator(implementation, compilation, token) : null,
+                implementation?.ExplicitInterfaceImplementations.Length > 0 ? Name(contract) : null);
+        }
+    }
+
+    private static string? ConvertIterator(IMethodSymbol method, Compilation compilation, CancellationToken token) =>
+        method.DeclaringSyntaxReferences.Length == 0 ? null : StreamIterator.TryConvert(method, compilation, token);
+
+    private static IEnumerable<Stage> Attributes(ISymbol symbol)
+    {
+        foreach (var data in symbol.GetAttributes())
+        {
+            var attribute = data.AttributeClass;
+            if (attribute == null)
+                continue;
+            if (attribute is { Name: "UseMiddlewareAttribute", Arity: 1 } && attribute.ContainingNamespace.ToDisplayString() == "Zendiator" &&
+                attribute.TypeArguments[0] is INamedTypeSymbol stage)
+                yield return Middleware(stage, null);
+            else if (Attribute(attribute, "Middleware")?.ConstructorArguments.FirstOrDefault().Value is INamedTypeSymbol meta)
+            {
+                var config = "new " + Name(attribute) + "(" + string.Join(", ", data.ConstructorArguments.Select(Constant)) + ")";
+                if (data.NamedArguments.Length != 0)
+                    config += " { " + string.Join(", ", data.NamedArguments.Select(a => "@" + a.Key + " = " + Constant(a.Value))) + " }";
+                yield return Middleware(meta, null) with { Config = config, ConfigType = Name(attribute) };
+            }
+        }
+    }
+
+    private static string Constant(TypedConstant value) =>
+        value.Kind == TypedConstantKind.Type && value.Value is ITypeSymbol type ? "typeof(" + Name(type) + ")" :
+        value.Kind == TypedConstantKind.Array && !value.IsNull ? "new " + Name(value.Type!) + " { " +
+            string.Join(", ", value.Values.Select(Constant)) + " }" :
+        value.Kind == TypedConstantKind.Enum ? "(" + Name(value.Type!) + ")" + value.ToCSharpString().Replace(value.Type!.ToDisplayString() + ".", Name(value.Type) + ".") :
+        value.ToCSharpString();
+
+    private static EquatableArray<string> Constraints(IEnumerable<ITypeParameterSymbol> parameters) =>
+        new(parameters.SelectMany(p => p.ConstraintTypes.Select(c => (p.Ordinal == 0 ? "R" : "T") + Name(c))
+            .Concat(p.HasReferenceTypeConstraint ? new[] { p.Ordinal == 0 ? "Rclass" : "Tclass" } :
+                p.HasValueTypeConstraint ? new[] { p.Ordinal == 0 ? "Rstruct" : "Tstruct" } : Array.Empty<string>())));
+
+    private static Stage Middleware(INamedTypeSymbol type, string? predicate)
+    {
+        if (type.IsUnboundGenericType)
+            type = type.OriginalDefinition;
+        var methods = new List<Callback>();
+        foreach (var m in type.GetMembers().OfType<IMethodSymbol>())
+        {
+            if (m.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal) ||
+                m.Name is not ("Before" or "BeforeAsync" or "After" or "AfterAsync" or "OnError" or "OnErrorAsync"
+                    or "Finally" or "FinallyAsync" or "Invoke" or "InvokeAsync" or "Map" or "MapAsync" or "Accept" or "AcceptAsync"))
+                continue;
+            var result = m.ReturnType;
+            var awaits = result is INamedTypeSymbol n && n.Name is "Task" or "ValueTask" &&
+                n.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks";
+            var noResult = awaits && ((INamedTypeSymbol)result).Arity == 0;
+            if (awaits && !noResult)
+                result = ((INamedTypeSymbol)result).TypeArguments[0];
+            var nullable = result.NullableAnnotation == NullableAnnotation.Annotated ||
+                result.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+            methods.Add(new(m.Name, m.IsStatic, m.Arity,
+                new(m.Parameters.Select(p => (p.RefKind == RefKind.In ? "in " : "") + Name(p.Type))),
+                noResult ? "void" : Name(result), awaits, nullable, Implements(result, "System.IDisposable"),
+                Implements(result, "System.IAsyncDisposable"), Constraints(m.TypeParameters)));
+        }
+        return new(Activation(type, methods.All(m => m.Static)), new(methods), predicate, Constraints(type.TypeParameters));
+    }
+
+    private static IEnumerable<ISymbol> Scan(INamespaceOrTypeSymbol scope, Compilation compilation)
+    {
+        foreach (var member in scope.GetMembers())
+        {
+            if (member is INamespaceSymbol ns)
+            {
+                foreach (var entry in Scan(ns, compilation))
+                    yield return entry;
+            }
+            else if (member is INamedTypeSymbol type && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
+            {
+                if (Has(type, "Handler"))
+                    yield return type;
+                foreach (var child in Scan(type, compilation))
+                    yield return child;
+            }
+            else if (member is IMethodSymbol method && method.IsStatic && Has(method, "Handler") &&
+                compilation.IsSymbolAccessibleWithin(method, compilation.Assembly))
+                yield return method;
+        }
+    }
+
+    internal static Composition? Read(GeneratorSyntaxContext context, CancellationToken token)
+    {
+        var invocation = (InvocationExpressionSyntax)context.Node;
+        var semantic = context.SemanticModel;
+        if (semantic.GetSymbolInfo(invocation, token).Symbol is not IMethodSymbol root ||
+            root.ContainingType.ToDisplayString() != "Zendiator.ZendiatorServiceCollectionExtensions")
+            return null;
+        var location = semantic.GetInterceptableLocation(invocation, token);
+        if (location == null)
+            return null;
+        var issues = new List<Issue>();
+        var handlers = new List<Handler>();
+        var stages = new List<Stage>();
+        var notifications = new List<Message>();
+        var unions = new List<Union>();
+        var telemetry = false;
+        var scan = false;
+        var selected = false;
+        var compilation = semantic.Compilation;
+        var marker = root.TypeArguments.FirstOrDefault();
+        var options = marker == null ? null : Attribute(marker, "ZendiatorComposition");
+        var ns = marker == null ? "Zendiator" :
+            (marker.ContainingNamespace.IsGlobalNamespace ? "" : marker.ContainingNamespace.ToDisplayString() + ".") +
+            "Generated." + marker.Name;
+        var config = invocation.ArgumentList.Arguments.Skip(root.ReducedFrom == null ? 1 : 0).FirstOrDefault()?.Expression;
+        void Reject(SyntaxNode node, string message) => issues.Add(Issue.At("ZEN2000", message, node.GetLocation()));
+        if (config != null && config is not LambdaExpressionSyntax)
+            Reject(config, "Use a direct configuration lambda.");
+        if (config is LambdaExpressionSyntax lambda)
+        {
+            var expressions = new List<ExpressionSyntax>();
+            if (lambda.Body is BlockSyntax body)
+            {
+                foreach (var statement in body.Statements)
+                    if (statement is ExpressionStatementSyntax expression)
+                        expressions.Add(expression.Expression);
+                    else
+                        Reject(statement, "Configuration must contain unconditional registration calls.");
+            }
+            else if (lambda.Body is ExpressionSyntax expression)
+                expressions.Add(expression);
+            foreach (var item in expressions)
+            {
+                if (item is AssignmentExpressionSyntax assignment &&
+                    semantic.GetSymbolInfo(assignment.Left, token).Symbol is IPropertySymbol property &&
+                    property.ContainingType.ToDisplayString() == "Zendiator.ZendiatorConfiguration")
+                    continue;
+                if (item is not InvocationExpressionSyntax call ||
+                    semantic.GetSymbolInfo(call, token).Symbol is not IMethodSymbol method ||
+                    method.ContainingType.ToDisplayString() != "Zendiator.ZendiatorConfiguration")
+                {
+                    Reject(item, "Unsupported registration. Use ZendiatorConfiguration methods.");
+                    continue;
+                }
+                var type = method.TypeArguments.FirstOrDefault() as INamedTypeSymbol;
+                switch (method.Name)
+                {
+                    case "ScanHandlers" when type != null:
+                        selected = true;
+                        if (SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly))
+                            scan = true;
+                        else
+                            handlers.AddRange(Scan(type.ContainingAssembly.GlobalNamespace, compilation)
+                                .SelectMany(s => Handlers(s, compilation, token)));
+                        break;
+                    case "AddHandler" when type != null:
+                        selected = true;
+                        if (!Has(type, "Handler"))
+                        {
+                            var argument = call.Expression.DescendantNodesAndSelf().OfType<GenericNameSyntax>().First().TypeArgumentList.Arguments[0];
+                            issues.Add(Issue.At("ZEN0035", "Add [Handler] to " + type.Name + ".", argument.GetLocation()));
+                        }
+                        else
+                            handlers.AddRange(Handlers(type, compilation, token));
+                        break;
+                    case "AddNotification" when type != null:
+                        notifications.Add(MessageOf(type));
+                        break;
+                    case "RequestUnion" or "NotificationUnion" when type != null:
+                        unions.Add(new(Name(type), Cases(type), method.Name == "NotificationUnion"));
+                        break;
+                    case "UseOpenTelemetry":
+                        telemetry = true;
+                        break;
+                    case "UseMiddleware" or "AddOpenMiddleware":
+                        var arguments = call.ArgumentList.Arguments;
+                        if (type == null && arguments.FirstOrDefault()?.Expression is TypeOfExpressionSyntax target)
+                            type = semantic.GetTypeInfo(target.Type, token).Type as INamedTypeSymbol;
+                        if (type == null || type.IsUnboundGenericType && type.Arity is not (1 or 2))
+                        {
+                            Reject(call, "Use a concrete middleware type or typeof(Middleware<,>).");
+                            break;
+                        }
+                        string? predicate = null;
+                        if (arguments.Count > (method.Name == "UseMiddleware" ? 0 : 1))
+                        {
+                            if (arguments.Last().Expression is LambdaExpressionSyntax { Body: InvocationExpressionSyntax test } &&
+                                semantic.GetSymbolInfo(test, token).Symbol is IMethodSymbol { Name: "IsAssignableTo", Arity: 1 } filter &&
+                                filter.ContainingType.ToDisplayString() == "Zendiator.Route")
+                                predicate = Name(filter.TypeArguments[0]);
+                            else
+                                Reject(call, "Use a predicate of the form static r => r.IsAssignableTo<T>().");
+                        }
+                        stages.Add(Middleware(type, predicate));
+                        break;
+                    default:
+                        Reject(call, "Unknown registration shape.");
+                        break;
+                }
+            }
+        }
+        return new(ns, marker == null ? null : Name(marker), Option(options, "ClosedServiceCache") ?? 2,
+            options?.NamedArguments.Any(p => p.Key == "EmitExecutionPlan" && p.Value.Value is true) == true,
+            telemetry, new(handlers.Distinct()), new(notifications), new(stages), new(unions), scan || !selected,
+            location.GetInterceptsLocationAttributeSyntax(), root.ReducedFrom != null,
+            Issue.At("ZEN2000", "", invocation.Expression.GetLocation()), new(issues));
+    }
+}

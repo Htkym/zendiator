@@ -1,0 +1,56 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Zendiator.SourceGenerator;
+
+internal static class GeneratorDiagnostics
+{
+    internal static DiagnosticDescriptor Rule(string id, string title, DiagnosticSeverity severity = DiagnosticSeverity.Error) =>
+        new(id, title, "{0}", "Zendiator", severity, true);
+}
+
+internal sealed record Issue(string Id, string Message, string File, TextSpan Span, LinePositionSpan Lines)
+{
+    public static Issue At(string id, string message, Location location) =>
+        new(id, message, location.GetLineSpan().Path, location.SourceSpan, location.GetLineSpan().Span);
+
+    public void Report(SourceProductionContext context, Compilation? compilation = null)
+    {
+        var trees = compilation?.SyntaxTrees.Where(t => t.FilePath == File).Take(2).ToArray();
+        context.ReportDiagnostic(Diagnostic.Create(GeneratorDiagnostics.Rule(Id, "Zendiator composition",
+            Id == "ZEN2100" ? DiagnosticSeverity.Info : DiagnosticSeverity.Error),
+            trees?.Length == 1 ? Location.Create(trees[0], Span) : Location.Create(File, Span, Lines), Message));
+    }
+}
+
+internal sealed record SourceFile(string Name, string Body);
+internal enum Family { Send, SendAsync, Stream, Publish, PublishAsync }
+
+internal sealed record Message(string Type, string Name, EquatableArray<string> Bases, EquatableArray<Stage> Stages,
+    int? Strategy, bool Multi, bool RefLike, string? Endpoint, string? JsonBase, bool IsPublic)
+{
+    internal bool Matches(string? type) => type == null || type == Type || Bases.Contains(type);
+}
+
+internal sealed record Service(string Type, int? Lifetime, EquatableArray<string> Dependencies, bool Static, bool ValueType, bool Constructible)
+{
+    public bool Shared => Lifetime == null;
+}
+
+internal sealed record Handler(Message Request, Family Family, string Result, Service Service, string Method,
+    EquatableArray<string> Arguments, EquatableArray<Stage> Stages, EquatableArray<string> Cases, int Order,
+    string? Cursor = null, string? Iterator = null, string? Contract = null);
+
+internal sealed record Callback(string Name, bool Static, int Arity, EquatableArray<string> Parameters,
+    string Result, bool Awaits, bool Nullable, bool Disposable, bool AsyncDisposable, EquatableArray<string> Constraints);
+
+internal sealed record Stage(Service Service, EquatableArray<Callback> Methods, string? Predicate,
+    EquatableArray<string> Constraints, string? ConfigType = null, string? Config = null);
+internal sealed record Union(string Type, EquatableArray<string> Cases, bool Notification);
+internal sealed record Composition(string Namespace, string? Marker, int Cache, bool Plan, bool Telemetry,
+    EquatableArray<Handler> Handlers, EquatableArray<Message> Notifications, EquatableArray<Stage> Stages,
+    EquatableArray<Union> Unions, bool Scan, string Intercept, bool Extension, Issue Site, EquatableArray<Issue> Issues);
+internal sealed record Output(EquatableArray<SourceFile> Files, EquatableArray<Issue> Issues);

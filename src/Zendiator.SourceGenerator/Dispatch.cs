@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace Zendiator.SourceGenerator;
+
+internal sealed partial class Fusion
+{
+    private const string Token = "global::System.Threading.CancellationToken";
+    private static string Pool(bool noResult) =>
+        "[AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder" + (noResult ? "" : "<>") + "))]";
+
+    private sealed record Step(int Index, Stage Stage, Callback? Before, Callback? After,
+        Callback? Error, Callback? Finally, Callback? Around, Callback? Map, Callback? Filter)
+    {
+        internal bool Protected => Error != null || Finally != null || State && Before is { Disposable: true } or { AsyncDisposable: true };
+        internal bool State => Before != null && Before.Result != "void" && !Before.Nullable && !IsOutcome(Before.Result);
+        internal string Variable => "s" + Index;
+        internal string Local => "state" + Index;
+        internal string Exception => "error" + Index;
+    }
+
+    private static bool IsOutcome(string type) => type.StartsWith("global::Zendiator.UnionOutcome<", StringComparison.Ordinal);
+
+    private Step Bind(Route route, Stage stage, int index)
+    {
+        Callback? Find(string name)
+        {
+            var method = (route.Async ? stage.Methods.FirstOrDefault(m => m.Name == name + "Async") : null)
+                ?? stage.Methods.FirstOrDefault(m => m.Name == name);
+            return method == null ? null : method with
+            {
+                Result = Close(route, method.Result),
+                Parameters = new(method.Parameters.Select(t => Close(route, t)))
+            };
+        }
+        var step = new Step(index, stage, Find("Before"), Find("After"), Find("OnError"), Find("Finally"), Find("Invoke"), Find("Map"), Find("Accept"));
+        if (step.Around == null && step.Before == null && step.After == null && step.Error == null && step.Finally == null &&
+            (route.Family != Family.Stream || step.Map == null && step.Filter == null))
+            Reject($"No compatible lifecycle method on {stage.Service.Type} for {route.Method}({route.Request.Type}).");
+        if (step.Around != null && (route.Publish || route.Family == Family.Stream || step.Before != null || step.After != null || step.Error != null || step.Finally != null))
+            Reject($"Use a separate around middleware for Send on {stage.Service.Type}.");
+        return step;
+    }
+
+    private string Invoke(Route route, Step step, Callback method, string request = "request", string token = "token", string? item = null)
+    {
+        var args = new List<string>();
+        var resultUsed = false;
+        for (var i = 0; i < method.Parameters.Count; i++)
+        {
+            var parameter = method.Parameters[i];
+            var type = parameter.Replace("in ", "").TrimEnd('?');
+            string value;
+            if (i == 0 && type == route.Request.Type)
+                value = request;
+            else if (type == Token)
+                value = token;
+            else if (type == "global::System.Exception")
+                value = step.Exception + (method == step.Error ? "!" : "");
+            else if (type == "global::Zendiator.SendExitInfo")
+                value = $"new SendExitInfo({step.Exception} is null, {step.Exception})";
+            else if (step.Stage.ConfigType == type)
+                value = step.Stage.Config!;
+            else if (!resultUsed && type == route.Result.TrimEnd('?') && (item != null || method == step.After && !route.Void && route.Family != Family.Stream))
+            {
+                resultUsed = true;
+                value = item ?? "result";
+            }
+            else if (step.Before?.Result.TrimEnd('?') == type)
+                value = step.Local;
+            else
+            {
+                Reject($"Unsupported parameter {parameter} in {step.Stage.Service.Type}.{method.Name}.");
+                value = "default!";
+            }
+            args.Add((parameter.StartsWith("in ", StringComparison.Ordinal) ? "in " : "") + value);
+        }
+        var generic = method.Arity switch
+        {
+            0 => "",
+            1 => $"<{route.Request.Type}>",
+            _ => $"<{route.Request.Type}, {(route.Void ? "Unit" : route.Result)}>"
+        };
+        var receiver = method.Static ? step.Stage.Service.Type : step.Variable;
+        var expression = $"{receiver}.{method.Name}{generic}({string.Join(", ", args)})";
+        return method.Awaits ? $"await {expression}.ConfigureAwait(false)" : expression;
+    }
+
+    private void Dispatch(Route route)
+    {
+        var steps = route.Stages.Select((s, i) => Bind(route, s, i)).ToArray();
+        var start = 0;
+        while (true)
+        {
+            var around = steps.Skip(start).FirstOrDefault(s => s.Around != null);
+            var hooks = steps.Skip(start).Take((around?.Index ?? steps.Length) - start).ToArray();
+            var wrapped = start != 0;
+            var name = wrapped ? $"Run{route.Index}_{start}" : route.Method;
+            var measured = !wrapped && composition.Telemetry;
+            var awaits = route.Async && (measured || route.Publish || route.Request.Multi ||
+                hooks.Any(s => s.Before?.Awaits == true || s.After != null || s.Protected));
+            var strategy = route.Publish ? ", PublishStrategy? strategy = null" : "";
+            var signature = $"{route.Return} {name}({(route.Async || wrapped ? "" : "in ")}{route.Request.Type} request, CancellationToken token = default{strategy})";
+            if (!wrapped)
+                _api.AppendLine(signature + ";");
+            if (awaits)
+                _body.AppendLine(Pool(route.Void));
+            _body.AppendLine((wrapped ? "private " : "public ") + (awaits ? "async " : "") + signature + " {");
+            if (measured)
+                Telemetry(route, _body);
+            if (hooks.Length > 0 && !route.Async && !wrapped && hooks.Any(s => s.Before?.Result == route.Request.Type))
+            {
+                _body.Replace(" request, CancellationToken", " input, CancellationToken", _body.Length - signature.Length - 4, signature.Length + 4);
+                _body.AppendLine("var request = input;");
+            }
+            foreach (var step in hooks)
+                Enter(route, step, awaits);
+            if (route.Publish)
+                Publish(route);
+            else if (route.Request.Multi)
+                Multi(route);
+            else
+            {
+                var expression = around == null ? Call(route.Handlers[0], "request", "token") : Around(route, around);
+                var direct = !awaits && route.Async;
+                if (direct)
+                    _body.AppendLine("return " + expression + ";");
+                else
+                {
+                    if (!route.Void)
+                        _body.Append("var result = ");
+                    _body.AppendLine((awaits ? $"await {expression}.ConfigureAwait(false)" : expression) + ";");
+                }
+            }
+            foreach (var step in hooks.AsEnumerable().Reverse())
+                if (step.After != null)
+                {
+                    if (step.After.Result != "void")
+                        _body.Append("result = ");
+                    _body.AppendLine(Invoke(route, step, step.After) + ";");
+                }
+            if (!route.Void && (!route.Async || awaits))
+                _body.AppendLine("return result;");
+            foreach (var step in hooks.AsEnumerable().Reverse())
+                Exit(route, step);
+            _body.AppendLine("}");
+            if (around == null)
+                break;
+            Continuation(route, around.Index + 1);
+            start = around.Index + 1;
+        }
+    }
+
+    private void Enter(Route route, Step step, bool awaits)
+    {
+        if (!step.Stage.Service.Static)
+            _body.AppendLine($"var {step.Variable} = {Receiver(step.Stage.Service)};");
+        var before = step.Before;
+        if (step.State && before!.Result != route.Request.Type)
+            _body.AppendLine($"{before.Result} {step.Local} = default!;");
+        if (step.Protected)
+        {
+            if (step.Finally != null || step.Error != null)
+                _body.AppendLine($"Exception? {step.Exception} = null;");
+            _body.AppendLine("try {");
+        }
+        if (before == null)
+            return;
+        var call = Invoke(route, step, before);
+        if (IsOutcome(before.Result) || before.Nullable)
+        {
+            var outcome = IsOutcome(before.Result);
+            var type = outcome ? before.Result.Substring(before.Result.IndexOf('<') + 1).TrimEnd('>') : before.Result.TrimEnd('?');
+            if (!route.Handlers.Any(h => h.Cases.Contains(type)))
+            {
+                Reject($"Response {route.Result} must include the short-circuit case {type}.", "ZEN2010");
+                return;
+            }
+            var validation = "failure" + step.Index;
+            _body.AppendLine($"if ({call} is {(outcome ? "{ HasValue: true, Value: var " + validation + " }" : "{ } " + validation)})");
+            var result = $"new {route.Result}({validation})";
+            _body.AppendLine(route.Async && !awaits ? $"return new({result});" : $"return {result};");
+        }
+        else
+        {
+            if (before.Result != "void")
+                _body.Append(before.Result == route.Request.Type ? "request = " : step.Local + " = ");
+            _body.AppendLine(call + ";");
+        }
+    }
+
+    private void Exit(Route route, Step step)
+    {
+        if (!step.Protected)
+            return;
+        _body.AppendLine("}");
+        if (step.Error != null || step.Finally != null)
+        {
+            _body.AppendLine($"catch (Exception e{step.Index}) {{ {step.Exception} = e{step.Index};");
+            if (step.Error != null)
+            {
+                if (step.Finally != null)
+                    _body.AppendLine("try {");
+                _body.AppendLine(Invoke(route, step, step.Error) + ";");
+                if (step.Finally != null)
+                    _body.AppendLine($"}} catch (Exception replacement) {{ {step.Exception} = replacement; throw; }}");
+            }
+            _body.AppendLine("throw; }");
+        }
+        var dispose = DisposeState(route, step);
+        if (step.Finally == null && dispose == null)
+            return;
+        _body.AppendLine("finally {");
+        if (step.Finally != null)
+        {
+            if (dispose != null)
+                _body.AppendLine("try {");
+            _body.AppendLine(Invoke(route, step, step.Finally) + ";");
+            if (dispose != null)
+                _body.AppendLine("} finally {");
+        }
+        if (dispose != null)
+        {
+            _body.AppendLine(dispose);
+            if (step.Finally != null)
+                _body.AppendLine("}");
+        }
+        _body.AppendLine("}");
+    }
+
+    private string? DisposeState(Route route, Step step)
+    {
+        if (!step.State)
+            return null;
+        if (route.Async && step.Before!.AsyncDisposable)
+            return $"if ({step.Local} is IAsyncDisposable ad{step.Index}) await ad{step.Index}.DisposeAsync().ConfigureAwait(false);";
+        if (step.Before!.Disposable)
+            return $"if ({step.Local} is IDisposable d{step.Index}) d{step.Index}.Dispose();";
+        if (step.Before.AsyncDisposable)
+            Reject("An async-only state needs an asynchronous route.");
+        return null;
+    }
+
+    private string Around(Route route, Step step)
+    {
+        var method = step.Around!;
+        var expression = $"{Receiver(step.Stage.Service)}.{method.Name}(request, new Next{route.Index}_{step.Index + 1}(this), token)";
+        return route.Void && route.Async ? $"Ignore({expression})" : expression;
+    }
+
+    private void Continuation(Route route, int start)
+    {
+        var tag = $"{route.Index}_{start}";
+        var request = route.Request.Type;
+        var result = route.Void ? "Unit" : route.Result;
+        var continuation = route.Async ? "IContinuation" : "ISyncContinuation";
+        var signature = route.Async ? $"ValueTask<{result}> InvokeAsync(" : $"{result} Invoke(scoped ";
+        var call = $"owner.Run{tag}(request, token)";
+        _body.AppendLine($"private readonly struct Next{tag}(Mediator owner) : {continuation}<{request}, {result}> {{");
+        _body.AppendLine($"public {signature}{request} request, CancellationToken token)");
+        if (!route.Void)
+            _body.AppendLine($"=> {call};");
+        else
+            _body.AppendLine(route.Async ? $"=> AsUnit({call});" : $"{{ {call}; return default; }}");
+        _body.AppendLine("}");
+    }
+
+    private void Multi(Route route)
+    {
+        if (!route.Void)
+            _body.AppendLine($"var result = new {route.Result}[{route.Handlers.Length}];");
+        for (var i = 0; i < route.Handlers.Length; i++)
+        {
+            var call = Call(route.Handlers[i], "request", "token");
+            if (!route.Void)
+                _body.Append($"result[{i}] = ");
+            _body.AppendLine(route.Async ? $"await {call}.ConfigureAwait(false);" : call + ";");
+        }
+    }
+
+    private void Publish(Route route)
+    {
+        var fallback = route.Request.Strategy is int strategy ? $"(PublishStrategy){strategy}" : "_strategy";
+        _body.AppendLine($"var mode = strategy ?? {fallback};");
+        _body.AppendLine("if ((uint)mode > 2) throw new ArgumentOutOfRangeException(nameof(strategy));");
+        _body.AppendLine("token.ThrowIfCancellationRequested();");
+        if (route.Handlers.Length == 0)
+        {
+            if (route.Async)
+                _body.AppendLine("await ValueTask.CompletedTask;");
+            return;
+        }
+        if (route.Async)
+            _body.AppendLine($"var batch = new PublishBatch({route.Handlers.Length});");
+        else
+            _body.AppendLine("List<Exception>? failures = null;");
+        foreach (var subscriber in route.Handlers)
+        {
+            var call = Call(subscriber, "request", "token");
+            _body.AppendLine("try {");
+            if (subscriber.Family == Family.PublishAsync)
+                _body.AppendLine($"if (mode == PublishStrategy.ParallelWhenAll) batch.Add({call}); else await {call}.ConfigureAwait(false);");
+            else
+                _body.AppendLine(call + ";");
+            _body.AppendLine("} catch (Exception failure) when (mode != PublishStrategy.SequentialStopOnFirstError) {");
+            _body.AppendLine(route.Async ? "batch.Fail(failure);" : "(failures ??= []).Add(failure);");
+            _body.AppendLine("}");
+        }
+        _body.AppendLine(route.Async ? "await batch.CompleteAsync().ConfigureAwait(false);" :
+            "if (failures != null) throw new AggregateException(failures);");
+    }
+}
+
