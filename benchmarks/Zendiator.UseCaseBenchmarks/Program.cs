@@ -47,7 +47,7 @@ Directory.CreateDirectory(output);
 Environment.SetEnvironmentVariable("COLD_EVIDENCE_DIR", output);
 if (args.Contains("--validate-only"))
     Environment.SetEnvironmentVariable("COLD_AUDIT_REG", "1");
-var runtimeHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(Zendiator.DependencyInjection.ZendiatorServiceResolver).Assembly.Location)));
+var runtimeHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(Zendiator.ZendiatorRuntime).Assembly.Location)));
 var expectedChildRuntimeHash = Environment.GetEnvironmentVariable("COLD_EXPECT_CHILD_Z_SHA") ?? "SKIP";
 Environment.SetEnvironmentVariable("COLD_EXPECT_Z_SHA", expectedChildRuntimeHash);
 File.WriteAllText(Path.Combine(output, "runtime-sha256.txt"), runtimeHash);

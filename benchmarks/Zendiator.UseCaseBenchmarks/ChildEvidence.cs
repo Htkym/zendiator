@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using Zendiator.DependencyInjection;
+using Zendiator;
 
 namespace Competitive;
 
@@ -28,7 +28,7 @@ internal static class ChildEvidence
         var directory = Environment.GetEnvironmentVariable("COLD_EVIDENCE_DIR")
             ?? throw new InvalidOperationException("COLD_EVIDENCE_DIR is required for child evidence");
         Directory.CreateDirectory(directory);
-        var runtimeHash = ArtifactEvidence.Hash(typeof(ZendiatorServiceResolver).Assembly.Location);
+        var runtimeHash = ArtifactEvidence.Hash(typeof(ZendiatorRuntime).Assembly.Location);
         var file = Path.Combine(directory, $"child-{Environment.ProcessId}-{scenario}-{lifetime}-{Guid.NewGuid():N}.json");
         var processIdentity = ArtifactEvidence.ProcessIdentity();
         var runtime = ArtifactEvidence.Runtime();

@@ -200,11 +200,14 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.0, )",
-          "Zendiator.Abstractions": "[1.1.0, )"
+          "Zendiator.Abstractions": "[2.0.0, )"
         }
       },
       "zendiator.abstractions": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.0, )"
+        }
       }
     }
   }

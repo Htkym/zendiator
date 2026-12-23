@@ -1,5 +1,4 @@
 using Zendiator;
-using Zendiator.DependencyInjection;
 
 namespace UnionComparison;
 

@@ -27,7 +27,7 @@ var output = Path.GetFullPath(Environment.GetEnvironmentVariable("COLD_RUN")
     ?? throw new InvalidOperationException("COLD_RUN is required for the shared measurement entry."));
 Directory.CreateDirectory(output);
 Environment.SetEnvironmentVariable("COLD_EVIDENCE_DIR", output);
-var runtimeHash = ArtifactEvidence.Hash(typeof(Zendiator.DependencyInjection.ZendiatorServiceResolver).Assembly.Location);
+var runtimeHash = ArtifactEvidence.Hash(typeof(Zendiator.ZendiatorRuntime).Assembly.Location);
 _ = typeof(Zendiator.IRequest<>).Assembly;
 Environment.SetEnvironmentVariable("COLD_EXPECT_Z_SHA", Environment.GetEnvironmentVariable("COLD_EXPECT_CHILD_Z_SHA") ?? "SKIP");
 var skipGate = Environment.GetEnvironmentVariable("COLD_SKIP_GATE") == "1";

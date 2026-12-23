@@ -377,7 +377,7 @@ public class FoundatioStream0 : FoundatioState, IFoundatioStreamProbe
     protected override void InitializeRequest() => request = new(Count, Asynchronous, Probe);
     public IAsyncEnumerable<int> Invoke(FoundatioStreamRequest request, CancellationToken token = default) => Entry.Invoke<IAsyncEnumerable<int>>(request, token);
     [Benchmark] public IAsyncEnumerable<int> Creation() => Invoke(request, Token);
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> Full()
     {
         int sum = 0;
@@ -391,7 +391,7 @@ public class FoundatioStream0 : FoundatioState, IFoundatioStreamProbe
         await using var e = Invoke(request, Token).GetAsyncEnumerator();
         return await e.MoveNextAsync();
     }
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> EarlyBreak()
     {
         await foreach (int item in Invoke(request, Token).ConfigureAwait(false))
@@ -439,7 +439,7 @@ public class FoundatioStream1 : FoundatioState, IFoundatioStreamProbe
             yield return item;
     }
     [Benchmark] public IAsyncEnumerable<int> Creation() => Invoke(request, Token);
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> Full()
     {
         int sum = 0;
@@ -453,7 +453,7 @@ public class FoundatioStream1 : FoundatioState, IFoundatioStreamProbe
         await using var e = Invoke(request, Token).GetAsyncEnumerator();
         return await e.MoveNextAsync();
     }
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> EarlyBreak()
     {
         await foreach (int item in Invoke(request, Token).ConfigureAwait(false))
@@ -501,7 +501,7 @@ public class FoundatioStream3 : FoundatioState, IFoundatioStreamProbe
             yield return item;
     }
     [Benchmark] public IAsyncEnumerable<int> Creation() => Invoke(request, Token);
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> Full()
     {
         int sum = 0;
@@ -515,7 +515,7 @@ public class FoundatioStream3 : FoundatioState, IFoundatioStreamProbe
         await using var e = Invoke(request, Token).GetAsyncEnumerator();
         return await e.MoveNextAsync();
     }
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> EarlyBreak()
     {
         await foreach (int item in Invoke(request, Token).ConfigureAwait(false))
@@ -563,7 +563,7 @@ public class FoundatioStream5 : FoundatioState, IFoundatioStreamProbe
             yield return item;
     }
     [Benchmark] public IAsyncEnumerable<int> Creation() => Invoke(request, Token);
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> Full()
     {
         int sum = 0;
@@ -577,7 +577,7 @@ public class FoundatioStream5 : FoundatioState, IFoundatioStreamProbe
         await using var e = Invoke(request, Token).GetAsyncEnumerator();
         return await e.MoveNextAsync();
     }
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> EarlyBreak()
     {
         await foreach (int item in Invoke(request, Token).ConfigureAwait(false))
@@ -619,7 +619,7 @@ public class FoundatioRelay1 : FoundatioState, IFoundatioStreamProbe
     protected override void InitializeRequest() => request = new(Count, Asynchronous, Probe);
     public IAsyncEnumerable<int> Invoke(FoundatioRelayRequest1 request, CancellationToken token = default) => Entry.Invoke<IAsyncEnumerable<int>>(request, token);
     [Benchmark] public IAsyncEnumerable<int> Creation() => Invoke(request, Token);
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> Full()
     {
         int sum = 0;
@@ -633,7 +633,7 @@ public class FoundatioRelay1 : FoundatioState, IFoundatioStreamProbe
         await using var e = Invoke(request, Token).GetAsyncEnumerator();
         return await e.MoveNextAsync();
     }
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> EarlyBreak()
     {
         await foreach (int item in Invoke(request, Token).ConfigureAwait(false))
@@ -675,7 +675,7 @@ public class FoundatioRelay5 : FoundatioState, IFoundatioStreamProbe
     protected override void InitializeRequest() => request = new(Count, Asynchronous, Probe);
     public IAsyncEnumerable<int> Invoke(FoundatioRelayRequest5 request, CancellationToken token = default) => Entry.Invoke<IAsyncEnumerable<int>>(request, token);
     [Benchmark] public IAsyncEnumerable<int> Creation() => Invoke(request, Token);
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> Full()
     {
         int sum = 0;
@@ -689,7 +689,7 @@ public class FoundatioRelay5 : FoundatioState, IFoundatioStreamProbe
         await using var e = Invoke(request, Token).GetAsyncEnumerator();
         return await e.MoveNextAsync();
     }
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> EarlyBreak()
     {
         await foreach (int item in Invoke(request, Token).ConfigureAwait(false))
@@ -731,7 +731,7 @@ public class FoundatioSameProducerStream0 : FoundatioState, IFoundatioStreamProb
     protected override void InitializeRequest() => request = new(Count, Asynchronous, Probe);
     public IAsyncEnumerable<int> Invoke(FoundatioStreamRequest request, CancellationToken token = default) => Entry.Invoke<IAsyncEnumerable<int>>(request, token);
     [Benchmark] public IAsyncEnumerable<int> Creation() => Invoke(request, Token);
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> Full()
     {
         int sum = 0;
@@ -745,7 +745,7 @@ public class FoundatioSameProducerStream0 : FoundatioState, IFoundatioStreamProb
         await using var e = Invoke(request, Token).GetAsyncEnumerator();
         return await e.MoveNextAsync();
     }
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> EarlyBreak()
     {
         await foreach (int item in Invoke(request, Token).ConfigureAwait(false))

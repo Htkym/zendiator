@@ -125,7 +125,7 @@ internal static class StructUpstreamGate
     {
         Environment.SetEnvironmentVariable("COLD_CAPTURE_CHILD", "1");
         Environment.SetEnvironmentVariable("COLD_EVIDENCE_DIR", output);
-        Environment.SetEnvironmentVariable("COLD_EXPECT_Z_SHA", ArtifactEvidence.Hash(typeof(Zendiator.DependencyInjection.ZendiatorServiceResolver).Assembly.Location));
+        Environment.SetEnvironmentVariable("COLD_EXPECT_Z_SHA", ArtifactEvidence.Hash(typeof(Zendiator.ZendiatorRuntime).Assembly.Location));
         switch (scenario)
         {
             case nameof(ZendiatorStructUpstreamStream0):

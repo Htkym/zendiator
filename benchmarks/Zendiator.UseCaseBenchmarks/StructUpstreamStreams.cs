@@ -1,12 +1,11 @@
+using System.Runtime.CompilerServices;
 using BenchmarkDotNet.Attributes;
 using Microsoft.Extensions.DependencyInjection;
 using Zendiator;
-using Zendiator.DependencyInjection;
 using Z = Zendiator;
 
 namespace Competitive;
 
-// Separate opt-in series. WorkStreamCursor and the original request/consumer bodies are reused.
 [ZendiatorComposition("structUpstreamStreams")]
 public sealed class BenchmarkStructUpstreamStreams;
 
@@ -16,173 +15,45 @@ internal static class StructUpstreamRegistration
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddZendiator<BenchmarkStructUpstreamStreams>(configuration =>
+        services.AddZendiator<BenchmarkStructUpstreamStreams>(c =>
         {
-            configuration.Handlers<Stream0>(DispatchFamily.Stream, typeof(ZStream0));
-            configuration.Pipeline<Stream0>(DispatchFamily.Stream);
-            configuration.Handlers<Stream1>(DispatchFamily.Stream, typeof(ZStream1));
-            configuration.Pipeline<Stream1>(DispatchFamily.Stream, Stage.Wrapper<StructZSBehavior1<Stream1, int>>());
-            configuration.Handlers<Stream3>(DispatchFamily.Stream, typeof(ZStream3));
-            configuration.Pipeline<Stream3>(DispatchFamily.Stream, Stage.Wrapper<StructZSBehavior3<Stream3, int>>(), Stage.Wrapper<StructZSBehavior2<Stream3, int>>(), Stage.Wrapper<StructZSBehavior1<Stream3, int>>());
-            configuration.Handlers<Stream5>(DispatchFamily.Stream, typeof(ZStream5));
-            configuration.Pipeline<Stream5>(DispatchFamily.Stream, Stage.Wrapper<StructZSBehavior5<Stream5, int>>(), Stage.Wrapper<StructZSBehavior4<Stream5, int>>(), Stage.Wrapper<StructZSBehavior3<Stream5, int>>(), Stage.Wrapper<StructZSBehavior2<Stream5, int>>(), Stage.Wrapper<StructZSBehavior1<Stream5, int>>());
-            configuration.Handlers<Relay1>(DispatchFamily.Stream, typeof(ZRelay1));
-            configuration.Pipeline<Relay1>(DispatchFamily.Stream, Stage.Wrapper<StructZRBehavior1<Relay1, int>>());
-            configuration.Handlers<Relay5>(DispatchFamily.Stream, typeof(ZRelay5));
-            configuration.Pipeline<Relay5>(DispatchFamily.Stream, Stage.Wrapper<StructZRBehavior5<Relay5, int>>(), Stage.Wrapper<StructZRBehavior4<Relay5, int>>(), Stage.Wrapper<StructZRBehavior3<Relay5, int>>(), Stage.Wrapper<StructZRBehavior2<Relay5, int>>(), Stage.Wrapper<StructZRBehavior1<Relay5, int>>());
+            c.AddHandler<CursorStream0>();
+            c.AddHandler<CursorStream5>();
+            c.AddHandler<CursorRelay5>();
+            c.UseMiddleware<CanonicalBefore1>(when: static r => r.IsAssignableTo<ILevel1>());
+            c.UseMiddleware<CanonicalBefore2>(when: static r => r.IsAssignableTo<ILevel2>());
+            c.UseMiddleware<CanonicalBefore3>(when: static r => r.IsAssignableTo<ILevel3>());
+            c.UseMiddleware<CanonicalBefore4>(when: static r => r.IsAssignableTo<ILevel4>());
+            c.UseMiddleware<CanonicalBefore5>(when: static r => r.IsAssignableTo<ILevel5>());
+            c.UseMiddleware<RelayBefore1>(when: static r => r.IsAssignableTo<IRelayLevel1>());
+            c.UseMiddleware<RelayBefore2>(when: static r => r.IsAssignableTo<IRelayLevel2>());
+            c.UseMiddleware<RelayBefore3>(when: static r => r.IsAssignableTo<IRelayLevel3>());
+            c.UseMiddleware<RelayBefore4>(when: static r => r.IsAssignableTo<IRelayLevel4>());
+            c.UseMiddleware<RelayBefore5>(when: static r => r.IsAssignableTo<IRelayLevel5>());
         });
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
 }
 
-public sealed class StructZSBehavior1<T, R> : IStructStreamMiddleware<T, R> where T : IStreamRequest<R>, ILevel1
+[Z.Handler]
+public sealed class CursorStream0 : IStreamSourceHandler<Stream0, int, WorkStreamCursor>
 {
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync(T r, IStreamUpstream<T, R> next, CancellationToken t)
-    {
-        Work.Enter(r, 1);
-        return next.OpenAsync(r, t);
-    }
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r, TNext next, CancellationToken t)
-        where TNext : struct, IStreamUpstream<T, R>
-    {
-        Work.Enter(r, 1);
-        return next.OpenAsync(r, t);
-    }
+    public ValueTask<WorkStreamCursor> OpenAsync(Stream0 request, CancellationToken token)
+        => new(new WorkStreamCursor(request.Count, request.Asynchronous, request.Probe, token));
 }
 
-public sealed class StructZSBehavior2<T, R> : IStructStreamMiddleware<T, R> where T : IStreamRequest<R>, ILevel2
+[Z.Handler]
+public sealed class CursorStream5 : IStreamSourceHandler<Stream5, int, WorkStreamCursor>
 {
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync(T r, IStreamUpstream<T, R> next, CancellationToken t)
-    {
-        Work.Enter(r, 2);
-        return next.OpenAsync(r, t);
-    }
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r, TNext next, CancellationToken t)
-        where TNext : struct, IStreamUpstream<T, R>
-    {
-        Work.Enter(r, 2);
-        return next.OpenAsync(r, t);
-    }
+    public ValueTask<WorkStreamCursor> OpenAsync(Stream5 request, CancellationToken token)
+        => new(new WorkStreamCursor(request.Count, request.Asynchronous, request.Probe, token));
 }
 
-public sealed class StructZSBehavior3<T, R> : IStructStreamMiddleware<T, R> where T : IStreamRequest<R>, ILevel3
+[Z.Handler]
+public sealed class CursorRelay5 : IStreamSourceHandler<Relay5, int, WorkStreamCursor>
 {
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync(T r, IStreamUpstream<T, R> next, CancellationToken t)
-    {
-        Work.Enter(r, 3);
-        return next.OpenAsync(r, t);
-    }
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r, TNext next, CancellationToken t)
-        where TNext : struct, IStreamUpstream<T, R>
-    {
-        Work.Enter(r, 3);
-        return next.OpenAsync(r, t);
-    }
-}
-
-public sealed class StructZSBehavior4<T, R> : IStructStreamMiddleware<T, R> where T : IStreamRequest<R>, ILevel4
-{
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync(T r, IStreamUpstream<T, R> next, CancellationToken t)
-    {
-        Work.Enter(r, 4);
-        return next.OpenAsync(r, t);
-    }
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r, TNext next, CancellationToken t)
-        where TNext : struct, IStreamUpstream<T, R>
-    {
-        Work.Enter(r, 4);
-        return next.OpenAsync(r, t);
-    }
-}
-
-public sealed class StructZSBehavior5<T, R> : IStructStreamMiddleware<T, R> where T : IStreamRequest<R>, ILevel5
-{
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync(T r, IStreamUpstream<T, R> next, CancellationToken t)
-    {
-        Work.Enter(r, 5);
-        return next.OpenAsync(r, t);
-    }
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r, TNext next, CancellationToken t)
-        where TNext : struct, IStreamUpstream<T, R>
-    {
-        Work.Enter(r, 5);
-        return next.OpenAsync(r, t);
-    }
-}
-
-public sealed class StructZRBehavior1<T, R> : IStructStreamMiddleware<T, R> where T : IStreamRequest<R>, IRelayLevel1
-{
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync(T r, IStreamUpstream<T, R> next, CancellationToken t)
-    {
-        Work.Relay(r, 1);
-        return next.OpenAsync(r, t);
-    }
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r, TNext next, CancellationToken t)
-        where TNext : struct, IStreamUpstream<T, R>
-    {
-        Work.Relay(r, 1);
-        return next.OpenAsync(r, t);
-    }
-}
-
-public sealed class StructZRBehavior2<T, R> : IStructStreamMiddleware<T, R> where T : IStreamRequest<R>, IRelayLevel2
-{
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync(T r, IStreamUpstream<T, R> next, CancellationToken t)
-    {
-        Work.Relay(r, 2);
-        return next.OpenAsync(r, t);
-    }
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r, TNext next, CancellationToken t)
-        where TNext : struct, IStreamUpstream<T, R>
-    {
-        Work.Relay(r, 2);
-        return next.OpenAsync(r, t);
-    }
-}
-
-public sealed class StructZRBehavior3<T, R> : IStructStreamMiddleware<T, R> where T : IStreamRequest<R>, IRelayLevel3
-{
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync(T r, IStreamUpstream<T, R> next, CancellationToken t)
-    {
-        Work.Relay(r, 3);
-        return next.OpenAsync(r, t);
-    }
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r, TNext next, CancellationToken t)
-        where TNext : struct, IStreamUpstream<T, R>
-    {
-        Work.Relay(r, 3);
-        return next.OpenAsync(r, t);
-    }
-}
-
-public sealed class StructZRBehavior4<T, R> : IStructStreamMiddleware<T, R> where T : IStreamRequest<R>, IRelayLevel4
-{
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync(T r, IStreamUpstream<T, R> next, CancellationToken t)
-    {
-        Work.Relay(r, 4);
-        return next.OpenAsync(r, t);
-    }
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r, TNext next, CancellationToken t)
-        where TNext : struct, IStreamUpstream<T, R>
-    {
-        Work.Relay(r, 4);
-        return next.OpenAsync(r, t);
-    }
-}
-
-public sealed class StructZRBehavior5<T, R> : IStructStreamMiddleware<T, R> where T : IStreamRequest<R>, IRelayLevel5
-{
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync(T r, IStreamUpstream<T, R> next, CancellationToken t)
-    {
-        Work.Relay(r, 5);
-        return next.OpenAsync(r, t);
-    }
-    public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r, TNext next, CancellationToken t)
-        where TNext : struct, IStreamUpstream<T, R>
-    {
-        Work.Relay(r, 5);
-        return next.OpenAsync(r, t);
-    }
+    public ValueTask<WorkStreamCursor> OpenAsync(Relay5 request, CancellationToken token)
+        => new(new WorkStreamCursor(request.Count, request.Asynchronous, request.Probe, token));
 }
 
 [MemoryDiagnoser]
@@ -218,7 +89,7 @@ public class ZendiatorStructUpstreamStream0
         scope.Dispose();
         provider.Dispose();
     }
-    public IAsyncEnumerable<int> Invoke(Stream0 r, CancellationToken t = default) => entry.StreamAsync(r, t);
+    public Z.Streaming.PooledStream<Stream0, int> Invoke(Stream0 r, CancellationToken t = default) => entry.StreamAsync(r, t);
     public ValueTask InvokeTyped<TSink>(Stream0 r, TSink sink, CancellationToken t = default) where TSink : Z.IStreamSink<int> => entry.StreamSource(r, t).ConsumeAsync(sink);
     [Benchmark]
     public async ValueTask<int> FullTyped()
@@ -235,7 +106,7 @@ public class ZendiatorStructUpstreamStream0
         return typedSink.First;
     }
     [Benchmark] public IAsyncEnumerable<int> Creation() => Invoke(request);
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> Full()
     {
         int sum = 0;
@@ -249,7 +120,7 @@ public class ZendiatorStructUpstreamStream0
         await using var e = Invoke(request).GetAsyncEnumerator();
         return await e.MoveNextAsync();
     }
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> EarlyBreak()
     {
         await foreach (var item in Invoke(request).ConfigureAwait(false))
@@ -308,7 +179,7 @@ public class ZendiatorStructUpstreamStream5
         scope.Dispose();
         provider.Dispose();
     }
-    public IAsyncEnumerable<int> Invoke(Stream5 r, CancellationToken t = default) => entry.StreamAsync(r, t);
+    public Z.Streaming.PooledStream<Stream5, int> Invoke(Stream5 r, CancellationToken t = default) => entry.StreamAsync(r, t);
     public ValueTask InvokeTyped<TSink>(Stream5 r, TSink sink, CancellationToken t = default) where TSink : Z.IStreamSink<int> => entry.StreamSource(r, t).ConsumeAsync(sink);
     [Benchmark]
     public async ValueTask<int> FullTyped()
@@ -325,7 +196,7 @@ public class ZendiatorStructUpstreamStream5
         return typedSink.First;
     }
     [Benchmark] public IAsyncEnumerable<int> Creation() => Invoke(request);
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> Full()
     {
         int sum = 0;
@@ -339,7 +210,7 @@ public class ZendiatorStructUpstreamStream5
         await using var e = Invoke(request).GetAsyncEnumerator();
         return await e.MoveNextAsync();
     }
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> EarlyBreak()
     {
         await foreach (var item in Invoke(request).ConfigureAwait(false))
@@ -398,7 +269,7 @@ public class ZendiatorStructUpstreamRelay5
         scope.Dispose();
         provider.Dispose();
     }
-    public IAsyncEnumerable<int> Invoke(Relay5 r, CancellationToken t = default) => entry.StreamAsync(r, t);
+    public Z.Streaming.PooledStream<Relay5, int> Invoke(Relay5 r, CancellationToken t = default) => entry.StreamAsync(r, t);
     public ValueTask InvokeTyped<TSink>(Relay5 r, TSink sink, CancellationToken t = default) where TSink : Z.IStreamSink<int> => entry.StreamSource(r, t).ConsumeAsync(sink);
     [Benchmark]
     public async ValueTask<int> FullTyped()
@@ -415,7 +286,7 @@ public class ZendiatorStructUpstreamRelay5
         return typedSink.First;
     }
     [Benchmark] public IAsyncEnumerable<int> Creation() => Invoke(request);
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> Full()
     {
         int sum = 0;
@@ -429,7 +300,7 @@ public class ZendiatorStructUpstreamRelay5
         await using var e = Invoke(request).GetAsyncEnumerator();
         return await e.MoveNextAsync();
     }
-    [Benchmark]
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public async ValueTask<int> EarlyBreak()
     {
         await foreach (var item in Invoke(request).ConfigureAwait(false))

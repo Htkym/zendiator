@@ -7,7 +7,7 @@ namespace Competitive;
 // Include this file in HPeerComparison with the shared reviewed HWork gate overlay.
 // HWork.Before preserves request identity. The parameterless Foundatio continuation
 // cannot forward a replacement request; this is not a general request-transform adapter.
-[F.Handler(Lifetime = F.MediatorLifetime.Transient)]
+[F.Handler(Lifetime = F.MediatorLifetime.Scoped)]
 [F.UseMiddleware(typeof(HFoundatioHook1Middleware))]
 [F.UseMiddleware(typeof(HFoundatioHook2Middleware))]
 [F.UseMiddleware(typeof(HFoundatioHook3Middleware))]
@@ -22,7 +22,7 @@ public sealed class HFoundatioHandler : IDisposable
     public ValueTask<int> HandleAsync(HRequest request, CancellationToken token) => work.Handle(this, request, token);
     public void Dispose() => work.Release("Handler", this);
 }
-[F.Middleware(1, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Transient)]
+[F.Middleware(1, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Scoped)]
 public sealed class HFoundatioHook1Middleware : IDisposable
 {
     private readonly HWork work;
@@ -67,7 +67,7 @@ public sealed class HFoundatioHook1Middleware : IDisposable
     }
     public void Dispose() => work.Release("Hook1", this);
 }
-[F.Middleware(2, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Transient)]
+[F.Middleware(2, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Scoped)]
 public sealed class HFoundatioHook2Middleware : IDisposable
 {
     private readonly HWork work;
@@ -112,7 +112,7 @@ public sealed class HFoundatioHook2Middleware : IDisposable
     }
     public void Dispose() => work.Release("Hook2", this);
 }
-[F.Middleware(3, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Transient)]
+[F.Middleware(3, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Scoped)]
 public sealed class HFoundatioHook3Middleware : IDisposable
 {
     private readonly HWork work;

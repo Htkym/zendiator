@@ -72,8 +72,8 @@ internal static class HPeerValidation
                     {
                         var registrations = descriptors.Where(descriptor => descriptor.ServiceType == type ||
                             (descriptor.IsKeyedService ? descriptor.KeyedImplementationType : descriptor.ImplementationType) == type).ToArray();
-                        Check(registrations.Length != 0 && registrations.All(descriptor => descriptor.Lifetime == ServiceLifetime.Transient),
-                            peer + " receiver must have explicit Transient registration: " + type.FullName);
+                        Check(registrations.Length != 0 && registrations.All(descriptor => descriptor.Lifetime == ServiceLifetime.Scoped),
+                            peer + " receiver must have explicit Scoped registration: " + type.FullName);
                     }
 
                     // Match benchmark setup: compile and warm the provider graph, not the fresh target scope.
@@ -139,6 +139,9 @@ internal static class HPeerValidation
                                 peer + " successful ordered work differs");
                             Check(work.Handled.Count == 1, peer + " handler invocation count differs");
                         }
+                        if (endpoint == "WarmSend")
+                            Check(work.Created.Count == createdBeforeOperation,
+                                peer + " constructed another scoped receiver on warm send");
                         Check(work.Released.Count == 0, peer + " disposed a borrowed receiver before target scope disposal");
                         Check(work.Created.Any(value => value.Role == "Hook1"), peer + " did not record the outer receiver activation");
                         Check(work.Created.All(value => receiverServiceTypes.Contains(value.Receiver.GetType())),
@@ -161,7 +164,7 @@ internal static class HPeerValidation
                             error,
                             entryType = entryType.FullName,
                             entryLifetime = entryDescriptor!.Lifetime.ToString(),
-                            declaredTransientReceiverTypes = receiverServiceTypes.Select(type => type.FullName).ToArray(),
+                            declaredScopedReceiverTypes = receiverServiceTypes.Select(type => type.FullName).ToArray(),
                             providerGraphWarmupCompleted = true,
                             scopeCreatedBeforeMediatorAndReceiverResolution = true,
                             createdByEntryResolution,
@@ -304,7 +307,7 @@ internal static class HPeerValidation
             disposalPolicy = "Proposed observation only: non-DispatchR exactly once; DispatchR requires exactly one activation of each logical receiver, the same outer Hook1 disposed twice and every other receiver once. No comparison admission is implied.",
             parentReviewRequired = selectedPeers.Contains("DispatchR", StringComparer.Ordinal),
             comparisonAdmissionApproved = false,
-            meaning = "Common ordered work and callbacks through each native Scoped public entry; receiver activation timing and Transient reuse are observed rather than normalized.",
+            meaning = "All peers use scoped receivers. Traces record when the mediator resolves them.",
             firstSendBoundary = "Provider graph startup, target scope creation and disposal are excluded; target mediator and receiver resolution are included.",
             failureBoundary = "Cold legal outer Hook failure: before:1, error:1, finally:1, no handler execution. Native activation counts may differ.",
             warmBoundary = "Each native entry is resolved once in the target scope; first and followup receiver identities/counts are reported, not forced equal between libraries."
