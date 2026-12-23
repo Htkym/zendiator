@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.0
+
+- Default and named registrations now generate the same typed API. Both support assembly scanning, synchronous and asynchronous requests, streams and notifications.
+- Replace the v1 hook, wrapper and session contracts with lifecycle methods on `[Middleware]` types or the typed continuation interfaces. Migration actions are available in Zendiator.CodeFixes.
+- Response unions support validation without exceptions. C# 15 input unions cover synchronous and asynchronous requests, streams and notifications.
+- The generator closes generic middleware for value types, shares eligible stateless services and produces pooled cursors for supported stream iterators.
+- Add generated POST endpoints with Zendiator.AspNetCore and test a handler with Zendiator.Testing. The runtime also supports bounded object dispatch, outbox JSON metadata, tracing, metrics, logging and execution plans.
+
+[Breaking changes and migration](docs/upgrading.md) · [Release notes](docs/release/2.0.0-release-notes.md) · [Measurements](docs/benchmarks/2.0.0/report.md)
+
 ## 1.1.0
 
 - Named compositions can register a C# 15 request union on .NET 11 and dispatch each case through its existing typed asynchronous route.

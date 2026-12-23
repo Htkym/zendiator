@@ -1,51 +1,36 @@
-# Upgrading Zendiator to 1.1.0
+# Upgrade to Zendiator 2.0
 
-[日本語](upgrading.ja.md)
+[日本語](upgrading.ja.md) · [Start a new project](getting-started.md)
 
-From 1.0.1, update the packages together and rebuild the consuming projects. Existing .NET 10 and C# 14 applications can keep their request definitions. [Named request union dispatch](../samples/Zendiator.Sample.RequestUnions/) uses .NET 11 and C# 15.
+Version 2 changes the public API and the generated interface. Rebuild the contracts, handlers and consuming applications together. Packages from the same major and minor release can differ in patch version. Keep the source generator and runtime together by referencing `Zendiator` in the registration project.
 
-If you use 1.0.0, update your Zendiator packages together and rebuild. The generated mediator now defaults to `ClosedServiceCacheMode.Auto`. Set `ClosedServiceCache` to `ClosedServiceCacheMode.Inline` on the composition marker if you need the previous cache layout. [Cache modes](release/known-limitations.md#dependency-capture-and-lifetime)
+## Replace registrations
 
-If you use 0.7.0, keep your request and handler definitions. The DI lifetime rules are the same in 0.7.0 and 1.0.0. The changes you may see when upgrading are a build error for mismatched packages, a diagnostic for registration delegates, and a fix for Stream middleware that returns a decorated cursor.
+| In 1.x | In 2.0 |
+| --- | --- |
+| `using Zendiator.DependencyInjection` | `using Zendiator` |
+| Assembly configuration or `Handlers<T>(DispatchFamily..., typeof(...))` | `c.ScanHandlers<Marker>()` or `c.AddHandler<HandlerType>()` |
+| `Pipeline<...>`, `Stage.Hook` and `Stage.Wrapper` | `c.UseMiddleware<T>()`, `[UseMiddleware<T>]` or `c.AddOpenMiddleware(typeof(Stage<,>))` |
+| Empty stream pipeline declaration | Register the stream handler. |
+| Separate hook contracts | Add `[Middleware]` and implement only the lifecycle methods you need. |
+| Wrapper contracts | Use `IMiddleware<TRequest,TResponse>` or `ISyncMiddleware<TRequest,TResponse>`. Constrain the struct continuation to `IContinuation` or `ISyncContinuation` with the same arguments. |
+| Separate session factories | Return state from Before. Accept that state in After or Finally. The pipeline releases disposable state. |
 
-## Update the packages together
+Use the same registration lambda for `AddZendiator` and `AddZendiator<TModule>`. For `Orders.Billing`, resolve `Orders.Generated.Billing.IZendiator`. The default type is `Zendiator.IZendiator`. A composition can expose Send, SendAsync, SendAll, SendAllAsync, StreamAsync, Publish and PublishAsync according to the registered contracts.
 
-Update the project that registers Zendiator, then update any project that explicitly references `Zendiator.Abstractions`. Replace the paths below with your project paths. If you manage versions centrally, update both entries there.
+Install the optional `Zendiator.CodeFixes` package as a private development dependency. Review the ZEN2002 preview before applying Fix All to the solution. The transformation covers recognized hook and wrapper contracts, including supported forwarding stream wrappers. Port custom acquisition, ownership and control flow explicitly. ZEN0035 adds an attribute to an existing handler. ZEN2001 can create a missing handler skeleton. Supply the implementation and register the handler when using explicit selection.
 
-```shell
-dotnet add App/App.csproj package Zendiator --version 1.1.0
-dotnet add Contracts/Contracts.csproj package Zendiator.Abstractions --version 1.1.0
-dotnet build App/App.csproj
-```
+## Check service lifetime
 
-An application referencing only `Zendiator` receives Abstractions as a dependency. In an ordinary PackageReference build, resolving different versions of the two packages reports an error. Align the references across the solution and restore again. If you installed the optional `Zendiator.CodeFixes` package, update it to the matching version and keep `PrivateAssets="all"`.
+Stateless, non-disposable classes with safe constructors can share an instance. A fully shareable composition defaults to a singleton mediator. A scoped dependency or an explicitly transient service makes the default mediator scoped. Register custom instances and factories before calling AddZendiator. DI owns the lifetime and disposal of those instances under its normal rules. Explicitly set `[Handler(Lifetime = ServiceLifetime.Transient)]` or the corresponding Middleware attribute if each call needs a fresh object.
 
-## DI registration
+A stateless promotion is a structural check. If constructor side effects or mutable static state require a particular lifetime, declare it. Auto uses inline slots for up to eight cacheable services. For larger compositions it keeps the first resolved service inline and allocates blocks only for additional services. Resolving a second service creates an index and the required four-slot block. Explicit Inline and LazyBlocks remain available on the marker attribute. Scoped routes must finish before the scope is disposed.
 
-Existing calls to `services.AddZendiator<App>(...)` continue to work. A conditional call such as `getServices()?.AddZendiator<App>(...)` evaluates the receiver once and skips registration when it returns null. The fully qualified static call is also supported.
+## Check observable behavior
 
-If you assigned `ZendiatorServiceCollectionExtensions.AddZendiator<App>` directly to a delegate, [ZEN0020](diagnostics/configuration.md#zen0020) now points to that assignment at build time. Pass a lambda or a helper method that makes the direct registration call. This example uses the request and handler from the [MediatR migration example](migrating-from-mediatr.md).
+- Subscriber order follows HandlerOrder and then the fully qualified handler type. Publish calls synchronous handlers. PublishAsync includes synchronous and asynchronous handlers and supports all three strategies. The call's `strategy:` argument overrides `[Notification(Strategy = ...)]`, which overrides the composition default. Stop on first error is the default. Continue-and-aggregate invokes the remaining handlers. ParallelWhenAll starts each asynchronous operation before joining them.
+- Register a disjoint union of requests with `RequestUnion<T>()`, or notifications with `NotificationUnion<T>()`. Every case needs a route in the same family with a compatible return type. Empty request unions fail before callbacks run. A nullable error returned by Before must appear in the response union. Use `UnionOutcome<T>` to express this explicitly.
+- Bounded object dispatch recognizes registered request types. `TrySendAsync(value, out var pending, token)` returns false for unknown types. `SendObjectAsync` throws an ArgumentException for them. Consume each successful operation once.
+- Stream enumerators own a pooled cursor until disposal. Await every move and disposal. See [stream ownership](streaming.md) and [runtime limits](release/known-limitations.md).
 
-```csharp
-Action<IServiceCollection> register = collection =>
-    collection.AddZendiator<App>(c =>
-        c.Handlers<Greet>(DispatchFamily.SendAsync, typeof(GreetHandler)));
-
-register(services);
-```
-
-## Streams and disposal
-
-Keep calling `mediator.StreamAsync(request, token)` and consuming the result with `await foreach`. Your middleware can return `next.OpenAsync(request, token)` directly, store the operation in a local variable before returning, or return a different cursor. Zendiator checks the actual cursor and effective token to decide whether it can read directly from upstream. When a middleware returns a decorator, the consumer observes its item handling and disposal.
-
-Keep the DI scope alive until enumeration and disposal finish, including when you stop after the first item. When operating an enumerator manually, await a pending `MoveNextAsync` before calling `DisposeAsync`. If middleware reopens an upstream, the previous cursor must first reach normal end of stream and finish cleanup. [Streams](streaming.md)
-
-## When updating from an earlier 0.x release
-
-| Version you use | What to check |
-|---|---|
-| 0.6.x or earlier | Since 0.7.0, eligible closed `SendAsync` routes with synchronous Before hooks construct all their receivers before the first hook runs. A failing outer hook can leave a downstream handler constructed but unused. Check constructors with side effects. Different routes can capture different Transients. Register a service as Scoped or Singleton if it needs a shared identity. |
-| 0.5.x | Replace `[ZendiatorHandler]` with `[Handler]`. Standard `IStreamMiddleware<TRequest,TItem>` now exposes typed `OpenAsync<TNext>`. Existing implementations of the interface-upstream overload still work. If you call a typed-only implementation directly with an interface-typed upstream, call it through `IStreamMiddleware<TRequest,TItem>` to use the adapter. |
-| 0.4.x or earlier | For Streams, implement `IStreamHandler<TRequest,TItem>.Handle` to return an async enumerable, or `IStreamSourceHandler<TRequest,TItem,TCursor>.OpenAsync` for a named cursor. Declare your handler and stages explicitly for a named composition. To run preprocessing before the source opens, use `IAsyncStreamBefore<TRequest>` and register it with `StreamBefore`. |
-
-Validation that used to run synchronously when calling `StreamAsync` in 0.4.x can now run on the first `MoveNextAsync` when using `StreamBefore`. Put error handling around enumeration as well as the call. Send handlers that return `ValueTask` can fail synchronously during resolution or a callback, so keep the call and its `await` together inside `try`. A mediator reuses captured receivers, including Transients. Check repeated sends and retries if an older application expects a new handler for every call. [Compatibility and lifetimes](release/known-limitations.md)
+Rebuild with compiler output enabled if you inspect generated C#. Enable `ZendiatorEmitExecutionPlan` to review actual route order and lifetime decisions. See [diagnostics](diagnostics/configuration.md).

@@ -2,7 +2,7 @@
 
 A custom cursor whose `MoveNextAsync` suspends can opt into .NET's pooling async `ValueTask` builder for a private helper method. The pooled object belongs to the asynchronous operation. Each enumeration still needs its own cursor. Ordinary `async IAsyncEnumerable<T>` handlers can use the [Stream API](streaming.md) directly.
 
-This feature is experimental. Its accepted method bodies and diagnostics may change within 1.x.
+This feature is experimental. Its accepted method bodies and diagnostics may change within 2.x.
 
 ## Mark a producer method
 
