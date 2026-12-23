@@ -36,12 +36,26 @@ internal static class UnionDiscovery
             return false;
         var normalized = Normalize(request);
         return cases.Any(item => Normalize(item) == normalized);
-
-        static bool NeedsNormalization(string name) => name.IndexOf('(') >= 0 || name.IndexOf("dynamic", StringComparison.Ordinal) >= 0;
-        static string Normalize(string name) => NeedsNormalization(name)
-            ? new CaseRewriter().Visit(SyntaxFactory.ParseTypeName(name))!.ToString()
-            : name;
     }
+
+    internal static bool EquivalentResults(IEnumerable<string> results)
+    {
+        using var types = results.GetEnumerator();
+        if (!types.MoveNext())
+            return false;
+        var first = types.Current;
+        string? normalized = null;
+        while (types.MoveNext())
+            if (types.Current != first && Normalize(types.Current) != (normalized ??= Normalize(first)))
+                return false;
+        return true;
+    }
+
+    private static bool NeedsNormalization(string name) => name.IndexOf('(') >= 0 || name.IndexOf("dynamic", StringComparison.Ordinal) >= 0;
+
+    private static string Normalize(string name) => NeedsNormalization(name)
+        ? new CaseRewriter().Visit(SyntaxFactory.ParseTypeName(name))!.ToString()
+        : name;
 
     private sealed class CaseRewriter : CSharpSyntaxRewriter
     {
@@ -49,7 +63,7 @@ internal static class UnionDiscovery
             base.VisitTupleElement(node.WithIdentifier(default).WithType(node.Type.WithoutTrailingTrivia()));
 
         public override SyntaxNode? VisitIdentifierName(IdentifierNameSyntax node) =>
-            node.Identifier.Text == "dynamic"
+            node.Identifier.Text == "dynamic" && node.Parent is not (QualifiedNameSyntax or AliasQualifiedNameSyntax)
                 ? SyntaxFactory.PredefinedType(SyntaxFactory.Token(SyntaxKind.ObjectKeyword)).WithTriviaFrom(node)
                 : base.VisitIdentifierName(node);
     }
