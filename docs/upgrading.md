@@ -24,6 +24,8 @@ Install the optional `Zendiator.CodeFixes` package as a private development depe
 
 Stateless, non-disposable classes with safe constructors can share an instance. A fully shareable composition defaults to a singleton mediator. A scoped dependency or an explicitly transient service makes the default mediator scoped. Register custom instances and factories before calling AddZendiator. DI owns the lifetime and disposal of those instances under its normal rules. Explicitly set `[Handler(Lifetime = ServiceLifetime.Transient)]` or the corresponding Middleware attribute if each call needs a fresh object.
 
+For each matching route the generator registers the closed middleware type once, preserving any existing registration. With default registration, resolving a stateless middleware from DI returns the same instance the generated pipeline uses.
+
 A stateless promotion is a structural check. If constructor side effects or mutable static state require a particular lifetime, declare it. Auto uses inline slots for up to eight cacheable services. For larger compositions it keeps the first resolved service inline and allocates blocks only for additional services. Resolving a second service creates an index and the required four-slot block. Explicit Inline and LazyBlocks remain available on the marker attribute. Scoped routes must finish before the scope is disposed.
 
 ## Check observable behavior

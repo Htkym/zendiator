@@ -76,11 +76,16 @@ public sealed class DoWorkHandler : IRequestHandler<DoWork>
     }
 }
 
-[Middleware(Lifetime = ServiceLifetime.Scoped)]
+[Middleware]
 public sealed class LogBehavior<TRequest, TResponse> where TRequest : IRequest<TResponse>
 {
     public static int Calls;
-    public void Before(in TRequest request) => Calls++;
+    public static LogBehavior<TRequest, TResponse>? Last;
+    public void Before(in TRequest request)
+    {
+        Calls++;
+        Last = this;
+    }
 }
 
 public sealed record GetById<T>(string Id) : IRequest<string>;
@@ -250,7 +255,9 @@ public static class Program
 
         var typedValue = await mediator.SendAsync(new ValuePing(21));
         var dynamicValue = await mediator.SendObjectAsync(new ValuePing(22));
+        var closed = scope.ServiceProvider.GetServices<LogBehavior<ValuePing, int>>().Single();
         Check("AOT03V", typedValue == 42 && dynamicValue is 44 && LogBehavior<ValuePing, int>.Calls == 2 &&
+            ReferenceEquals(closed, LogBehavior<ValuePing, int>.Last) &&
             !mediator.TrySendAsync(new object(), out _), $"struct={typedValue},dynamic={dynamicValue}");
 
         await mediator.SendAsync(new DoWork());

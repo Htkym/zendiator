@@ -147,7 +147,7 @@ internal sealed partial class Fusion(Composition composition)
         DynamicDispatch();
         var visibility = _routes.All(r => r.Request.IsPublic) ? "public" : "internal";
         var publishes = _routes.Any(r => r.Publish && r.Request.Strategy == null);
-        var shareable = _services.Any(s => s.Shared && s.Dependencies.Count == 0);
+        var shareable = _services.Any(s => s.Shared);
         var ns = composition.Namespace;
         var name = ns.Replace('.', '_');
         var shims = new StringBuilder();
@@ -295,18 +295,25 @@ internal sealed partial class Fusion(Composition composition)
             constraint == route.Result || route.Handlers.Any(h => h.ResultTraits.Contains(constraint));
     });
 
-    private readonly HashSet<string> _dependencies = new();
+    private readonly Dictionary<string, string> _shared = new();
 
-    private void RegisterShared(Service service)
+    private string RegisterShared(Service service)
     {
-        if (!_dependencies.Add(service.Type))
-            return;
-        foreach (var child in service.Children)
-            RegisterShared(child);
+        var type = service.Type;
+        if (_shared.TryGetValue(type, out var instance))
+            return instance;
+        if (service.Children.Count == 0)
+        {
+            _register.AppendLine($"r.Stateless<{type}>();");
+            return _shared[type] = $"Shared<{type}>.Instance";
+        }
+        var arguments = string.Join(", ", service.Children.Select(RegisterShared));
+        var holder = $"Shared{_shared.Count}";
+        _fields.AppendLine($"private static class {holder} {{ internal static readonly {type} Instance = new({arguments}); }}");
         var parameters = string.Join(", ", service.Children.Select(c => $"sp.GetRequiredService<{c.Type}>()"));
-        var factory = service.Children.Count == 0 ? $"Shared<{service.Type}>.Instance" : $"new {service.Type}({parameters})";
         var types = string.Concat(service.Children.Select(c => $", typeof({c.Type})"));
-        _register.AppendLine($"r.AddShared<{service.Type}>(static sp => {factory}{types});");
+        _register.AppendLine($"r.AddShared<{type}>(static _ => {holder}.Instance, static sp => new {type}({parameters}){types});");
+        return _shared[type] = $"{holder}.Instance";
     }
 
     private void Register(Service service)
@@ -318,8 +325,6 @@ internal sealed partial class Fusion(Composition composition)
         var lifetime = service.ExplicitLifetime ? $"(ServiceLifetime){service.Lifetime}" : "options.Lifetime ?? ServiceLifetime.Scoped";
         if (service.Boxed)
             _register.AppendLine($"r.AddValue<{type}>({lifetime}, static sp => new {type}({dependencies}));");
-        else if (service.Shared && service.Dependencies.Count == 0)
-            _register.AppendLine($"r.Stateless<{type}>();");
         else if (service.Shared)
             RegisterShared(service);
         else
@@ -343,8 +348,9 @@ internal sealed partial class Fusion(Composition composition)
             return type;
         if (service.Boxed)
             return $"{owner}_sp.GetRequiredService(typeof({type}))";
-        if (service.Shared && service.Dependencies.Count == 0)
-            return $"{owner}Get<{type}>()";
+        if (service.Shared)
+            return service.Dependencies.Count == 0 ? $"{owner}Get<{type}>()" :
+                $"({owner}_overrides?.Contains(typeof({type})) == true ? {owner}_sp.GetRequiredService<{type}>() : {_shared[type]})";
         if (!_slots.TryGetValue(type, out var index))
             return $"{owner}_sp.GetRequiredService<{type}>()";
         return _blocks ? $"{owner}_blocks.GetOrResolve<{type}>({index})" :

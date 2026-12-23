@@ -16,19 +16,33 @@ public static class ZendiatorRuntime
         public static readonly T Instance = new();
     }
 
-    public sealed class Registration(IServiceCollection services)
+    private static class SharedRegistration<T> where T : new()
     {
-        private readonly Dictionary<Type, ServiceDescriptor> _existing = services
-            .Where(d => !d.IsKeyedService)
-            .GroupBy(d => d.ServiceType)
-            .ToDictionary(g => g.Key, g => g.Last());
+        internal static readonly ServiceDescriptor Descriptor = ServiceDescriptor.Singleton(typeof(T), static _ => Shared<T>.Instance!);
+    }
+
+    public sealed class Registration
+    {
+        private readonly IServiceCollection _services;
+        private readonly Dictionary<Type, ServiceDescriptor> _existing;
         private HashSet<Type>? _transients;
         private HashSet<Type>? _overrides;
         private bool _scoped;
 
-        public void Stateless<T>()
+        public Registration(IServiceCollection services)
         {
-            if (_existing.TryGetValue(typeof(T), out var descriptor))
+            _services = services;
+            _existing = new(services.Count);
+            foreach (var descriptor in services)
+                if (!descriptor.IsKeyedService)
+                    _existing[descriptor.ServiceType] = descriptor;
+        }
+
+        public void Stateless<T>() where T : new()
+        {
+            if (!_existing.TryGetValue(typeof(T), out var descriptor))
+                _services.Add(_existing[typeof(T)] = SharedRegistration<T>.Descriptor);
+            else if (descriptor != SharedRegistration<T>.Descriptor)
             {
                 (_overrides ??= []).Add(typeof(T));
                 Track(typeof(T), descriptor.Lifetime);
@@ -40,7 +54,7 @@ public static class ZendiatorRuntime
         public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] T>(
             ServiceLifetime lifetime, Func<IServiceProvider, T> create, params ReadOnlySpan<Type> dependencies) where T : class
         {
-            if (RuntimeFeature.IsDynamicCodeCompiled && services is ServiceCollection && AllInstances(dependencies))
+            if (RuntimeFeature.IsDynamicCodeCompiled && _services is ServiceCollection && AllInstances(dependencies))
                 Add(typeof(T), lifetime, create, typeof(T));
             else
                 Add(typeof(T), lifetime, create);
@@ -57,13 +71,20 @@ public static class ZendiatorRuntime
         public void AddValue<T>(ServiceLifetime lifetime, Func<IServiceProvider, object> create) where T : struct =>
             Add(typeof(T), lifetime, create);
 
-        public void AddShared<T>(Func<IServiceProvider, object> create, params Type[] dependencies)
+        public void AddShared<T>(Func<IServiceProvider, object> shared, Func<IServiceProvider, object> create,
+            params ReadOnlySpan<Type> dependencies)
         {
             var lifetime = ServiceLifetime.Singleton;
+            var custom = _existing.ContainsKey(typeof(T));
             foreach (var dependency in dependencies)
+            {
+                custom |= _overrides?.Contains(dependency) == true;
                 if (_existing[dependency].Lifetime > lifetime)
                     lifetime = _existing[dependency].Lifetime;
-            Add(typeof(T), lifetime, create);
+            }
+            if (custom)
+                (_overrides ??= []).Add(typeof(T));
+            Add(typeof(T), lifetime, custom ? create : shared);
         }
 
         private void Add(Type type, ServiceLifetime lifetime, Func<IServiceProvider, object> create,
@@ -72,7 +93,7 @@ public static class ZendiatorRuntime
             if (_existing.TryGetValue(type, out var existing))
                 lifetime = existing.Lifetime;
             else
-                services.Add(_existing[type] = implementation == null ? new ServiceDescriptor(type, create, lifetime) :
+                _services.Add(_existing[type] = implementation == null ? new ServiceDescriptor(type, create, lifetime) :
                     new ServiceDescriptor(type, implementation, lifetime));
             Track(type, lifetime);
         }
@@ -93,9 +114,9 @@ public static class ZendiatorRuntime
                 throw new InvalidOperationException("A singleton mediator cannot capture scoped services.");
             var shared = _overrides;
             var transient = _transients;
-            services.Add(new ServiceDescriptor(typeof(T), sp => create(sp, shared, transient),
+            _services.Add(new ServiceDescriptor(typeof(T), sp => create(sp, shared, transient),
                 lifetime ?? (_scoped ? ServiceLifetime.Scoped : ServiceLifetime.Singleton)));
-            return services;
+            return _services;
         }
     }
 

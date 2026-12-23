@@ -30,10 +30,12 @@ public sealed class Triple : IRequestHandler<Other, int>, ISyncRequestHandler<Ot
 [Middleware]
 public sealed class Increment<R, T> where R : ITracked
 {
-    public T After(R request, T response) => response;
-    public void Before(in R request)
+    public static Increment<R, T>? Last
     {
+        get; private set;
     }
+    public T After(R request, T response) => response;
+    public void Before(in R request) => Last = this;
 }
 
 public sealed record ValidationFailed(int Value);
@@ -69,11 +71,15 @@ public sealed class Numbers : IStreamHandler<Range, int>
 
 public class DispatchTests
 {
-    [Fact]
-    public async Task Named_and_default_compositions_share_typed_dispatch()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Named_and_default_compositions_share_typed_dispatch(bool custom)
     {
         var token = TestContext.Current.CancellationToken;
         var services = new ServiceCollection();
+        if (custom)
+            services.AddScoped<Increment<Query, int>>();
         services.AddZendiator<App>(c =>
         {
             c.ScanHandlers<App>();
@@ -85,17 +91,26 @@ public class DispatchTests
         {
             c.AddHandler<Double>();
             c.AddHandler<Triple>();
+            c.AddOpenMiddleware(typeof(Increment<,>));
             c.RequestUnion<Both>();
         });
         await using var provider = services.BuildServiceProvider(validateScopes: true);
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<Generated.App.IZendiator>();
         var other = scope.ServiceProvider.GetRequiredService<IZendiator>();
+        var middleware = Assert.Single(scope.ServiceProvider.GetServices<Increment<Query, int>>());
         Assert.Equal(6, mediator.Send(new Query(3), token));
+        Assert.Same(middleware, Increment<Query, int>.Last);
         Assert.Equal(8, await mediator.SendAsync(new Query(4), token));
         Assert.Equal(9, mediator.Send(new Both(new Other(3)), token));
         Assert.Equal(8, await other.SendAsync(new Both(new Query(4)), token));
+        Assert.Same(middleware, Increment<Query, int>.Last);
         Assert.Equal(6, other.Send(new Both(new Other(2)), token));
+        await using var second = provider.CreateAsyncScope();
+        var next = second.ServiceProvider.GetRequiredService<Increment<Query, int>>();
+        Assert.Equal(!custom, ReferenceEquals(middleware, next));
+        Assert.Equal(6, second.ServiceProvider.GetRequiredService<IZendiator>().Send(new Query(3), token));
+        Assert.Same(next, Increment<Query, int>.Last);
         Assert.Equal(8, await mediator.SendObjectAsync(new Query(4), token));
         Assert.False(mediator.TrySendAsync("unknown", out _, token));
         Assert.IsType<Created>((await mediator.SendAsync(new Command(1), token)).Value);
