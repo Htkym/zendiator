@@ -232,7 +232,7 @@ public sealed class Broken
             . "$PSScriptRoot/Initialize-NativeToolchain.ps1"
             $nativeFlags += '-p:IlcUseEnvironmentalTools=true'
         }
-        dotnet publish "$WorkingDir/host/host.csproj" -c Release -r $rid -p:PublishAot=true --self-contained @nativeFlags `
+        dotnet publish "$WorkingDir/host/host.csproj" -c Release -r $rid -p:PublishAot=true --self-contained --disable-build-servers @nativeFlags `
             "-p:RestoreConfigFile=$WorkingDir/NuGet.Config" -o "$WorkingDir/native" -v minimal
         if ($LASTEXITCODE -ne 0) { throw "AOT publish failed" }
         $native = if ($IsWindows) { "$WorkingDir/native/host.exe" } else { "$WorkingDir/native/host" }

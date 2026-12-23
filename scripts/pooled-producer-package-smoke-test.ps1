@@ -248,7 +248,7 @@ try {
             . "$PSScriptRoot/Initialize-NativeToolchain.ps1"
             $nativeProperties += '-p:IlcUseEnvironmentalTools=true'
         }
-        dotnet publish $project -c Release -r $rid -p:PublishAot=true --self-contained --configfile $config @nativeProperties `
+        dotnet publish $project -c Release -r $rid -p:PublishAot=true --self-contained --disable-build-servers --configfile $config @nativeProperties `
             -p:CompilerGeneratedFilesOutputPath=obj/generated/native -o (Join-Path $WorkingDir 'native') -v minimal 2>&1 |
             Tee-Object (Join-Path $OutDir 'native-publish.log')
         if ($LASTEXITCODE -ne 0) { throw 'Pooled producer Native AOT publish failed.' }

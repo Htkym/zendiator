@@ -374,7 +374,7 @@ try {
     foreach ($app in $apps) {
         $project = "$WorkingDir/$app/$app.csproj"
         $nativeDir = "$WorkingDir/$app/native"
-        dotnet publish $project -c Release -r $rid -p:PublishAot=true --self-contained --configfile $config @nativeProperties -o $nativeDir -v minimal 2>&1 |
+        dotnet publish $project -c Release -r $rid -p:PublishAot=true --self-contained --disable-build-servers --configfile $config @nativeProperties -o $nativeDir -v minimal 2>&1 |
             Tee-Object "$OutDir/$app-publish.log"
         if ($LASTEXITCODE -ne 0) { throw "$app AOT publish failed." }
         $executable = if ($IsWindows) { "$app.exe" } else { $app }
