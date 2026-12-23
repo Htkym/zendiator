@@ -50,6 +50,8 @@ internal sealed partial class Fusion(Composition composition)
     {
         var fusion = new Fusion(group[0]);
         fusion.Build(group);
+        if (fusion._issues.Any(issue => issue.Id != "ZEN2100"))
+            fusion._files.Clear();
         return new(new(fusion._files), new(fusion._issues));
     }
 
@@ -58,6 +60,8 @@ internal sealed partial class Fusion(Composition composition)
 
     private void Build(Composition[] group)
     {
+        if (composition.Cache is < 0 or > 2)
+            Reject("Invalid ClosedServiceCache setting.");
         foreach (var item in group)
         {
             _issues.AddRange(item.Issues);
@@ -96,8 +100,13 @@ internal sealed partial class Fusion(Composition composition)
             if (composition.Plan)
                 Describe(route);
         }
-        foreach (var union in composition.Unions)
-            EmitUnion(union);
+        foreach (var union in composition.Unions.GroupBy(u => u.Type))
+        {
+            if (union.Count() != 1 || _routes.Any(r => r.Request.Type == union.Key))
+                Reject($"Union {union.Key} conflicts with an existing registration.");
+            else
+                EmitUnion(union.Single());
+        }
         DynamicDispatch();
         if (composition.Plan)
             EmitPlan();

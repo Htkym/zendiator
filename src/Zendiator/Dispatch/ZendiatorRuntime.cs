@@ -5,6 +5,8 @@ namespace Zendiator;
 
 public static class ZendiatorRuntime
 {
+    public static ArgumentException UnknownRequest() => new("Unknown request type.", "request");
+
     public static class Shared<T> where T : new()
     {
         public static readonly T Instance = new();

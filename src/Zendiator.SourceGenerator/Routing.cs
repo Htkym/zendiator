@@ -39,8 +39,8 @@ internal sealed partial class Fusion
         {
             if (union.Notification && family.Key is not (Family.Publish or Family.PublishAsync))
                 continue;
-            var matches = family.Where(r => union.Cases.Contains(r.Request.Type)).ToArray();
-            if (matches.Length != union.Cases.Count || matches.Select(r => r.Return).Distinct().Count() != 1)
+            var matches = family.Where(r => UnionDiscovery.Matches(union.Cases, r.Request.Type)).ToArray();
+            if (matches.Length != union.Cases.Count || !UnionDiscovery.EquivalentResults(matches.Select(r => r.Return)))
                 continue;
             if (matches.Any(r => matches.Any(other => r != other && r.Request.Matches(other.Request.Type))))
             {
@@ -51,15 +51,16 @@ internal sealed partial class Fusion
             var method = family.Key == Family.Stream ? "StreamAsync" : route.Method;
             var result = family.Key == Family.Stream ? $"IAsyncEnumerable<{route.Result}>" : route.Return;
             var strategy = route.Publish ? ", PublishStrategy? strategy = null" : "";
-            var signature = $"{result} {method}({(route.Async ? "" : "in ")}{union.Type} request, CancellationToken token = default{strategy})";
+            var parameter = union.Oblivious ? $"\n#nullable disable annotations\n{union.Type}\n#nullable enable annotations\n" : union.Type;
+            var signature = $"{result} {method}({(route.Async ? "" : "in ")}{parameter} request, CancellationToken token = default{strategy})";
             _api.AppendLine(signature + ";");
-            _body.AppendLine($"public {signature} {{ switch (request.Value) {{");
+            _body.AppendLine($"public {signature} {{ global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.ThrowIfEmpty(in request); switch (request.Value) {{");
             foreach (var match in matches)
             {
                 var call = $"{method}(value, token{(route.Publish ? ", strategy" : "")})";
                 _body.AppendLine($"case {match.Request.Type} value: " + (result == "void" ? call + "; return;" : "return " + call + ";"));
             }
-            _body.AppendLine("default: throw new ArgumentException(\"Expected a registered union case.\", nameof(request)); } }");
+            _body.AppendLine("default: throw global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.InvalidCase(); } }");
             found = true;
         }
         if (!found)
@@ -72,7 +73,7 @@ internal sealed partial class Fusion
             .GroupBy(r => r.Request.Type).Select(group => group.OrderByDescending(r => r.Async).First())
             .OrderByDescending(r => r.Request.Bases.Count).ToArray();
         var code = new StringBuilder();
-        code.AppendLine("public ValueTask<object?> SendObjectAsync(object request, CancellationToken token = default) => TrySendAsync(request, out var result, token) ? result : throw new ArgumentException(\"Unknown request type.\", nameof(request));");
+        code.AppendLine("public ValueTask<object?> SendObjectAsync(object request, CancellationToken token = default) => TrySendAsync(request, out var result, token) ? result : throw ZendiatorRuntime.UnknownRequest();");
         code.AppendLine("public bool TrySendAsync(object request, out ValueTask<object?> result, CancellationToken token = default) { switch (request) {");
         foreach (var route in types)
         {

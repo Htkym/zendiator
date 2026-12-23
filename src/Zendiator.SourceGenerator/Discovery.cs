@@ -15,7 +15,7 @@ internal static class Discovery
         .WithMiscellaneousOptions(SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions |
             SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
-    private static string Name(ITypeSymbol type)
+    internal static string Name(ITypeSymbol type)
     {
         if (type is ITypeParameterSymbol parameter)
             return parameter.Ordinal == 0 ? "$R" : "$T";
@@ -24,7 +24,7 @@ internal static class Discovery
             var prefix = named.ConstructUnboundGenericType().ToDisplayString(Format);
             return prefix.Substring(0, prefix.LastIndexOf('<')) + "<" + string.Join(",", named.TypeArguments.Select(Name)) + ">";
         }
-        return type.ToDisplayString(Format);
+        return UnionDiscovery.Display(type, Format);
     }
 
     private static bool HasParameter(ITypeSymbol type) => type is ITypeParameterSymbol ||
@@ -84,16 +84,16 @@ internal static class Discovery
         return new(traits);
     }
 
-    private static EquatableArray<string> Cases(ITypeSymbol type)
+    private static EquatableArray<string> ResponseCases(ITypeSymbol type, Compilation compilation)
     {
-        if (type is not INamedTypeSymbol named ||
-            !Implements(named, "System.Runtime.CompilerServices.IUnion") &&
-            !type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.UnionAttribute") &&
-            !named.DeclaringSyntaxReferences.Any(s => s.GetSyntax().GetFirstToken().Parent?.AncestorsAndSelf()
-                .OfType<TypeDeclarationSyntax>().Any(t => t.Keyword.ValueText == "union") == true))
+        if (type is not INamedTypeSymbol named || type.SpecialType != SpecialType.None)
+            return default;
+        var marker = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.UnionAttribute");
+        if (!type.GetAttributes().Any(a => marker != null && SymbolEqualityComparer.Default.Equals(a.AttributeClass, marker)) &&
+            !named.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is TypeDeclarationSyntax { Keyword.ValueText: "union" }))
             return default;
         return new(named.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public &&
-            c.Parameters.Length == 1 && c.Parameters[0].RefKind == RefKind.None)
+            c.Parameters.Length == 1 && c.Parameters[0].RefKind is RefKind.None or RefKind.In)
             .Select(c => Name(c.Parameters[0].Type)));
     }
 
@@ -160,7 +160,7 @@ internal static class Discovery
             if (Implements(request, "Zendiator.INotification"))
                 family = family == Family.Send ? Family.Publish : Family.PublishAsync;
             yield return new(MessageOf(request), family, Name(result), Activation(type, true), method.Name,
-                new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method)), Cases(result), 0, Traits(result),
+                new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method)), ResponseCases(result, compilation), 0, Traits(result),
                 Iterator: family == Family.Stream ? ConvertIterator(method, compilation, token) : null);
             yield break;
         }
@@ -185,7 +185,7 @@ internal static class Discovery
             var result = args.Length > 1 ? args[1] : compilation.GetSpecialType(SpecialType.System_Void);
             var order = Attribute(type, "HandlerOrder");
             yield return new(MessageOf(args[0]), family.Value, Name(result), Activation(type), member.Name,
-                new(member.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(type)), Cases(result),
+                new(member.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(type)), ResponseCases(result, compilation),
                 Option(order, "Order") ?? order?.ConstructorArguments.FirstOrDefault().Value as int? ?? 0,
                 Traits(result),
                 args.Length == 3 ? Name(args[2]) : null,
@@ -405,7 +405,8 @@ internal static class Discovery
                         notifications.Add(MessageOf(type));
                         break;
                     case "RequestUnion" or "NotificationUnion" when type != null:
-                        unions.Add(new(Name(type), Cases(type), method.Name == "NotificationUnion"));
+                        unions.Add(new(Name(type), UnionDiscovery.Cases(type, compilation), method.Name == "NotificationUnion",
+                            type.TypeArguments.Any(t => t.IsReferenceType && t.NullableAnnotation == NullableAnnotation.None)));
                         break;
                     case "UseOpenTelemetry":
                         telemetry = true;

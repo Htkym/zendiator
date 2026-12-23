@@ -49,7 +49,7 @@ internal sealed record Callback(string Name, bool Static, int Arity, EquatableAr
 
 internal sealed record Stage(Service Service, EquatableArray<Callback> Methods, string? Predicate,
     EquatableArray<string> Constraints, string? ConfigType = null, string? Config = null);
-internal sealed record Union(string Type, EquatableArray<string> Cases, bool Notification);
+internal sealed record Union(string Type, EquatableArray<string> Cases, bool Notification, bool Oblivious);
 internal sealed record Composition(string Namespace, string? Marker, int Cache, bool Plan, bool Telemetry,
     EquatableArray<Handler> Handlers, EquatableArray<Message> Notifications, EquatableArray<Stage> Stages,
     EquatableArray<Union> Unions, bool Scan, string Intercept, bool Extension, Issue Site, EquatableArray<Issue> Issues,
