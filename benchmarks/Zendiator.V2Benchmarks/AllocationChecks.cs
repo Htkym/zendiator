@@ -4,7 +4,7 @@ using Zendiator;
 namespace Probes;
 
 public sealed class Checks;
-public readonly record struct Page(int Count) : IStreamRequest<int>;
+public readonly record struct Page(int Count, int Offset = 0) : IStreamRequest<int>;
 public readonly record struct Number(int Value) : ISyncRequest<int>;
 
 [Notification(Strategy = PublishStrategy.ParallelWhenAll)]
@@ -45,6 +45,12 @@ public sealed class ValueStage<TRequest, TResult> where TRequest : struct, ISync
     public TResult After(TRequest request, TResult result) => result;
 }
 
+[Middleware]
+public sealed class OffsetPage
+{
+    public Page Before(Page request) => request with { Offset = request.Offset + 1 };
+}
+
 [Handler]
 public sealed class ReadPage : IStreamHandler<Page, int>
 {
@@ -54,7 +60,7 @@ public sealed class ReadPage : IStreamHandler<Page, int>
         {
             token.ThrowIfCancellationRequested();
             await Task.Yield();
-            yield return i;
+            yield return i + request.Offset;
         }
     }
 }
@@ -93,11 +99,12 @@ internal sealed class AllocationChecks : SynchronizationContext
 
     private int Read(Generated.Checks.IZendiator mediator, CancellationToken api, CancellationToken enumeration, bool early)
     {
-        var cursor = mediator.StreamAsync(new Page(16), api).WithCancellation(enumeration).GetAsyncEnumerator();
+        var count = early ? 16 : 1024;
+        var cursor = mediator.StreamAsync(new Page(count), api).WithCancellation(enumeration).GetAsyncEnumerator();
         var sum = 0;
         try
         {
-            for (var i = 0; i < 16; i++)
+            for (var i = 0; i < count; i++)
             {
                 SetSynchronizationContext(this);
                 if (!Resume(cursor.MoveNextAsync()))
@@ -133,8 +140,8 @@ internal sealed class AllocationChecks : SynchronizationContext
                 mediator.PublishAsync(pulse).GetAwaiter().GetResult();
                 return pulse.Count;
             }, 3);
-            Measure("stream-full-dual", () => Read(mediator, api.Token, enumeration.Token, false), 136);
-            Measure("stream-early-dual", () => Read(mediator, api.Token, enumeration.Token, true), 1);
+            Measure("stream-full-dual", () => Read(mediator, api.Token, enumeration.Token, false), 529_920);
+            Measure("stream-early-dual", () => Read(mediator, api.Token, enumeration.Token, true), 6);
         }
         finally
         {
@@ -153,7 +160,7 @@ internal sealed class AllocationChecks : SynchronizationContext
             sum += run();
         var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
         Console.WriteLine($"{name},{count},{sum},{bytes}");
-        if (sum != expected * count || bytes != 0)
+        if (sum != (long)expected * count || bytes != 0)
             throw new InvalidOperationException($"Unexpected result or allocation in {name}.");
     }
 }

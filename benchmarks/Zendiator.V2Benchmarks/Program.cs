@@ -9,6 +9,11 @@ Setup.Register(services);
 services.AddZendiator<Checks>(c =>
 {
     c.AddHandler<ReadPage>();
+    c.UseMiddleware<OffsetPage>();
+    c.UseMiddleware<OffsetPage>();
+    c.UseMiddleware<OffsetPage>();
+    c.UseMiddleware<OffsetPage>();
+    c.UseMiddleware<OffsetPage>();
     c.AddHandler<ReadNumber>();
     c.AddHandler<FirstObserver>();
     c.AddHandler<SecondObserver>();
@@ -150,6 +155,8 @@ foreach (var group in measurements.GroupBy(row => row.Round))
     if (allocation["scope-send"] != allocation["scope-only"] || allocation["scope-send"] > 128 ||
         allocation["scope-mediator"] - allocation["scope-handler"] > 64)
         throw new InvalidOperationException("Scope allocation exceeded the 151-route budget.");
+    if (allocation["union-reference"] != 0 || allocation["union-inline"] != 0 || allocation["telemetry-disabled"] != 0)
+        throw new InvalidOperationException("A non-boxing validation route allocated memory.");
 }
 Console.WriteLine("Case,Round,Count,MeanNs,TotalBytes,BytesPerOp");
 foreach (var row in measurements)

@@ -70,6 +70,9 @@ jobs:
       - name: Test
         run: dotnet test --solution Zendiator.slnx -c Release --no-build
 
+      - name: Check allocations across suspensions and dual-token streams
+        run: dotnet ./benchmarks/Zendiator.V2Benchmarks/bin/Release/net11.0/Zendiator.V2Benchmarks.dll --allocations
+
       - name: Validate use-case benchmark fixtures
         working-directory: benchmarks/Zendiator.UseCaseBenchmarks
         shell: pwsh
