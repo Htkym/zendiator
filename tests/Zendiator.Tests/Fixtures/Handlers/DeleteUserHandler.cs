@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class DeleteUserHandler(Trace trace) : IRequestHandler<DeleteUser>
 {
     public static List<int> Deleted { get; } = [];

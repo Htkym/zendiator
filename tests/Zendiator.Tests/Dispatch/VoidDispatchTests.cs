@@ -5,16 +5,6 @@ namespace Zendiator.Tests;
 
 public sealed class VoidDispatchTests
 {
-    private static ServiceCollection Services()
-    {
-        var services = new ServiceCollection();
-        services.AddScoped<Trace>();
-        services.AddScoped<AuditLog>();
-        services.AddScoped<Gate>();
-        services.AddZendiator();
-        return services;
-    }
-
     [Fact]
     public async Task Void_command_runs_without_unit()
     {
@@ -22,7 +12,7 @@ public sealed class VoidDispatchTests
         await using var provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        await mediator.SendAsync(new DeleteUser(7));
+        await mediator.SendAsync(new DeleteUser(7), TestToken);
         Assert.Equal([7], DeleteUserHandler.Deleted);
         Assert.Equal(["cmd", "deleted:7", "/cmd"], scope.ServiceProvider.GetRequiredService<Trace>().Events);
     }
@@ -31,20 +21,19 @@ public sealed class VoidDispatchTests
     public async Task Void_short_circuit_does_not_construct_handler()
     {
         GuardedDeleteHandler.Calls = 0;
-        var services = Services();
         var factories = 0;
-        services.AddTransient<GuardedDeleteHandler>(_ =>
+        var services = Services(s => s.AddTransient<GuardedDeleteHandler>(_ =>
         {
             factories++;
             return new();
-        });
+        }));
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        await mediator.SendAsync(new GuardedDelete(0));
+        await mediator.SendAsync(new GuardedDelete(0), TestToken);
         Assert.Equal(0, factories);
         Assert.Equal(0, GuardedDeleteHandler.Calls);
-        await mediator.SendAsync(new GuardedDelete(3));
+        await mediator.SendAsync(new GuardedDelete(3), TestToken);
         Assert.Equal(1, factories);
         Assert.Equal(1, GuardedDeleteHandler.Calls);
     }
@@ -55,7 +44,7 @@ public sealed class VoidDispatchTests
         FlakyHandler.Calls = 0;
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAsync(new FlakyCommand());
+        await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAsync(new FlakyCommand(), TestToken);
         Assert.Equal(2, FlakyHandler.Calls);
     }
 
@@ -65,7 +54,7 @@ public sealed class VoidDispatchTests
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Same(BoomHandler.Failure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await mediator.SendAsync(new Boom())));
+        Assert.Same(BoomHandler.Failure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await mediator.SendAsync(new Boom(), TestToken)));
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var canceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await mediator.SendAsync(new DeleteUser(1), cancellation.Token));
@@ -78,7 +67,7 @@ public sealed class VoidDispatchTests
         SeenTokenHandler.Seen = default;
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAsync(new SeenToken());
+        await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAsync(new SeenToken(), TestToken);
         Assert.NotEqual(CancellationToken.None, SeenTokenHandler.Seen);
     }
 
@@ -88,7 +77,7 @@ public sealed class VoidDispatchTests
         TopUpHandler.Seen = -1;
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAsync(new TopUp(1));
+        await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAsync(new TopUp(1), TestToken);
         Assert.Equal(11, TopUpHandler.Seen);
     }
 

@@ -24,9 +24,9 @@ public sealed class CanonicalContractRegressionTests
         {
             seen = r;
             return new ValueTask<int>((int)r.A);
-        }, new("SendAsync", 1));
+        }, new("SendAsync", 1), TestToken);
         Assert.Equal(large, seen);
-        var value = await CanonicalControl.Send(41, [], (r, _) => new ValueTask<int>(r + 1), new("SendAsync", 1));
+        var value = await CanonicalControl.Send(41, [], (r, _) => new ValueTask<int>(r + 1), new("SendAsync", 1), TestToken);
         Assert.Equal(42, value);
     }
 
@@ -59,7 +59,7 @@ public sealed class CanonicalContractRegressionTests
         {
             handlerRequest = r;
             return r.Value;
-        }, events);
+        }, events, TestToken);
         Assert.Equal(10 + 11 * depth, result);
         Assert.Equal(Enumerable.Range(1, depth).Reverse().Select(i => 10 + i), saved.Select(r => r.Value));
         Assert.Equal(10 + depth, handlerRequest!.Value);
@@ -158,11 +158,11 @@ public sealed class CanonicalContractRegressionTests
         {
             reached.SetResult();
             return handlerPending ? handler.Task : new(r.Value);
-        }, new("SendAsync", 1));
+        }, new("SendAsync", 1), TestToken);
         Assert.Equal(!hookPending && !handlerPending, pending.IsCompletedSuccessfully);
         if (hookPending)
             before.Complete(new Request(2));
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5), TestToken);
         if (handlerPending)
             handler.Complete(3);
         Assert.Equal(handlerPending ? 3 : hookPending ? 2 : 1, await pending);
@@ -210,7 +210,7 @@ public sealed class CanonicalContractRegressionTests
             {
                 handlerAmbient = ContractEvents.Ambient.Value;
                 return new(r.Value);
-            }, events);
+            }, events, TestToken);
             Assert.Equal("caller", ContractEvents.Ambient.Value);
             if (suspend)
                 once.Complete(true);
@@ -241,7 +241,7 @@ public sealed class CanonicalContractRegressionTests
                 return r;
             }
             });
-            CanonicalControl.SendSync(new Request(1), [stage], r => r.Value, new("SendSync", 1));
+            CanonicalControl.SendSync(new Request(1), [stage], r => r.Value, new("SendSync", 1), TestToken);
             Assert.Equal("sync", ContractEvents.Ambient.Value);
             Task<string?> child;
             using (ExecutionContext.SuppressFlow())
@@ -406,9 +406,9 @@ public sealed class CanonicalContractRegressionTests
         var expected = new ContractEvents("SendAsync", 1);
         var actual = new ContractEvents("SendAsync", 1);
         var same = new ContractEvents("SendAsync", 1);
-        expected.Add("handler", "enter", original);
-        actual.Add("handler", "enter", changed);
-        same.Add("handler", "enter", new PlainValueRequest { Value = 1 });
+        expected.Add("handler", "enter", original, TestToken);
+        actual.Add("handler", "enter", changed, TestToken);
+        same.Add("handler", "enter", new PlainValueRequest { Value = 1 }, TestToken);
         var snapshot = expected.Snapshot().Single();
         Assert.NotEqual(snapshot, actual.Snapshot().Single());
         Assert.Equal(snapshot, same.Snapshot().Single());
@@ -418,8 +418,8 @@ public sealed class CanonicalContractRegressionTests
         var narrow = new ContractEvents("SendAsync", 1);
         var wide = new ContractEvents("SendAsync", 1);
         Assert.Equal(1.ToString(), 1L.ToString());
-        narrow.Add("handler", "enter", 1);
-        wide.Add("handler", "enter", 1L);
+        narrow.Add("handler", "enter", 1, TestToken);
+        wide.Add("handler", "enter", 1L, TestToken);
         Assert.NotEqual(narrow.Snapshot().Single(), wide.Snapshot().Single());
         Assert.Equal(typeof(int), narrow.Snapshot().Single().Request.Type);
         Assert.Equal(typeof(long), wide.Snapshot().Single().Request.Type);
@@ -452,7 +452,7 @@ public sealed class CanonicalContractRegressionTests
         var pending = CanonicalControl.Send(new Request(1), [stage, next], (_, _) => throw new Exception("unreachable"), new("SendAsync", 1), cancellation.Token);
         using var registration = cancellation.Token.Register(() => before.Fail(new OperationCanceledException(cancellation.Token)));
         cancellation.Cancel();
-        await cleanupEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await cleanupEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestToken);
         Assert.False(pending.IsCompleted);
         cleanup.Complete(true);
         var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await pending);
@@ -532,8 +532,8 @@ public sealed class CanonicalContractRegressionTests
     return new(value + 1);
 }
         });
-        var a = CanonicalControl.SendSync(request, [Sync("A"), Sync("B")], r => r.Value, sync);
-        var b = await CanonicalControl.Send(request, [Async("A"), Async("B")], (r, _) => new ValueTask<int>(r.Value), async);
+        var a = CanonicalControl.SendSync(request, [Sync("A"), Sync("B")], r => r.Value, sync, TestToken);
+        var b = await CanonicalControl.Send(request, [Async("A"), Async("B")], (r, _) => new ValueTask<int>(r.Value), async, TestToken);
         Assert.Equal(a, b);
         Assert.Equal(sync.Snapshot().Select(e => e with { Family = "normal" }), async.Snapshot().Select(e => e with { Family = "normal" }));
     }

@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class FragileSecondHandler : INotificationHandler<Fragile>
 {
     public static int Calls;

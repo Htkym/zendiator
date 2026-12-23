@@ -2,9 +2,10 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
-public sealed class SumBumpBehavior : ISyncPipelineBehavior<SumSync, int>
+[Middleware]
+public sealed class SumBumpBehavior : ISyncMiddleware<SumSync, int>
 {
-    public int Handle<TNext>(SumSync request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, ISyncRequestContinuation<SumSync, int> =>
+    public int Invoke<TNext>(SumSync request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, ISyncContinuation<SumSync, int> =>
         next.Invoke(request, cancellationToken) + 1;
 }

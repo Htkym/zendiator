@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class BoxHandler<T> : ISyncRequestHandler<Box<T>, int>
     where T : allows ref struct
 {

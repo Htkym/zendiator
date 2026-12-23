@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class SeenTokenHandler : IRequestHandler<SeenToken>
 {
     public static CancellationToken Seen;

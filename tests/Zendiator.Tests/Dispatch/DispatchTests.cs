@@ -5,16 +5,6 @@ namespace Zendiator.Tests;
 
 public sealed class DispatchTests
 {
-    private static ServiceCollection Services()
-    {
-        var services = new ServiceCollection();
-        services.AddScoped<Trace>();
-        services.AddScoped<AuditLog>();
-        services.AddScoped<Gate>();
-        services.AddZendiator();
-        return services;
-    }
-
     [Fact]
     public async Task Typed_requests_and_three_behaviors_preserve_order()
     {
@@ -22,13 +12,13 @@ public sealed class DispatchTests
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         Assert.Same(mediator, scope.ServiceProvider.GetRequiredService<IZendiator>());
-        Assert.Null(scope.ServiceProvider.GetService<Zendiator>());
-        Assert.Equal(7, await mediator.SendAsync(new Sum(3, 4)));
+        Assert.Null(scope.ServiceProvider.GetService<Mediator>());
+        Assert.Equal(7, await mediator.SendAsync(new Sum(3, 4), TestToken));
         Assert.Equal(["outer", "middle", "inner", "handler", "/inner", "/middle", "/outer"], scope.ServiceProvider.GetRequiredService<Trace>().Events);
-        Assert.Null(await mediator.SendAsync(new Echo(null)));
-        Assert.Equal("hello", await mediator.SendAsync(new Echo("hello")));
-        Assert.Equal(global::Zendiator.Unit.Value, await mediator.SendAsync(new Complete()));
-        await Assert.ThrowsAsync<ArgumentNullException>(async () => await mediator.SendAsync((Echo)null!));
+        Assert.Null(await mediator.SendAsync(new Echo(null), TestToken));
+        Assert.Equal("hello", await mediator.SendAsync(new Echo("hello"), TestToken));
+        Assert.Equal(global::Zendiator.Unit.Value, await mediator.SendAsync(new Complete(), TestToken));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await mediator.SendAsync((Echo)null!, TestToken));
     }
 
     [Fact]
@@ -38,7 +28,7 @@ public sealed class DispatchTests
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         var source = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var operation = mediator.SendAsync(new Delayed(source.Task));
+        var operation = mediator.SendAsync(new Delayed(source.Task), TestToken);
         Assert.False(operation.IsCompleted);
         source.SetResult(42);
         Assert.Equal(42, await operation);
@@ -48,23 +38,22 @@ public sealed class DispatchTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await pending);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await mediator.SendAsync(new Sum(), cancellation.Token));
         var error = new InvalidOperationException("original");
-        Assert.Same(error, await Assert.ThrowsAsync<InvalidOperationException>(async () => await mediator.SendAsync(new Fail(error))));
+        Assert.Same(error, await Assert.ThrowsAsync<InvalidOperationException>(async () => await mediator.SendAsync(new Fail(error), TestToken)));
     }
 
     [Fact]
     public async Task Short_circuit_does_not_construct_handler_and_retry_is_sequential()
     {
-        var services = Services();
-        services.AddScoped<ValidateHandler>(_ => throw new InvalidOperationException("must not construct"));
+        var services = Services(s => s.AddScoped<ValidateHandler>(_ => throw new InvalidOperationException("must not construct")));
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.False((await mediator.SendAsync(new Validate(false))).Success);
-        Assert.Equal(2, await mediator.SendAsync(new Retry()));
+        Assert.False((await mediator.SendAsync(new Validate(false), TestToken)).Success);
+        Assert.Equal(2, await mediator.SendAsync(new Retry(), TestToken));
         using var replacement = new CancellationTokenSource();
-        Assert.Equal(replacement.Token, await mediator.SendAsync(new ChangeToken(replacement.Token)));
+        Assert.Equal(replacement.Token, await mediator.SendAsync(new ChangeToken(replacement.Token), TestToken));
         replacement.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await mediator.SendAsync(new ChangeToken(replacement.Token)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await mediator.SendAsync(new ChangeToken(replacement.Token), TestToken));
     }
 
     [Fact]
@@ -72,7 +61,7 @@ public sealed class DispatchTests
     {
         var services = Services();
         var count = services.Count;
-        services.AddZendiator();
+        services.AddTestRoutes();
         Assert.Equal(count, services.Count);
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         IdentityHandler handler;
@@ -80,23 +69,23 @@ public sealed class DispatchTests
         await using (var scope = provider.CreateAsyncScope())
         {
             var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-            first = await mediator.SendAsync(new Identity());
-            Assert.Equal(first, await mediator.SendAsync(new Identity()));
+            first = await mediator.SendAsync(new Identity(), TestToken);
+            Assert.Equal(first, await mediator.SendAsync(new Identity(), TestToken));
             handler = scope.ServiceProvider.GetRequiredService<IdentityHandler>();
         }
         Assert.True(handler.Disposed);
         await using (var scope = provider.CreateAsyncScope())
-            Assert.NotEqual(first, await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAsync(new Identity()));
+            Assert.NotEqual(first, await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAsync(new Identity(), TestToken));
 
         var transient = new ServiceCollection();
         transient.AddTransient<IdentityHandler>();
         transient.AddScoped<Trace>();
         transient.AddScoped<AuditLog>();
         transient.AddScoped<Gate>();
-        transient.AddZendiator();
+        transient.AddTestRoutes();
         await using var other = transient.BuildServiceProvider();
         await using var otherScope = other.CreateAsyncScope();
         var otherMediator = otherScope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Equal(await otherMediator.SendAsync(new Identity()), await otherMediator.SendAsync(new Identity()));
+        Assert.NotEqual(await otherMediator.SendAsync(new Identity(), TestToken), await otherMediator.SendAsync(new Identity(), TestToken));
     }
 }

@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class DeleteEntitiesHandler<T> : IRequestHandler<DeleteEntities<T>>
     where T : class
 {

@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class FirstGateHandler(Gate gate) : INotificationHandler<SyncPoint>
 {
     public async ValueTask HandleAsync(SyncPoint notification, CancellationToken cancellationToken)

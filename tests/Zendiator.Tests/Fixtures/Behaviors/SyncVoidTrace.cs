@@ -2,11 +2,12 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
-public sealed class SyncVoidTrace<TRequest>(Trace trace) : ISyncPipelineBehavior<TRequest>
+[Middleware]
+public sealed class SyncVoidTrace<TRequest>(Trace trace) : ISyncMiddleware<TRequest, Unit>
     where TRequest : ISyncRequest, allows ref struct
 {
-    public void Handle<TNext>(TRequest request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, ISyncRequestContinuation<TRequest>
+    public Unit Invoke<TNext>(TRequest request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, ISyncContinuation<TRequest, Unit>
     {
         trace.Add("sync-void");
         try
@@ -17,5 +18,7 @@ public sealed class SyncVoidTrace<TRequest>(Trace trace) : ISyncPipelineBehavior
         {
             trace.Add("/sync-void");
         }
+
+        return default;
     }
 }

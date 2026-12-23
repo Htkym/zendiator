@@ -2,8 +2,9 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
-public sealed class TokenBehavior : IPipelineBehavior<ChangeToken, CancellationToken>
+[Middleware]
+public sealed class TokenBehavior : IMiddleware<ChangeToken, CancellationToken>
 {
-    public ValueTask<CancellationToken> HandleAsync<TNext>(ChangeToken request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<ChangeToken, CancellationToken> => next.InvokeAsync(request, request.Replacement);
+    public ValueTask<CancellationToken> InvokeAsync<TNext>(ChangeToken request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<ChangeToken, CancellationToken> => next.InvokeAsync(request, request.Replacement);
 }

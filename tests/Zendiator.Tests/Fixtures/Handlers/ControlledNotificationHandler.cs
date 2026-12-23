@@ -1,5 +1,6 @@
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class ControlledNotificationHandler : INotificationHandler<ControlledNotification>
 {
     public ValueTask HandleAsync(ControlledNotification notification, CancellationToken cancellationToken)

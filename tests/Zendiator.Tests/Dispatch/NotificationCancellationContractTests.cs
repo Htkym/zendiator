@@ -5,6 +5,7 @@ namespace Zendiator.Tests;
 
 public sealed record FaultedCancellationNotification : INotification;
 
+[Handler]
 public sealed class FaultedCancellationNotificationHandler : INotificationHandler<FaultedCancellationNotification>
 {
     public ValueTask HandleAsync(FaultedCancellationNotification notification, CancellationToken cancellationToken)
@@ -17,7 +18,7 @@ public sealed class NotificationCancellationContractTests
     public async Task Single_subscriber_faulted_task_with_cancellation_exception_reports_canceled_publish()
     {
         var services = new ServiceCollection();
-        services.AddZendiator();
+        services.AddTestRoutes();
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         using var cancellation = new CancellationTokenSource();
@@ -34,6 +35,7 @@ public sealed class NotificationCancellationContractTests
 
 public sealed record CompletedContextNotification(ContextMutatingSource Source) : INotification;
 
+[Handler]
 public sealed class CompletedContextNotificationHandler : INotificationHandler<CompletedContextNotification>
 {
     public ValueTask HandleAsync(CompletedContextNotification notification, CancellationToken cancellationToken)
@@ -87,14 +89,14 @@ public sealed class NotificationContextContractTests
     public async Task Source_completion_does_not_mutate_publish_callers_context(bool suspend)
     {
         var services = new ServiceCollection();
-        services.AddZendiator();
+        services.AddTestRoutes();
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var context = new AsyncLocal<string?> { Value = "caller" };
         var source = new ContextMutatingSource(context, suspend);
 
         var pending = scope.ServiceProvider.GetRequiredService<IZendiator>()
-            .PublishAsync(new CompletedContextNotification(source));
+            .PublishAsync(new CompletedContextNotification(source), TestToken);
 
         Assert.Equal("caller", context.Value);
         if (suspend)
@@ -113,6 +115,7 @@ public sealed class NotificationContextContractTests
 
 public sealed record SynchronousSuccessNotification : INotification;
 
+[Handler]
 public sealed class SynchronousSuccessNotificationHandler : INotificationHandler<SynchronousSuccessNotification>
 {
     public ValueTask HandleAsync(SynchronousSuccessNotification notification, CancellationToken cancellationToken)
@@ -125,17 +128,18 @@ public sealed class NotificationFastPathAllocationTests
     public async Task Single_subscriber_completed_success_has_zero_steady_state_allocation()
     {
         var services = new ServiceCollection();
-        services.AddZendiator();
+        services.AddTestRoutes();
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         var notification = new SynchronousSuccessNotification();
+        var token = TestToken;
         for (var i = 0; i < 1024; i++)
-            await mediator.PublishAsync(notification);
+            await mediator.PublishAsync(notification, token);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 8192; i++)
-            await mediator.PublishAsync(notification);
+            await mediator.PublishAsync(notification, token);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Equal(0, allocated);

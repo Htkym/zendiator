@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class VersionHandlerA : IRequestHandler<GetVersion, int>
 {
     public static int SeenA = -1;

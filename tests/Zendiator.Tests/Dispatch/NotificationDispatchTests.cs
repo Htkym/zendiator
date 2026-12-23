@@ -28,7 +28,7 @@ public sealed class NotificationDispatchTests
         var context = new AsyncLocal<string?> { Value = "caller" };
         if (!suspend)
             completion.Complete(error);
-        var pending = mediator.PublishAsync(new ControlledNotification(completion, completion.Version, context));
+        var pending = mediator.PublishAsync(new ControlledNotification(completion, completion.Version, context), TestToken);
         Assert.Equal("caller", context.Value);
         if (suspend)
         {
@@ -52,15 +52,14 @@ public sealed class NotificationDispatchTests
     [Fact]
     public async Task Single_subscriber_publish_reports_synchronous_failures_through_its_result()
     {
-        var services = Services();
         var factoryFailure = new InvalidOperationException("factory");
         var failFactory = false;
-        services.AddTransient(_ => failFactory ? throw factoryFailure : new ControlledNotificationHandler());
+        var services = Services(s => s.AddTransient(_ => failFactory ? throw factoryFailure : new ControlledNotificationHandler()));
         await using var provider = services.BuildServiceProvider();
         await using (var scope = provider.CreateAsyncScope())
         {
             var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-            var rejected = mediator.PublishAsync((ControlledNotification)null!);
+            var rejected = mediator.PublishAsync((ControlledNotification)null!, TestToken);
             Assert.True(rejected.IsFaulted);
             await Assert.ThrowsAsync<ArgumentNullException>(async () => await rejected);
             using var cancellation = new CancellationTokenSource();
@@ -76,20 +75,10 @@ public sealed class NotificationDispatchTests
         {
             var completion = new NotificationCompletion();
             var failed = scope.ServiceProvider.GetRequiredService<IZendiator>()
-                .PublishAsync(new ControlledNotification(completion, completion.Version, new AsyncLocal<string?>()));
+                .PublishAsync(new ControlledNotification(completion, completion.Version, new AsyncLocal<string?>()), TestToken);
             Assert.True(failed.IsFaulted);
             Assert.Same(factoryFailure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await failed));
         }
-    }
-
-    private static ServiceCollection Services()
-    {
-        var services = new ServiceCollection();
-        services.AddScoped<Trace>();
-        services.AddScoped<AuditLog>();
-        services.AddScoped<Gate>();
-        services.AddZendiator();
-        return services;
     }
 
     [Fact]
@@ -97,13 +86,13 @@ public sealed class NotificationDispatchTests
     {
         await using var provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         await using var scope = provider.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IZendiator>().PublishAsync(new UserCreated(7));
+        await scope.ServiceProvider.GetRequiredService<IZendiator>().PublishAsync(new UserCreated(7), TestToken);
         Assert.Equal(["metrics:7", "alpha", "provision:7", "mail:7"], scope.ServiceProvider.GetRequiredService<AuditLog>().Events);
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         scope.ServiceProvider.GetRequiredService<AuditLog>().Events.Clear();
-        await mediator.Publish(new UserCreated(8));
+        mediator.Publish(new UserCreated(8), TestToken);
         Assert.Equal(["metrics:8", "alpha", "provision:8", "mail:8"], scope.ServiceProvider.GetRequiredService<AuditLog>().Events);
-        await Assert.ThrowsAsync<ArgumentNullException>(async () => await mediator.PublishAsync((UserCreated)null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await mediator.PublishAsync((UserCreated)null!, TestToken));
     }
 
     [Fact]
@@ -112,7 +101,7 @@ public sealed class NotificationDispatchTests
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        await mediator.PublishAsync(new Lonely());
+        await mediator.PublishAsync(new Lonely(), TestToken);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await mediator.PublishAsync(new Lonely(), cancellation.Token));
@@ -125,8 +114,8 @@ public sealed class NotificationDispatchTests
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         var gate = scope.ServiceProvider.GetRequiredService<Gate>();
-        var pending = mediator.PublishAsync(new SyncPoint("s"));
-        await gate.FirstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var pending = mediator.PublishAsync(new SyncPoint("s"), TestToken);
+        await gate.FirstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestToken);
         Assert.Equal(["first-start"], gate.Events);
         gate.Release.TrySetResult();
         await pending;
@@ -137,12 +126,11 @@ public sealed class NotificationDispatchTests
     public async Task First_failure_stops_without_constructing_later_subscribers()
     {
         FragileSecondHandler.Calls = 0;
-        var services = Services();
-        services.AddScoped<FragileSecondHandler>(_ => throw new InvalidOperationException("must not construct"));
+        var services = Services(s => s.AddScoped<FragileSecondHandler>(_ => throw new InvalidOperationException("must not construct")));
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Same(FragileFirstHandler.Failure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await mediator.PublishAsync(new Fragile(1))));
+        Assert.Same(FragileFirstHandler.Failure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await mediator.PublishAsync(new Fragile(1), TestToken)));
         Assert.Equal(0, FragileSecondHandler.Calls);
     }
 
@@ -171,17 +159,19 @@ public sealed class NotificationDispatchTests
     [InlineData(true)]
     public async Task Shared_leading_subscriber_failure_or_cancellation_keeps_later_dependencies_unresolved(bool cancel)
     {
-        var services = Services();
         var constructions = 0;
-        services.AddScoped<SharedLeadingLaterA>(_ =>
+        var services = Services(s =>
         {
-            constructions++;
-            throw new InvalidOperationException("must not construct later A");
-        });
-        services.AddScoped<SharedLeadingLaterB>(_ =>
-        {
-            constructions++;
-            throw new InvalidOperationException("must not construct later B");
+            s.AddScoped<SharedLeadingLaterA>(_ =>
+            {
+                constructions++;
+                throw new InvalidOperationException("must not construct later A");
+            });
+            s.AddScoped<SharedLeadingLaterB>(_ =>
+            {
+                constructions++;
+                throw new InvalidOperationException("must not construct later B");
+            });
         });
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -213,37 +203,36 @@ public sealed class NotificationDispatchTests
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        await mediator.PublishAsync(new Tick(3));
-        await mediator.Publish(new Tick(4));
+        await mediator.PublishAsync(new Tick(3), TestToken);
+        mediator.Publish(new Tick(4), TestToken);
         Assert.Equal(7, TickHandler.Sum);
     }
 
     [Fact]
-    public async Task Typed_and_erased_routes_use_different_keys()
+    public async Task Derived_notifications_include_the_base_subscriber_in_static_order()
     {
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         var log = scope.ServiceProvider.GetRequiredService<AuditLog>();
         BaseNote widened = new DerivedNote(1, "x");
-        await mediator.PublishAsync(widened);
+        await mediator.PublishAsync(widened, TestToken);
         Assert.Equal(["base:1"], log.Events);
         log.Events.Clear();
-        INotification erased = new DerivedNote(1, "x");
-        await mediator.PublishAsync(erased);
-        Assert.Equal(["derived:1:x"], log.Events);
+        await mediator.PublishAsync((DerivedNote)widened, TestToken);
+        Assert.Equal(["base:1", "derived:1:x"], log.Events);
     }
 
     [Fact]
-    public async Task Open_notifications_publish_by_type_argument()
+    public async Task Generic_notifications_publish_by_type_argument()
     {
         ChangedHandler<int>.Seen.Clear();
         ChangedHandler<string>.Seen.Clear();
         await using var provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        await mediator.PublishAsync(new Changed<int>(1));
-        await mediator.Publish(new Changed<string>("a"));
+        await mediator.PublishAsync(new Changed<int>(1), TestToken);
+        mediator.Publish(new Changed<string>("a"), TestToken);
         Assert.Equal(["1"], ChangedHandler<int>.Seen);
         Assert.Equal(["a"], ChangedHandler<string>.Seen);
     }

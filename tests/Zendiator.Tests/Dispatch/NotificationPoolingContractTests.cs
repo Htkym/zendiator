@@ -5,6 +5,7 @@ namespace Zendiator.Tests;
 
 public sealed record TaskBackedNotification(TaskCompletionSource Completion, AsyncLocal<string?> Context) : INotification;
 
+[Handler]
 public sealed class TaskBackedNotificationHandler : INotificationHandler<TaskBackedNotification>
 {
     public ValueTask HandleAsync(TaskBackedNotification notification, CancellationToken cancellationToken)
@@ -17,6 +18,7 @@ public sealed class TaskBackedNotificationHandler : INotificationHandler<TaskBac
 public sealed record ControlledMultiNotification(
     NotificationCompletion Source, short Version, AsyncLocal<string?> Context, int Id, List<int> Deliveries) : INotification;
 
+[Handler]
 public sealed class ControlledMultiFirstHandler : INotificationHandler<ControlledMultiNotification>
 {
     public ValueTask HandleAsync(ControlledMultiNotification notification, CancellationToken cancellationToken)
@@ -27,6 +29,7 @@ public sealed class ControlledMultiFirstHandler : INotificationHandler<Controlle
 }
 
 [HandlerOrder(Order = 1)]
+[Handler]
 public sealed class ControlledMultiSecondHandler : INotificationHandler<ControlledMultiNotification>
 {
     public ValueTask HandleAsync(ControlledMultiNotification notification, CancellationToken cancellationToken)
@@ -59,7 +62,7 @@ public sealed class NotificationPoolingContractTests
         if (outcome == 0)
         {
             completion.SetResult();
-            await published.WaitAsync(TimeSpan.FromSeconds(10));
+            await published.WaitAsync(TimeSpan.FromSeconds(10), TestToken);
             Assert.True(published.IsCompletedSuccessfully);
         }
         else if (outcome == 1)
@@ -67,7 +70,7 @@ public sealed class NotificationPoolingContractTests
             var failure = new InvalidOperationException("subscriber failure");
             completion.SetException(failure);
             Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(
-                () => published.WaitAsync(TimeSpan.FromSeconds(10))));
+                () => published.WaitAsync(TimeSpan.FromSeconds(10), TestToken)));
             Assert.True(published.IsFaulted);
         }
         else
@@ -75,7 +78,7 @@ public sealed class NotificationPoolingContractTests
             completion.SetException(new OperationCanceledException(cancellation.Token));
             Assert.True(completion.Task.IsFaulted);
             var observed = await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                () => published.WaitAsync(TimeSpan.FromSeconds(10)));
+                () => published.WaitAsync(TimeSpan.FromSeconds(10), TestToken));
             Assert.Equal(cancellation.Token, observed.CancellationToken);
             Assert.True(published.IsCanceled);
             Assert.False(published.IsFaulted);
@@ -111,8 +114,8 @@ public sealed class NotificationPoolingContractTests
                 };
                 deliveries[i] = [];
                 tasks[i] = multipleSubscribers
-                    ? mediator.PublishAsync(new ControlledMultiNotification(sources[i], sources[i].Version, context, i, deliveries[i])).AsTask()
-                    : mediator.PublishAsync(new ControlledNotification(sources[i], sources[i].Version, context)).AsTask();
+                    ? mediator.PublishAsync(new ControlledMultiNotification(sources[i], sources[i].Version, context, i, deliveries[i]), TestToken).AsTask()
+                    : mediator.PublishAsync(new ControlledNotification(sources[i], sources[i].Version, context), TestToken).AsTask();
                 Assert.False(tasks[i].IsCompleted);
             }
             Assert.Equal("caller", context.Value);
@@ -123,18 +126,18 @@ public sealed class NotificationPoolingContractTests
                 if (failures[i] is OperationCanceledException)
                 {
                     var observed = await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                        () => tasks[i].WaitAsync(TimeSpan.FromSeconds(10)));
+                        () => tasks[i].WaitAsync(TimeSpan.FromSeconds(10), TestToken));
                     Assert.Equal(cancellation.Token, observed.CancellationToken);
                     Assert.True(tasks[i].IsCanceled);
                 }
                 else if (failures[i] is InvalidOperationException failure)
                 {
                     Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(
-                        () => tasks[i].WaitAsync(TimeSpan.FromSeconds(10))));
+                        () => tasks[i].WaitAsync(TimeSpan.FromSeconds(10), TestToken)));
                     Assert.True(tasks[i].IsFaulted);
                 }
                 else
-                    await tasks[i].WaitAsync(TimeSpan.FromSeconds(10));
+                    await tasks[i].WaitAsync(TimeSpan.FromSeconds(10), TestToken);
                 Assert.Equal(1, sources[i].Consumptions);
                 if (multipleSubscribers && failures[i] is null)
                     Assert.Equal([i], deliveries[i]);
@@ -145,10 +148,4 @@ public sealed class NotificationPoolingContractTests
         }
     }
 
-    private static ServiceCollection Services()
-    {
-        var services = new ServiceCollection();
-        services.AddZendiator();
-        return services;
-    }
 }

@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class IdentityHandler : IRequestHandler<Identity, Guid>, IAsyncDisposable
 {
     public Guid Id { get; } = Guid.NewGuid();

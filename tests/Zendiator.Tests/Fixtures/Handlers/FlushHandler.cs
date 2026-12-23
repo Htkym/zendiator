@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class FlushHandler : ISyncRequestHandler<FlushRequest>
 {
     public static List<int> Flushed { get; } = [];

@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class MaybeHandlerB : IRequestHandler<GetMaybe, int>
 {
     public static int Calls;

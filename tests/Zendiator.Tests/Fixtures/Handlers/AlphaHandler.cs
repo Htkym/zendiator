@@ -3,11 +3,11 @@ using global::Zendiator;
 namespace Zendiator.Tests;
 
 [HandlerOrder(Order = 0)]
-public sealed class AlphaHandler(AuditLog log) : INotificationHandler<UserCreated>
+[Handler]
+public sealed class AlphaHandler(AuditLog log) : ISyncNotificationHandler<UserCreated>
 {
-    public ValueTask HandleAsync(UserCreated notification, CancellationToken cancellationToken)
+    public void Handle(in UserCreated notification, CancellationToken cancellationToken)
     {
         log.Events.Add("alpha");
-        return default;
     }
 }

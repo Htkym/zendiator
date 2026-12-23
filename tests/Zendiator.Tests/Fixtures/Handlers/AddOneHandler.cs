@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class AddOneHandler : ISyncRequestHandler<AddOne, int>
 {
     public static int Calls;
