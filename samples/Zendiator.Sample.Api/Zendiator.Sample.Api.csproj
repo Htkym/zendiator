@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>15</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsAotCompatible>true</IsAotCompatible>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Zendiator.Generated.Interceptors</InterceptorsNamespaces>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ZendiatorPackageVersion)' == ''">
+    <ProjectReference Include="../../src/Zendiator.AspNetCore/Zendiator.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/Zendiator.SourceGenerator/Zendiator.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ZendiatorPackageVersion)' != ''">
+    <PackageReference Include="Zendiator" Version="[$(ZendiatorPackageVersion)]" />
+    <PackageReference Include="Zendiator.AspNetCore" Version="[$(ZendiatorPackageVersion)]" />
+  </ItemGroup>
+</Project>

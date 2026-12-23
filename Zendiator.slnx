@@ -20,11 +20,13 @@
     <Project Path="tests/Zendiator.CachePolicy.Tests/Zendiator.CachePolicy.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/Zendiator.Sample.Api/Zendiator.Sample.Api.csproj" />
     <Project Path="samples/Zendiator.Sample.Contracts/Zendiator.Sample.Contracts.csproj" />
     <Project Path="samples/Zendiator.Sample.Application/Zendiator.Sample.Application.csproj" />
     <Project Path="samples/Zendiator.Sample.Host/Zendiator.Sample.Host.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Zendiator.V2Benchmarks/Zendiator.V2Benchmarks.csproj" />
     <Project Path="benchmarks/Zendiator.UseCaseBenchmarks/Zendiator.UseCaseBenchmarks.csproj" />
   </Folder>
 </Solution>

@@ -5,7 +5,7 @@
       <CompilerGeneratedFilesOutputPath Condition="'$(CompilerGeneratedFilesOutputPath)' == ''">$(IntermediateOutputPath)ZendiatorGenerated</CompilerGeneratedFilesOutputPath>
     </PropertyGroup>
     <ItemGroup>
-      <Compile Remove="$(CompilerGeneratedFilesOutputPath)/Zendiator.SourceGenerator/**/*.cs" />
+      <Compile Remove="$(CompilerGeneratedFilesOutputPath)/*/*/*.cs" />
     </ItemGroup>
     <MakeDir Directories="$(CompilerGeneratedFilesOutputPath)" />
   </Target>

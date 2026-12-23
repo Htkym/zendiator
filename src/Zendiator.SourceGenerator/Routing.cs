@@ -79,7 +79,8 @@ internal sealed partial class Fusion
             var call = $"{route.Method}(value, token)";
             var operation = route.Async ? $"result = Box({call});" : route.Void ?
                 $"{call}; result = default;" : $"result = new((object?){call});";
-            code.AppendLine($"case {route.Request.Type} value when value.GetType() == typeof({route.Request.Type}): {operation} return true;");
+            var guard = route.Request.Bases.Contains("sealed") ? "" : $" when request.GetType() == typeof({route.Request.Type})";
+            code.AppendLine($"case {route.Request.Type} value{guard}: {operation} return true;");
         }
         code.AppendLine("default: result = default; return false; } }");
         _api.AppendLine("ValueTask<object?> SendObjectAsync(object request, CancellationToken token = default);");
@@ -87,6 +88,8 @@ internal sealed partial class Fusion
         var ns = composition.Namespace;
         var id = ns.Replace('.', '_');
         _files.Add(new(id + ".Dispatch.g.cs", Header + $"namespace {ns} {{ sealed partial class Mediator {{ {code} }} }}"));
+        if (composition.Testing)
+            return;
         foreach (var group in types.Where(r => r.Request.JsonBase != null).GroupBy(r => r.Request.JsonBase))
         {
             var type = group.Key!.Substring("global::".Length);
@@ -98,6 +101,13 @@ internal sealed partial class Fusion
             foreach (var route in group)
                 json.AppendLine($"[global::System.Text.Json.Serialization.JsonDerivedType(typeof({route.Request.Type}), \"{route.Request.Name}\")]");
             json.AppendLine($"partial interface {type.Substring(index + 1)} {{ }}");
+            json.AppendLine($"internal static class {type.Substring(index + 1)}Json {{");
+            json.AppendLine("public static void Configure(global::System.Text.Json.Serialization.Metadata.JsonTypeInfo info) {");
+            json.AppendLine($"if (info.Type != typeof({group.Key}) || info.PolymorphismOptions != null) return;");
+            json.AppendLine("var options = new global::System.Text.Json.Serialization.Metadata.JsonPolymorphismOptions();");
+            foreach (var route in group)
+                json.AppendLine($"options.DerivedTypes.Add(new(typeof({route.Request.Type}), \"{route.Request.Name}\"));");
+            json.AppendLine("info.PolymorphismOptions = options; } }");
             _files.Add(new(id + "." + type + ".Json.g.cs", json.ToString()));
         }
     }

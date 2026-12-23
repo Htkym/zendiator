@@ -1,0 +1,114 @@
+using System.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Probes;
+using Scale;
+using Zendiator;
+
+var services = new ServiceCollection();
+Setup.Register(services);
+services.AddZendiator<Plain>(c => c.AddHandler<Suspend>());
+services.AddZendiator<Hooked>(c =>
+{
+    c.AddHandler<Suspend>();
+    c.UseMiddleware<Hook>();
+    c.UseMiddleware<Hook>();
+    c.UseMiddleware<Hook>();
+    c.UseMiddleware<Hook>();
+    c.UseMiddleware<Hook>();
+});
+services.AddZendiator<Wrapped>(c =>
+{
+    c.AddHandler<Suspend>();
+    c.UseMiddleware<Wrapper>();
+    c.UseMiddleware<Wrapper>();
+    c.UseMiddleware<Wrapper>();
+    c.UseMiddleware<Wrapper>();
+    c.UseMiddleware<Wrapper>();
+});
+services.AddZendiator(c =>
+{
+    c.AddHandler<ValidateHandler>();
+    c.UseMiddleware<Check>();
+    c.UseMiddleware<CheckValue>();
+});
+services.AddZendiator<Measured>(c =>
+{
+    c.AddHandler<ValidateHandler>();
+    c.UseMiddleware<Check>();
+    c.UseOpenTelemetry();
+});
+
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+var plain = provider.GetRequiredService<Probes.Generated.Plain.IZendiator>();
+var hooked = provider.GetRequiredService<Probes.Generated.Hooked.IZendiator>();
+var wrapped = provider.GetRequiredService<Probes.Generated.Wrapped.IZendiator>();
+var mediator = provider.GetRequiredService<IZendiator>();
+var traced = provider.GetRequiredService<Probes.Generated.Measured.IZendiator>();
+var large = provider.GetRequiredService<Scale.Generated.Large.IZendiator>();
+var pause = new Request(31);
+var failed = new Validation(-1);
+var value = new Validation(42);
+var last = new Message150(-108);
+var cases = new (string Name, Func<ValueTask<int>> Send, int Expected)[]
+{
+    ("yield-direct", () => plain.SendAsync(pause), 32),
+    ("yield-hooks", () => hooked.SendAsync(pause), 42),
+    ("yield-wrappers", () => wrapped.SendAsync(pause), 42)
+};
+var sync = new (string Name, Func<int> Run, int Count)[]
+{
+    ("scope-only", () =>
+    {
+        using var scope = provider.CreateAsyncScope();
+        return 42;
+    }, 100_000),
+    ("scope-send", () =>
+    {
+        using var scope = provider.CreateAsyncScope();
+        var active = scope.ServiceProvider.GetRequiredService<Scale.Generated.Large.IZendiator>();
+        if (active != large)
+            throw new InvalidOperationException("Stateless mediator changed across scopes.");
+        return active.SendAsync(last).Result;
+    }, 100_000),
+    ("union-reference", () => mediator.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0, 2_000_000),
+    ("union-struct", () => mediator.SendAsync(value).Result.Value is ValueError { Reason: 42 } ? 42 : 0, 1_000_000),
+    ("union-traced", () => traced.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0, 1_000_000)
+};
+var measurements = new List<(string Case, int Round, int Count, double Time, long Bytes)>();
+for (var round = -2; round < 8; round++)
+{
+    foreach (var (name, run, count) in sync)
+    {
+        var bytes = GC.GetAllocatedBytesForCurrentThread();
+        var start = Stopwatch.GetTimestamp();
+        var check = 0;
+        for (var i = 0; i < count; i++)
+            check += run();
+        var duration = Stopwatch.GetElapsedTime(start);
+        bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        if (check != count * 42)
+            throw new InvalidOperationException(name);
+        if (round >= 0)
+            measurements.Add((name, round, count, duration.TotalNanoseconds / count, bytes));
+    }
+    foreach (var (name, send, expected) in cases)
+    {
+        const int count = 50_000;
+        var bytes = GC.GetTotalAllocatedBytes(true);
+        var start = Stopwatch.GetTimestamp();
+        var check = 0;
+        for (var i = 0; i < count; i++)
+            check += await send().ConfigureAwait(false);
+        var duration = Stopwatch.GetElapsedTime(start);
+        bytes = GC.GetTotalAllocatedBytes(true) - bytes;
+        if (check != count * expected)
+            throw new InvalidOperationException(name);
+        if (round >= 0)
+            measurements.Add((name, round, count, duration.TotalNanoseconds / count, bytes));
+    }
+    Array.Reverse(sync);
+    Array.Reverse(cases);
+}
+Console.WriteLine("Case,Round,Count,MeanNs,TotalBytes,BytesPerOp");
+foreach (var row in measurements)
+    Console.WriteLine(FormattableString.Invariant($"{row.Case},{row.Round},{row.Count},{row.Time:F4},{row.Bytes},{(double)row.Bytes / row.Count:F6}"));

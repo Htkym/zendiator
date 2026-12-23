@@ -16,6 +16,7 @@ internal sealed partial class Fusion(Composition composition)
         using global::System.Runtime.CompilerServices;
         using global::System.Threading;
         using global::System.Threading.Tasks;
+        using CT = global::System.Threading.CancellationToken;
         using global::Microsoft.Extensions.DependencyInjection;
         using global::Zendiator;
         using static global::Zendiator.ZendiatorRuntime;
@@ -160,6 +161,12 @@ internal sealed partial class Fusion(Composition composition)
                     [MethodImpl(MethodImplOptions.AggressiveInlining)]
                     private T Get<T>() where T : class, new() =>
                         _overrides != null && _overrides.Contains(typeof(T)) ? _sp.GetRequiredService<T>() : Shared<T>.Instance;
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    private T Get<T>(CT token) where T : class, new()
+                    {
+                        token.ThrowIfCancellationRequested();
+                        return Get<T>();
+                    }
                     internal static IServiceCollection Register(IServiceCollection services, Action<ZendiatorConfiguration>? configure)
                     {
                         ArgumentNullException.ThrowIfNull(services);
@@ -224,14 +231,8 @@ internal sealed partial class Fusion(Composition composition)
     private static bool Applies(Route route, EquatableArray<string> constraints) => constraints.All(c =>
     {
         var constraint = Close(route, c.Substring(1));
-        if (c[0] == 'T')
-            return constraint == route.Result || constraint == "struct" && route.Result is "int" or "long" or "bool";
-        return constraint switch
-        {
-            "class" => !route.Request.Bases.Contains("global::System.ValueType"),
-            "struct" => route.Request.Bases.Contains("global::System.ValueType"),
-            _ => route.Request.Matches(constraint)
-        };
+        return c[0] == 'R' ? route.Request.Matches(constraint) :
+            constraint == route.Result || route.Handlers.Any(h => h.ResultTraits.Contains(constraint));
     });
 
     private void Register(Service service, int index, bool blocks)

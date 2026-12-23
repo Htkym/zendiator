@@ -48,7 +48,10 @@ public static class ZendiatorTelemetry
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool Enabled(ILogger? logger) =>
+        Activities.HasListeners() || Duration.Enabled || logger?.IsEnabled(LogLevel.Debug) == true;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Measurement Start(string route, ILogger? logger) =>
-        Activities.HasListeners() || Duration.Enabled || logger?.IsEnabled(LogLevel.Debug) == true
-            ? new(route, logger) : default;
+        Enabled(logger) ? new(route, logger) : default;
 }

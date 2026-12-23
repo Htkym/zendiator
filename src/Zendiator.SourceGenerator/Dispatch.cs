@@ -106,22 +106,64 @@ internal sealed partial class Fusion
             var wrapped = start != 0;
             var name = wrapped ? $"Run{route.Index}_{start}" : branch ?? route.Method;
             var measured = !wrapped && composition.Telemetry;
-            var awaits = route.Async && (measured || route.Publish ||
+            var awaits = route.Async && (route.Publish ||
                 hooks.Any(s => s.Before?.Awaits == true || s.After != null || s.Protected));
             var strategy = route.Publish ? ", PublishStrategy? strategy = null" : "";
-            var signature = $"{route.Return} {name}({(route.Async || wrapped ? "" : "in ")}{route.Request.Type} request, CancellationToken token = default{strategy})";
+            var signature = $"{route.Return} {name}({(route.Async || wrapped ? "" : "in ")}{route.Request.Type} request, CT token = default{strategy})";
             if (!wrapped && branch == null)
                 _api.AppendLine(signature + ";");
+            if (measured)
+            {
+                var call = $"Core{route.Index}(request, token{(route.Publish ? ", strategy" : "")})";
+                var prefix = route.Void && !route.Async ? "" : "return ";
+                _body.AppendLine("[MethodImpl(MethodImplOptions.AggressiveInlining)]");
+                _body.AppendLine((branch == null ? "public " : "private ") + signature + " {");
+                _body.AppendLine($"if (!ZendiatorTelemetry.Enabled(_logger)) {{ {prefix}{call};{(prefix == "" ? " return;" : "")} }}");
+                if (route.Async)
+                {
+                    _body.AppendLine($"return Trace{route.Index}(request, token{(route.Publish ? ", strategy" : "")}); }}");
+                    _body.AppendLine(Pool(route.Void));
+                    _body.AppendLine("private async " + signature.Replace(" " + name + "(", $" Trace{route.Index}(") + " {");
+                }
+                Telemetry(route, _body);
+                _body.AppendLine((route.Void ? "" : "return ") + (route.Async ? $"await {call}.ConfigureAwait(false);" : call + ";") + " }");
+                signature = signature.Replace(" " + name + "(", $" Core{route.Index}(");
+            }
+            if (route.Family is Family.SendAsync or Family.Send && !measured && hooks.Length == 0 && around == null &&
+                !route.Request.Bases.Contains("class") &&
+                route.Handlers[0].Service is { Shared: true, Static: false, ValueType: false, Dependencies.Count: 0 } service)
+            {
+                var call = Call(route.Handlers[0], "request", "token", $"Get<{service.Type}>(token)");
+                _body.AppendLine((wrapped || branch != null ? "private " : "public ") + signature + " => " + call + ";");
+                break;
+            }
             if (awaits)
                 _body.AppendLine(Pool(route.Void));
+            var simple = !awaits && !route.Publish && !measured && around == null &&
+                hooks.All(s => s.Before != null && s.After == null && !s.Protected);
+            var shared = simple && hooks.Length > 0 && hooks.Select(s => s.Stage.Service)
+                .Append(route.Handlers[0].Service).All(s => s.Shared && !s.ValueType && s.Dependencies.Count == 0);
+            if (simple && hooks.Length > 0)
+                _body.AppendLine("[MethodImpl(MethodImplOptions.AggressiveInlining)]");
             var transform = !route.Async && !wrapped && hooks.Any(s => s.Before?.Result == route.Request.Type);
             var implementation = transform ? signature.Replace(" request,", " input,") : signature;
-            _body.AppendLine((wrapped || branch != null ? "private " : "public ") + (awaits ? "async " : "") + implementation + " {");
+            _body.AppendLine((wrapped || measured || branch != null ? "private " : "public ") + (awaits ? "async " : "") + implementation + " {");
             if (transform)
                 _body.AppendLine("var request = input;");
             Guard(route);
-            if (measured)
-                Telemetry(route, _body);
+            if (shared)
+            {
+                _body.AppendLine("if (_overrides == null) {");
+                foreach (var hook in hooks)
+                    Enter(route, hook, false, true);
+                var handler = route.Handlers[0];
+                var direct = Call(handler, "request", "token", SharedReceiver(handler.Service));
+                _body.AppendLine(route.Void && !route.Async ? direct + "; return; }" : "return " + direct + "; }");
+                var fallback = $"Custom{route.Index}_{start}";
+                var invoke = $"{fallback}(request, token);";
+                _body.AppendLine((route.Void && !route.Async ? "" : "return ") + invoke + " }");
+                _body.AppendLine($"private {route.Return} {fallback}({route.Request.Type} request, CancellationToken token) {{");
+            }
             var needsResult = !route.Void && (!route.Async || awaits);
             if (needsResult)
                 _body.AppendLine($"{route.Value} result;");
@@ -162,10 +204,13 @@ internal sealed partial class Fusion
         }
     }
 
-    private void Enter(Route route, Step step, bool awaits)
+    private static string SharedReceiver(Service service) =>
+        service.Static ? service.Type : $"Shared<{service.Type}>.Instance";
+
+    private void Enter(Route route, Step step, bool awaits, bool shared = false)
     {
         if (!step.Stage.Service.Static)
-            _body.AppendLine($"var {step.Variable} = {Receiver(step.Stage.Service)};");
+            _body.AppendLine($"var {step.Variable} = {(shared ? SharedReceiver(step.Stage.Service) : Receiver(step.Stage.Service))};");
         var before = step.Before;
         if (step.State && before!.Result != route.Request.Type)
             _body.AppendLine($"{before.Result} {step.Local} = default!;");
@@ -281,7 +326,7 @@ internal sealed partial class Fusion
 
     private void Guard(Route route)
     {
-        if (!route.Request.RefLike && !route.Request.Bases.Contains("global::System.ValueType"))
+        if (route.Request.Bases.Contains("class"))
             _body.AppendLine("ArgumentNullException.ThrowIfNull(request);");
         _body.AppendLine("token.ThrowIfCancellationRequested();");
     }

@@ -13,14 +13,19 @@ internal sealed partial class Fusion
         var steps = route.Stages.Select((stage, i) => Bind(route, stage, i)).ToArray();
         var request = route.Request.Type;
         var item = route.Result;
-        var enumerable = $"global::Zendiator.Streaming.PooledStream<{request}, {item}>";
+        var transforms = steps.AsEnumerable().Reverse().Where(s => s.Map != null || s.Filter != null).ToList();
+        var output = transforms.LastOrDefault(s => s.Map != null)?.Map?.Result ?? item;
+        var enumerable = $"global::Zendiator.Streaming.PooledStream<{request}, {output}>";
         foreach (var method in new[] { "StreamAsync", "StreamSource" })
         {
             var signature = $"{enumerable} {method}({request} request, CancellationToken token = default)";
             _api.AppendLine(signature + ";");
-            _body.AppendLine($"public {signature} => new(this, request, token, static () => {name}.Rent());");
+            _body.AppendLine($"public {signature} {{");
+            if (route.Request.Bases.Contains("class"))
+                _body.AppendLine("ArgumentNullException.ThrowIfNull(request);");
+            _body.AppendLine($"return new(this, request, token, static () => {name}.Rent()); }}");
         }
-        _body.AppendLine($"private sealed class {name} : global::Zendiator.Streaming.PooledStreamCursor<{request}, {item}, {name}> {{");
+        _body.AppendLine($"private sealed class {name} : global::Zendiator.Streaming.PooledStreamCursor<{request}, {output}, {name}> {{");
         _body.AppendLine("private Mediator Parent => (Mediator)Owner;");
         var open = new StringBuilder();
         var clear = new StringBuilder();
@@ -85,7 +90,6 @@ internal sealed partial class Fusion
             _body.AppendLine($"private {item} IteratorCurrent => _source.Current;");
             _body.AppendLine("private ValueTask<bool> IteratorNextAsync() => _source.MoveNextAsync();");
         }
-        var transforms = steps.AsEnumerable().Reverse().Where(s => s.Map != null || s.Filter != null).ToList();
         if (transforms.Count == 0)
         {
             _body.AppendLine($"protected override {item} CurrentCore => IteratorCurrent;");
@@ -95,20 +99,26 @@ internal sealed partial class Fusion
         {
             if (handler.Iterator != null)
                 _body.AppendLine("protected override bool WrapsItems => true;");
-            _body.AppendLine($"private {item} _item = default!;");
+            _body.AppendLine($"private {output} _item = default!;");
             clear.AppendLine("_item = default!;");
-            _body.AppendLine($"protected override {item} CurrentCore => _item;");
+            _body.AppendLine($"protected override {output} CurrentCore => _item;");
             _body.AppendLine(Pool(false));
             _body.AppendLine("protected override async ValueTask<bool> MoveNextCoreAsync() { var request = Request;");
             _body.AppendLine("while (await IteratorNextAsync().ConfigureAwait(false)) { var item = IteratorCurrent;");
+            var current = "item";
             foreach (var step in transforms)
             {
                 if (step.Filter != null)
-                    _body.AppendLine($"if (!({Invoke(route, step, step.Filter, token: "Token", item: "item")})) continue;");
+                    _body.AppendLine($"if (!({Invoke(route, step, step.Filter, token: "Token", item: current)})) continue;");
                 if (step.Map != null)
-                    _body.AppendLine($"item = {Invoke(route, step, step.Map, token: "Token", item: "item")};");
+                {
+                    var next = "item" + step.Index;
+                    _body.AppendLine($"var {next} = {Invoke(route, step, step.Map, token: "Token", item: current)};");
+                    current = next;
+                    route = route with { Result = step.Map.Result };
+                }
             }
-            _body.AppendLine("_item = item; return true; } return false; }");
+            _body.AppendLine($"_item = {current}; return true; }} return false; }}");
         }
         if (lifecycle.Length != 0)
         {

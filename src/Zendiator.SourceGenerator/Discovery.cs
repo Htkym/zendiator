@@ -63,11 +63,25 @@ internal static class Discovery
         var endpoint = type.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() is
             "Zendiator.MapPostAttribute" or "Microsoft.AspNetCore.Mvc.HttpPostAttribute");
         var json = bases.FirstOrDefault(t => Has(t, "GenerateRequestJsonPolymorphism"));
-        return new(Name(type), type.Name, new(bases.Select(Name)), new(Attributes(type)),
+        return new(Name(type), type.Name, Traits(type), new(Attributes(type)),
             Option(Attribute(type, "Notification"), "Strategy"),
             bases.Any(b => b.ContainingNamespace.ToDisplayString() == "Zendiator" && b.Name is "IMultiRequest" or "ISyncMultiRequest"),
             type.IsRefLikeType, endpoint?.ConstructorArguments.FirstOrDefault().Value as string,
             json == null ? null : Name(json), Public(type));
+    }
+
+    private static EquatableArray<string> Traits(ITypeSymbol type)
+    {
+        var traits = Bases(type).Select(Name).ToList();
+        traits.Add(type.IsReferenceType ? "class" : "struct");
+        if (type.IsSealed)
+            traits.Add("sealed");
+        if (type.IsValueType || type is INamedTypeSymbol { IsAbstract: false } named &&
+            named.InstanceConstructors.Any(c => c.Parameters.IsEmpty && c.DeclaredAccessibility == Accessibility.Public))
+            traits.Add("new");
+        if (type.IsUnmanagedType)
+            traits.Add("unmanaged");
+        return new(traits);
     }
 
     private static EquatableArray<string> Cases(ITypeSymbol type)
@@ -146,7 +160,7 @@ internal static class Discovery
             if (Implements(request, "Zendiator.INotification"))
                 family = family == Family.Send ? Family.Publish : Family.PublishAsync;
             yield return new(MessageOf(request), family, Name(result), Activation(type, true), method.Name,
-                new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method)), Cases(result), 0,
+                new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method)), Cases(result), 0, Traits(result),
                 Iterator: family == Family.Stream ? ConvertIterator(method, compilation, token) : null);
             yield break;
         }
@@ -173,6 +187,7 @@ internal static class Discovery
             yield return new(MessageOf(args[0]), family.Value, Name(result), Activation(type), member.Name,
                 new(member.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(type)), Cases(result),
                 Option(order, "Order") ?? order?.ConstructorArguments.FirstOrDefault().Value as int? ?? 0,
+                Traits(result),
                 args.Length == 3 ? Name(args[2]) : null,
                 family == Family.Stream && implementation != null && args.Length == 2 ? ConvertIterator(implementation, compilation, token) : null,
                 implementation?.ExplicitInterfaceImplementations.Length > 0 ? Name(contract) : null);
@@ -209,10 +224,24 @@ internal static class Discovery
         value.Kind == TypedConstantKind.Enum ? "(" + Name(value.Type!) + ")" + value.ToCSharpString().Replace(value.Type!.ToDisplayString() + ".", Name(value.Type) + ".") :
         value.ToCSharpString();
 
-    private static EquatableArray<string> Constraints(IEnumerable<ITypeParameterSymbol> parameters) =>
-        new(parameters.SelectMany(p => p.ConstraintTypes.Select(c => (p.Ordinal == 0 ? "R" : "T") + Name(c))
-            .Concat(p.HasReferenceTypeConstraint ? new[] { p.Ordinal == 0 ? "Rclass" : "Tclass" } :
-                p.HasValueTypeConstraint ? new[] { p.Ordinal == 0 ? "Rstruct" : "Tstruct" } : Array.Empty<string>())));
+    private static EquatableArray<string> Constraints(IEnumerable<ITypeParameterSymbol> parameters)
+    {
+        var result = new List<string>();
+        foreach (var p in parameters)
+        {
+            var prefix = p.Ordinal == 0 ? "R" : "T";
+            result.AddRange(p.ConstraintTypes.Select(c => prefix + Name(c)));
+            if (p.HasReferenceTypeConstraint)
+                result.Add(prefix + "class");
+            if (p.HasValueTypeConstraint)
+                result.Add(prefix + "struct");
+            if (p.HasConstructorConstraint)
+                result.Add(prefix + "new");
+            if (p.HasUnmanagedTypeConstraint)
+                result.Add(prefix + "unmanaged");
+        }
+        return new(result);
+    }
 
     private static IEnumerable<INamedTypeSymbol> Hierarchy(INamedTypeSymbol? type)
     {
@@ -247,7 +276,7 @@ internal static class Discovery
                 Implements(result, "System.IAsyncDisposable"), Constraints(m.TypeParameters),
                 implementation == null ? null : Name(implementation.ContainingType)));
         }
-        return new(Activation(type, methods.All(m => m.Static)), new(methods), predicate, Constraints(type.TypeParameters));
+        return new(Activation(type, methods.All(m => m.Static)), new(methods.OrderByDescending(m => m.Contract != null)), predicate, Constraints(type.TypeParameters));
     }
 
     private static IEnumerable<ISymbol> Scan(INamespaceOrTypeSymbol scope, Compilation compilation)
