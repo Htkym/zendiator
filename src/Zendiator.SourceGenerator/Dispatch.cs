@@ -486,4 +486,3 @@ internal sealed partial class Fusion
             "if (failures != null) throw new AggregateException(failures);");
     }
 }
-
