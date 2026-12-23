@@ -1,0 +1,77 @@
+{
+  "sourceCommit": "a5a86f0211db77f995681546ef5f4a0c1cbab2d5",
+  "twoTokenColumns": [
+    "runtime",
+    "scenario",
+    "count",
+    "checksum",
+    "allocatedBytes"
+  ],
+  "replays": {
+    ".NET 10.0.16": {
+      "verifiedSha256": {
+        "Zendiator.dll": "35D5EB2A6BB45C1C8175D77725F074C1793AA417488295188EA7466F27EDBD19",
+        "Zendiator.Abstractions.dll": "859CDD160BE1837F3FFB4E92BE264024AE77624EDD286949DCD3549AA6B0CC24",
+        "Zendiator.UseCaseBenchmarks.dll": "952500841F721F92330A8107985AD49A4C0203A78671F98CD10065872057F368",
+        "BenchmarkDotNet.dll": "D460626B2E1A9FA2F786E09E6C85CDF4D7B73DECA636450A0E23892C8CE6192B"
+      },
+      "twoTokenChecks": [
+        "10.0.16,dual-full,10000,5248000000,0",
+        "10.0.16,dual-early,10000,10000,0"
+      ],
+      "fullStream": [
+        "ready gen0=1 workers=7 10.0.16",
+        "full 100x226 checksum=11837337600 allocated=0 main=0 gen0=1 threads=7-7 batchesWithBytes=0 maxBatch=0"
+      ],
+      "earlyExit": [
+        "ready gen0=1 workers=6 10.0.16",
+        "early 30x131072 checksum=0 allocated=5248 main=5248 gen0=1 threads=6-6 batchesWithBytes=30 maxBatch=352",
+        "164 x (32, System.Threading.QueueUserWorkItemCallbackDefaultContext<System.Object> BenchmarkDotNet.ValueTaskWaiter.awaiterCallback=True refs=System.Action->System.Threading.ManualResetEventSlim) (before 3, after 167)"
+      ]
+    },
+    ".NET 11.0.1": {
+      "verifiedSha256": {
+        "Zendiator.dll": "1E3A4CB2190D331BB382611A306933825BAD954DBB6F8F6139238D3FFAE656AD",
+        "Zendiator.Abstractions.dll": "B4406C576B6A3B3C974D21535F39C3EDE52D89CAD04935E8C89C674FA78E80A4",
+        "Zendiator.UseCaseBenchmarks.dll": "83A4FED2C2EF45F14F6662BAEB50C42EEFB18D35C65C718643157E3D8D13D24A",
+        "BenchmarkDotNet.dll": "D460626B2E1A9FA2F786E09E6C85CDF4D7B73DECA636450A0E23892C8CE6192B"
+      },
+      "twoTokenChecks": [
+        "11.0.1,dual-full,10000,5248000000,0",
+        "11.0.1,dual-early,10000,10000,0"
+      ],
+      "fullStream": [
+        "ready gen0=1 workers=5 11.0.1",
+        "full 100x226 checksum=11837337600 allocated=0 main=0 gen0=1 threads=5-5 batchesWithBytes=0 maxBatch=0"
+      ],
+      "earlyExit": [
+        "ready gen0=1 workers=4 11.0.1",
+        "early 30x131072 checksum=0 allocated=1248 main=1248 gen0=1 threads=4-4 batchesWithBytes=24 maxBatch=160",
+        "39 x (32, System.Threading.QueueUserWorkItemCallbackDefaultContext<System.Object> BenchmarkDotNet.ValueTaskWaiter.awaiterCallback=True refs=System.Action->System.Threading.ManualResetEventSlim) (before 0, after 39)"
+      ]
+    }
+  },
+  "threadPoolProbe": {
+    "yield-direct": [
+      "ready 1",
+      "yield-direct n=3000000 start stage bytes=168 total=1192 cross=712133, B/op=0.00039733333333333336 gen0=1 start stage sized counts 0:2999998,32:1,136:1"
+    ],
+    "yield-hooks": [
+      "ready 1",
+      "yield-hooks n=3000000 start stage bytes=38272 total=38272 cross=1804489, B/op=0.012757333333333334 gen0=1 start stage sized counts 0:2999632,104:368",
+      "368 x (104, System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder<System.Int32>+StateMachineBox<Probes.Suspend+<HandleAsync>d__0>) (before 2, after 370)"
+    ],
+    "yield-wrappers": [
+      "ready 1",
+      "yield-wrappers n=3000000 start stage bytes=168 total=1192 cross=1732791, B/op=0.00039733333333333336 gen0=1 start stage sized counts 0:2999998,32:1,136:1"
+    ],
+    "full": [
+      "ready 1",
+      "full n=5000 start stage bytes=0 total=0 cross=3691, B/op=0 gen0=1 start stage sized counts 0:5000"
+    ],
+    "early": [
+      "ready 1",
+      "early n=3000000 start stage bytes=32 total=1168 cross=779978, B/op=0.00038933333333333333 gen0=1 start stage sized counts 0:2999999,32:1"
+    ]
+  }
+}

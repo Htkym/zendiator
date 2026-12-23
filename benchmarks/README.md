@@ -1,90 +1,92 @@
 # Mediator performance comparison
 
-[日本語](README.ja.md)
+[日本語](README.ja.md) · [Release measurements](../docs/benchmarks/2.0.0/report.md) · [Observations and build hashes](../docs/benchmarks/2.0.0/comparison.json)
 
 ## Results by workload
 
-We measured Release builds on Windows 11 x64 with BenchmarkDotNet 0.15.8, default JIT and workstation GC. For each runtime, the tables give the unrounded forward and reverse estimates equal weight and show mean time and allocated bytes per operation.
+Each cell gives mean time and managed bytes allocated per operation. We measured Release builds on Windows 11 x64, Intel Core Ultra 7 258V, with BenchmarkDotNet 0.15.8, default JIT and workstation GC. All measured processes used logical CPUs 0–3, the four performance cores on this machine. A dash means that Immediate.Handlers has no corresponding notification operation.
 
-### .NET 10.0.14
+### .NET 11.0.1
 
-| Workload | Zendiator 1.1.0 | Immediate.Handlers 4.3.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
-|---|---:|---:|---:|---:|---:|---:|
-| Send, 0 stages | 1.87 ns/op / 0 B/op | 9.66 ns/op / 0 B/op | 42.16 ns/op / 200 B/op | 45.89 ns/op / 64 B/op | 30.70 ns/op / 0 B/op | 31.71 ns/op / 0 B/op |
-| Send, 5 stages | 6.01 ns/op / 0 B/op | 17.00 ns/op / 0 B/op | 151.57 ns/op / 1,016 B/op | 94.64 ns/op / 544 B/op | 39.08 ns/op / 0 B/op | 170.68 ns/op / 0 B/op |
-| Resolve again in the same scope and send, 0 stages | 32.15 ns/op / 0 B/op | 40.69 ns/op / 0 B/op | 67.86 ns/op / 200 B/op | 86.95 ns/op / 64 B/op | 56.11 ns/op / 0 B/op | 68.23 ns/op / 0 B/op |
-| Resolve again in the same scope and send, 5 stages | 45.08 ns/op / 0 B/op | 56.56 ns/op / 0 B/op | 188.21 ns/op / 1,016 B/op | 140.23 ns/op / 544 B/op | 68.84 ns/op / 0 B/op | 209.52 ns/op / 0 B/op |
-| Create a scope, send once and dispose, 5 stages | 111.88 ns/op / 560 B/op | 138.90 ns/op / 568 B/op | 301.72 ns/op / 1,400 B/op | 207.96 ns/op / 920 B/op | 768.95 ns/op / 1,712 B/op | 413.59 ns/op / 856 B/op |
-| Notify 16 synchronous subscribers | 132.19 ns/op / 0 B/op | N/A | 1,259.98 ns/op / 4,784 B/op | 215.36 ns/op / 0 B/op | 183.59 ns/op / 0 B/op | 854.54 ns/op / 0 B/op |
-| Stream, all 1,024 items, 5 stages, sync | 13,413.96 ns/op / 928 B/op | 111,922.76 ns/op / 1,105 B/op | 200,448.54 ns/op / 3,594 B/op | 119,618.27 ns/op / 1,690 B/op | 110,877.93 ns/op / 1,105 B/op | 123,011.08 ns/op / 1,808 B/op |
-| Stream, all 1,024 items, 5 stages, async | 162,633.40 ns/op / 1,586 B/op | 278,679.04 ns/op / 1,754 B/op | 563,010.41 ns/op / 4,725 B/op | 266,700.60 ns/op / 2,339 B/op | 268,451.37 ns/op / 1,755 B/op | 357,104.59 ns/op / 2,538.5 B/op |
-| Stream, 1 of 16 items, 5 stages, sync | 316.08 ns/op / 928 B/op | 337.91 ns/op / 1,104 B/op | 975.99 ns/op / 3,592 B/op | 440.55 ns/op / 1,688 B/op | 373.98 ns/op / 1,104 B/op | 770.00 ns/op / 1,808 B/op |
-| Stream, 1 of 16 items, 5 stages, async | 2,168.64 ns/op / 1,256 B/op | 2,486.98 ns/op / 1,752 B/op | 3,783.40 ns/op / 4,720 B/op | 2,625.07 ns/op / 2,336 B/op | 2,529.56 ns/op / 1,752 B/op | 3,207.54 ns/op / 2,536 B/op |
-| Short-circuit at first of 3 stages, warm | 4.36 ns/op / 0 B/op | 4.91 ns/op / 0 B/op | 94.39 ns/op / 704 B/op | 60.59 ns/op / 496 B/op | 31.61 ns/op / 0 B/op | 61.55 ns/op / 384 B/op |
-| Async hooks, successful first call | 873.76 ns/op / 448 B/op | 1,350.41 ns/op / 504 B/op | 1,308.76 ns/op / 1,352 B/op | 1,450.38 ns/op / 872 B/op | 1,124.43 ns/op / 560 B/op | 1,882.40 ns/op / 856 B/op |
-| Async hooks, successful warm call | 31.83 ns/op / 0 B/op | 50.42 ns/op / 0 B/op | 553.02 ns/op / 944 B/op | 517.12 ns/op / 496 B/op | 68.40 ns/op / 0 B/op | 539.21 ns/op / 480 B/op |
-| Async hooks, outer hook fails on first call | 4,808.26 ns/op / 1,680 B/op | 9,587.27 ns/op / 3,808 B/op | 8,985.56 ns/op / 3,416 B/op | 8,469.66 ns/op / 3,216 B/op | 7,950.47 ns/op / 2,968 B/op | 12,027.94 ns/op / 4,872 B/op |
+| Workload | Zendiator 2.0.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Send, 0 stages | 0.88 ns / 0 B | 7.94 ns / 0 B | 37.01 ns / 192 B | 38.96 ns / 56 B | 30.12 ns / 0 B | 28.41 ns / 0 B |
+| Send, 5 stages | 3.30 ns / 0 B | 16.28 ns / 0 B | 132.83 ns / 968 B | 83.07 ns / 496 B | 35.69 ns / 0 B | 160.17 ns / 0 B |
+| Resolve again in the same scope and send, 0 stages | 26.17 ns / 0 B | 32.91 ns / 0 B | 57.72 ns / 192 B | 67.90 ns / 56 B | 52.09 ns / 0 B | 55.92 ns / 0 B |
+| Resolve again in the same scope and send, 5 stages | 27.20 ns / 0 B | 37.80 ns / 0 B | 162.10 ns / 968 B | 109.31 ns / 496 B | 62.06 ns / 0 B | 178.35 ns / 0 B |
+| Create a scope, send once and dispose, 5 stages | 72.13 ns / 344 B | 122.77 ns / 568 B | 208.33 ns / 1,352 B | 182.54 ns / 872 B | 575.52 ns / 1,712 B | 418.51 ns / 856 B |
+| Notify 16 synchronous subscribers | 137.92 ns / 0 B | — | 865.21 ns / 4,392 B | 194.85 ns / 0 B | 158.16 ns / 0 B | 676.41 ns / 0 B |
+| Stream, all 1,024 items, 5 stages, sync | 11,159.61 ns / 0 B | 88,736.20 ns / 1,104 B | 182,763.90 ns / 3,496 B | 89,633.34 ns / 1,640 B | 89,389.39 ns / 1,104 B | 106,101.77 ns / 1,768 B |
+| Stream, all 1,024 items, 5 stages, async | 325,638.50 ns / 0 B | 603,249.68 ns / 1,584 B | 1,003,522.19 ns / 4,456 B | 615,719.04 ns / 2,120 B | 622,308.34 ns / 1,584 B | 685,413.60 ns / 2,328 B |
+| Stream, 1 of 16 items, 5 stages, sync | 86.19 ns / 0 B | 269.65 ns / 1,104 B | 733.42 ns / 3,496 B | 351.81 ns / 1,640 B | 288.06 ns / 1,104 B | 565.40 ns / 1,768 B |
+| Stream, 1 of 16 items, 5 stages, async | 838.89 ns / <0.01 B | 1,651.38 ns / 1,582.49 B | 2,879.64 ns / 4,441.13 B | 1,845.67 ns / 2,117.69 B | 1,737.02 ns / 1,581.75 B | 2,413.07 ns / 2,323.31 B |
+| Short-circuit at first of 3 stages, warm | 1.55 ns / 0 B | 4.52 ns / 0 B | 88.04 ns / 552 B | 79.43 ns / 320 B | 28.74 ns / 0 B | 107.48 ns / 288 B |
+| Async hooks, successful first call | 666.34 ns / 792 B | 775.06 ns / 864 B | 1,425.54 ns / 1,616 B | 885.73 ns / 1,136 B | 871.09 ns / 920 B | 782.75 ns / 1,128 B |
+| Async hooks, successful warm call | 21.94 ns / 0 B | 43.63 ns / 0 B | 166.40 ns / 768 B | 116.28 ns / 320 B | 59.85 ns / 0 B | 188.10 ns / 360 B |
+| Async hooks, outer hook fails on first call | 5,831.22 ns / 2,032 B | 8,334.93 ns / 4,168.24 B | 7,221.68 ns / 3,712.19 B | 6,182.15 ns / 3,544.13 B | 6,253.78 ns / 3,328 B | 9,810.03 ns / 5,208.29 B |
 
-### .NET 11.0.0
+### .NET 10.0.16
 
-| Workload | Zendiator 1.1.0 | Immediate.Handlers 4.3.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
-|---|---:|---:|---:|---:|---:|---:|
-| Send, 0 stages | 1.35 ns/op / 0 B/op | 8.96 ns/op / 0 B/op | 42.52 ns/op / 192 B/op | 43.23 ns/op / 56 B/op | 32.66 ns/op / 0 B/op | 33.47 ns/op / 0 B/op |
-| Send, 5 stages | 5.58 ns/op / 0 B/op | 17.68 ns/op / 0 B/op | 146.31 ns/op / 968 B/op | 91.60 ns/op / 496 B/op | 38.47 ns/op / 0 B/op | 172.07 ns/op / 0 B/op |
-| Resolve again in the same scope and send, 0 stages | 32.86 ns/op / 0 B/op | 40.55 ns/op / 0 B/op | 66.94 ns/op / 192 B/op | 74.63 ns/op / 56 B/op | 62.51 ns/op / 0 B/op | 67.78 ns/op / 0 B/op |
-| Resolve again in the same scope and send, 5 stages | 35.33 ns/op / 0 B/op | 53.23 ns/op / 0 B/op | 189.44 ns/op / 968 B/op | 132.93 ns/op / 496 B/op | 68.89 ns/op / 0 B/op | 207.55 ns/op / 0 B/op |
-| Create a scope, send once and dispose, 5 stages | 121.99 ns/op / 560 B/op | 151.55 ns/op / 568 B/op | 261.59 ns/op / 1,352 B/op | 223.52 ns/op / 872 B/op | 641.77 ns/op / 1,712 B/op | 476.41 ns/op / 856 B/op |
-| Notify 16 synchronous subscribers | 153.33 ns/op / 0 B/op | N/A | 1,214.13 ns/op / 4,392 B/op | 268.13 ns/op / 0 B/op | 225.49 ns/op / 0 B/op | 932.03 ns/op / 0 B/op |
-| Stream, all 1,024 items, 5 stages, sync | 15,538.17 ns/op / 928 B/op | 122,330.49 ns/op / 1,104.25 B/op | 238,457.20 ns/op / 3,498.25 B/op | 121,508.98 ns/op / 1,641 B/op | 117,097.23 ns/op / 1,105.25 B/op | 137,755.77 ns/op / 1,768.5 B/op |
-| Stream, all 1,024 items, 5 stages, async | 187,657.38 ns/op / 1,577.5 B/op | 348,293.26 ns/op / 1,754.75 B/op | 612,796.47 ns/op / 4,630 B/op | 354,806.01 ns/op / 2,292 B/op | 330,466.29 ns/op / 1,757.25 B/op | 373,062.62 ns/op / 2,499.25 B/op |
-| Stream, 1 of 16 items, 5 stages, sync | 318.41 ns/op / 928 B/op | 357.92 ns/op / 1,104 B/op | 925.93 ns/op / 3,496 B/op | 455.65 ns/op / 1,640 B/op | 357.40 ns/op / 1,104 B/op | 728.46 ns/op / 1,768 B/op |
-| Stream, 1 of 16 items, 5 stages, async | 3,579.32 ns/op / 1,256 B/op | 4,168.22 ns/op / 1,752 B/op | 5,763.09 ns/op / 4,624 B/op | 4,444.29 ns/op / 2,288 B/op | 4,463.59 ns/op / 1,752 B/op | 4,868.46 ns/op / 2,496 B/op |
-| Short-circuit at first of 3 stages, warm | 4.62 ns/op / 0 B/op | 5.55 ns/op / 0 B/op | 102.27 ns/op / 672 B/op | 65.81 ns/op / 464 B/op | 34.39 ns/op / 0 B/op | 72.17 ns/op / 360 B/op |
-| Async hooks, successful first call | 947.91 ns/op / 448 B/op | 1,063.97 ns/op / 504 B/op | 1,454.53 ns/op / 1,312 B/op | 1,268.92 ns/op / 776 B/op | 1,207.28 ns/op / 560 B/op | 1,409.94 ns/op / 824 B/op |
-| Async hooks, successful warm call | 38.51 ns/op / 0 B/op | 53.78 ns/op / 0 B/op | 667.17 ns/op / 912 B/op | 591.66 ns/op / 464 B/op | 78.57 ns/op / 0 B/op | 621.67 ns/op / 456 B/op |
-| Async hooks, outer hook fails on first call | 5,592.44 ns/op / 1,850 B/op | 10,048.00 ns/op / 3,808 B/op | 8,483.61 ns/op / 3,352 B/op | 7,438.69 ns/op / 3,184 B/op | 7,456.74 ns/op / 2,968 B/op | 12,106.60 ns/op / 4,848 B/op |
+| Workload | Zendiator 2.0.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Send, 0 stages | 1.35 ns / 0 B | 8.71 ns / 0 B | 40.57 ns / 200 B | 39.27 ns / 64 B | 29.68 ns / 0 B | 31.33 ns / 0 B |
+| Send, 5 stages | 4.41 ns / 0 B | 17.61 ns / 0 B | 140.88 ns / 1,016 B | 92.41 ns / 544 B | 37.01 ns / 0 B | 158.79 ns / 0 B |
+| Resolve again in the same scope and send, 0 stages | 25.85 ns / 0 B | 43.00 ns / 0 B | 61.53 ns / 200 B | 73.06 ns / 64 B | 54.44 ns / 0 B | 65.53 ns / 0 B |
+| Resolve again in the same scope and send, 5 stages | 36.43 ns / 0 B | 50.75 ns / 0 B | 164.17 ns / 1,016 B | 123.96 ns / 544 B | 61.88 ns / 0 B | 194.36 ns / 0 B |
+| Create a scope, send once and dispose, 5 stages | 76.13 ns / 344 B | 131.90 ns / 568 B | 243.15 ns / 1,400 B | 188.17 ns / 920 B | 555.31 ns / 1,712 B | 339.68 ns / 856 B |
+| Notify 16 synchronous subscribers | 147.52 ns / 0 B | — | 1,008.72 ns / 4,784 B | 201.63 ns / 0 B | 171.25 ns / 0 B | 763.86 ns / 0 B |
+| Stream, all 1,024 items, 5 stages, sync | 12,508.21 ns / 0 B | 96,342.88 ns / 1,104 B | 190,204.46 ns / 3,592 B | 96,211.06 ns / 1,688 B | 102,458.69 ns / 1,104 B | 111,311.03 ns / 1,808 B |
+| Stream, all 1,024 items, 5 stages, async | 223,023.18 ns / 7.01 B | 601,737.56 ns / 1,584 B | 980,682.99 ns / 4,552 B | 603,873.17 ns / 2,168 B | 598,397.77 ns / 1,584 B | 654,896.94 ns / 2,368 B |
+| Stream, 1 of 16 items, 5 stages, sync | 96.12 ns / 0 B | 288.90 ns / 1,104 B | 801.41 ns / 3,592 B | 382.23 ns / 1,688 B | 315.43 ns / 1,104 B | 621.32 ns / 1,808 B |
+| Stream, 1 of 16 items, 5 stages, async | 868.48 ns / <0.01 B | 1,575.52 ns / 1,583.22 B | 2,524.20 ns / 4,549.78 B | 1,764.81 ns / 2,167.04 B | 1,632.41 ns / 1,583.29 B | 2,069.56 ns / 2,366.94 B |
+| Short-circuit at first of 3 stages, warm | 2.08 ns / 0 B | 5.06 ns / 0 B | 95.93 ns / 584 B | 88.79 ns / 352 B | 30.10 ns / 0 B | 114.74 ns / 312 B |
+| Async hooks, successful first call | 714.61 ns / 792 B | 755.98 ns / 864 B | 1,421.37 ns / 1,648 B | 1,241.47 ns / 1,168 B | 923.47 ns / 920 B | 1,262.34 ns / 1,152 B |
+| Async hooks, successful warm call | 25.37 ns / 0 B | 49.70 ns / 0 B | 177.18 ns / 800 B | 132.18 ns / 352 B | 69.88 ns / 0 B | 200.14 ns / 384 B |
+| Async hooks, outer hook fails on first call | 6,793.94 ns / 2,584 B | 9,505.66 ns / 4,168.24 B | 7,504.55 ns / 3,744.14 B | 6,993.67 ns / 3,576.18 B | 7,134.67 ns / 3,328 B | 10,898.67 ns / 5,232.28 B |
 
-`N/A` denotes the inapplicable Immediate.Handlers notification result. [Unrounded results and run evidence (JSON)](../docs/benchmarks/1.1.0/comparison.json)
+The driver takes six observations per case, alternating forward and reverse order. Each observation uses a new process. Small differences in means may reflect variation between processes. The [data file](../docs/benchmarks/2.0.0/comparison.json) gives all six times and allocations per case. A positive allocation below 0.01 B/op is shown as `<0.01 B`. The memory diagnoser counts managed allocations within its measurement interval, including activity on worker threads.
 
-## Run provenance
+## What runs inside each measurement
 
-The 56 runtime, order and workload cells include 45 reused from the earlier r7 run, 10 .NET 11 reverse cells that pair an r7 initial observation with a new follow-up, and one .NET 11 forward cell collected anew. Those reverse cells combine measurements from Zendiator DLLs with different SHA-256 hashes, built from the same product source. A directional value averages the initial and follow-up observations when both are available and uses the initial observation otherwise. [Accepted benchmark source at `290b7a5737f1d20e323444fd51481df0f79c44b5`](https://github.com/Htkym/zendiator/commit/290b7a5737f1d20e323444fd51481df0f79c44b5)
+- The application builds its service provider before timing. Send uses a resolved mediator unless the row names a resolution or scope boundary. Each of the five synchronous Before methods runs the shared workload and returns the request.
+- Notification delivers to 16 synchronous subscribers. The short-circuit case returns from the first of three stages. The handler must remain uncalled.
+- Stream enumeration reads 1,024 items or exits after one of 16, including disposal. Every asynchronous producer executes `Task.Yield()` per item. Zendiator lowers the iterator body to a reusable cursor. The other adapters use their respective streaming APIs and compiler-generated iterators. All consumers use pooled ValueTask builders. The driver checks the generated cursor against a hand-written source.
+- Async hook methods complete synchronously in this comparison. There are three scoped hooks and one scoped handler. The first call includes resolving the entry point in an existing scope. Each cold iteration uses 16,384 fresh scopes. The failure row throws inside the outer Before callback, runs its error and exit callbacks and skips the handler. The [separate suspension probe](#measure-suspending-calls-and-allocations) actually suspends on every request.
 
-The new forward cell measures synchronous early exit after one of 16 stream items. Its initial run started with Immediate.Handlers (0058), then Zendiator (0061), ahead of the other four libraries. The follow-up used the original forward relative order for all six libraries.
+Scope creation and disposal are outside the hook timer. The libraries activate dependencies at different times. On outer failure, Zendiator creates one receiver, MediatR and Foundatio create three, and the other libraries create four. The DispatchR adapter registers an alias that causes its outer hook to receive two dispose calls. All other receivers are disposed once. These observations describe the [tested bindings](HPeerComparison/HAdapters.cs). The [validation code](HPeerComparison/HValidation.cs) records activation identities and checks the call order.
 
-The rankings use the unrounded point estimates. The 99.9% BenchmarkDotNet confidence intervals belong to individual observations. Statistical significance for the combined estimates would require a separate analysis.
+## Reproduce the comparison
 
-## What the workloads include
-
-All workloads register services and build the DI provider before timing begins. The five-stage Send workload uses five synchronous Before hooks in Zendiator. Each returns the original request. Send uses an already resolved mediator unless the row includes scope creation or resolution. In the short-circuit case the first middleware returns before the handler runs. The async hook APIs complete synchronously in these workloads. The first-call hook measurements include resolving the mediator in an existing scope.
-
-Full stream enumeration reads 1,024 items. Early exit reads the first of 16 items and includes disposal. Zendiator uses a named cursor, which the five middleware stages forward. Competitors use compiler-generated iterators that enumerate and yield items at each stage. The timings include the cost of those different input implementations. Every asynchronous input executes one `Task.Yield()` per item. The Zendiator cursor in this run marks its asynchronous helper with `[GeneratePooledProducer]`, available since 1.0.0. [Producer example](../docs/pooled-producer.md)
-
-## Run the v2 comparison
-
-Use Python 3.12 or later, .NET SDK 11.0.100 and the x64 .NET 11.0.0 runtime. Start in the root of a clean checkout. Choose a new output directory outside the checkout.
+Use Python 3.12 or later and a clean checkout of the source commit recorded in the data file. Run from the repository root. Choose fresh output directories outside the checkout. Use SDK 11.0.101 with runtime 11.0.1 for the first command and SDK 11.0.100 with runtime 10.0.16 for the second. Select the corresponding `dotnet` host on PATH before each run. Verify the selection with `dotnet --version` and `dotnet --list-runtimes`.
 
 ```powershell
 $driver = 'benchmarks/Zendiator.UseCaseBenchmarks/run_interleaved.py'
-python $driver --paired --output ../zendiator-paired
+python $driver --paired --runtime 11.0.1 --affinity 0xF --output ../paired-11
+python $driver --paired --runtime 10.0.16 --affinity 0xF --output ../paired-10
 ```
 
-The driver restores locked packages, builds one BenchmarkDotNet host per suite and checks the compiled binaries before timing. It runs the [83 combinations](representative.json) in six rounds, reversing the order after each round. Each observation uses a fresh process, workstation GC and no CPU affinity. BenchmarkDotNet runs 10 warmup iterations and 12 measurement iterations with a requested duration of 125 ms. Cold hook iterations use 16,384 fresh scopes.
+An affinity mask depends on the host. Identify equivalent cores on your machine or omit `--affinity` for an unrestricted run. The driver checks each child's CPU mask at setup and exit. Use `--expect-sdk` to choose a different installed SDK. The runtime version must match exactly.
 
-Read `paired.json` for each round's time and allocation, the mean, the median and the time range. The output directory also contains the compiled programs, validation results, process identities, assembly hashes and raw logs. To resume an interrupted run, repeat the command with `--resume`.
+The driver restores locked packages and builds one BenchmarkDotNet host per suite. It validates the binaries before timing [83 library and workload pairs](representative.json) over six rounds. Each process uses 10 warmup iterations and 12 measurement iterations with a requested duration of 125 ms. The cold hook workloads use fixed invocation counts.
 
-The v2 comparison uses scoped receivers for all six libraries in the hook and short-circuit workloads. Zendiator generates its stream cursor from the same iterator body that peers use. All full and early-exit consumers use the pooled `ValueTask` method builder. The driver also checks the results against Zendiator's hand-written cursor.
+The output includes `paired.json`, the execution plan, process identities, assembly hashes, validation traces and raw logs. Resume an interrupted run with the original arguments and `--resume`. For the separate profile with per-case builds, omit both `--paired` and `--affinity`. That profile uses one logical processor, 20 warmups and 12 measurement iterations of 500 ms each. Use a fresh directory for a reverse-order run with `--reverse`.
 
-For a separate run with per-case builds and retained child artifacts, omit `--paired`. This profile pins one logical processor and uses 20 warmups and 12 measurement iterations at a requested 500 ms each.
+## Measure suspending calls and allocations
+
+Use a .NET 11 SDK and runtime. The first run uses a single-thread synchronization context that verifies each suspension before resuming it. The second uses the thread pool and reports CSV with elapsed time, checksum-validated execution counts and allocations. The probe also covers the 151-route fixture, response unions and disabled telemetry.
 
 ```powershell
-python $driver --output ../zendiator-forward
-python $driver --output ../zendiator-reverse --reverse
+$project = 'benchmarks/Zendiator.V2Benchmarks'
+dotnet build $project -c Release
+dotnet "$project/bin/Release/net11.0/Zendiator.V2Benchmarks.dll" --allocations
+dotnet "$project/bin/Release/net11.0/Zendiator.V2Benchmarks.dll"
 ```
 
-Select `--runtime 10.0.16` to use .NET 10 with the same SDK. Use `--expect-sdk` to pin a different installed SDK selected by `dotnet --version`.
+[Probe source](Zendiator.V2Benchmarks/Program.cs) · [Allocation checks](Zendiator.V2Benchmarks/AllocationChecks.cs) · [How to read the results](../docs/benchmarks/2.0.0/report.md)
 
-[1.0.1 results (CSV)](results/f2973af-representative-summary.csv) · [1.0.0 control run (CSV)](results/8140637-allocation-baseline.csv) · [1.0.0 prerelease results (CSV)](results/0d53c53-representative-summary.csv)
+## Earlier releases
+
+[1.1.0 comparison](../docs/benchmarks/1.1.0/comparison.json) · [1.0.1 results](results/f2973af-representative-summary.csv) · [1.0.0 control](results/8140637-allocation-baseline.csv) · [1.0.0 prerelease](results/0d53c53-representative-summary.csv)
 
 ## Run the Union comparison
 

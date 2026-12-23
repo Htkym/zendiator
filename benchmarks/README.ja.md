@@ -1,98 +1,92 @@
-# Mediatorの性能比較
+# メディエーターの性能比較
 
-[English](README.md)
+[English](README.md) · [リリースの測定結果](../docs/benchmarks/2.0.0/report.md) · [各回の数値とビルドのハッシュ](../docs/benchmarks/2.0.0/comparison.json)
 
-## ケース別の測定結果
+## ケース別の結果
 
-Windows 11 x64とIntel Core Ultra 7 258V上でBenchmarkDotNet 0.15.8を使い、Releaseビルド、既定のJIT、ワークステーションGCで測定しました。各表は対象ランタイム内の正順と逆順の未丸め値をライブラリごとに等重みで平均した結果です。時間はマイクロ秒へ換算せずすべて ns/op で示し、最終平均のみ小数第2位で最近接偶数へ丸めています。割り当て量は B/op で端数を保持し、比較対象に含まれない Notification の `Immediate.Handlers` は実測ゼロと区別して `N/A` としています。
+各セルは 1 操作あたりの平均時間とマネージドメモリの割り当て量です。Windows 11 x64、Intel Core Ultra 7 258V、BenchmarkDotNet 0.15.8、Release ビルド、既定の JIT、ワークステーション GC で測定しました。この端末の高性能コア 4 個にあたる論理 CPU 0～3 を全ライブラリに割り当てました。横線は Immediate.Handlers に対応する通知機能がないことを示します。
 
-### .NET 10.0.14
+### .NET 11.0.1
 
-| ケース | Zendiator 1.1.0 | Immediate.Handlers 4.3.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
-|---|---:|---:|---:|---:|---:|---:|
-| Send / Behavior 0 | 1.87 ns/op / 0 B/op | 9.66 ns/op / 0 B/op | 42.16 ns/op / 200 B/op | 45.89 ns/op / 64 B/op | 30.70 ns/op / 0 B/op | 31.71 ns/op / 0 B/op |
-| Send / Behavior 5 | 6.01 ns/op / 0 B/op | 17.00 ns/op / 0 B/op | 151.57 ns/op / 1,016 B/op | 94.64 ns/op / 544 B/op | 39.08 ns/op / 0 B/op | 170.68 ns/op / 0 B/op |
-| 同一スコープで再取得してSend / Behavior 0 | 32.15 ns/op / 0 B/op | 40.69 ns/op / 0 B/op | 67.86 ns/op / 200 B/op | 86.95 ns/op / 64 B/op | 56.11 ns/op / 0 B/op | 68.23 ns/op / 0 B/op |
-| 同一スコープで再取得してSend / Behavior 5 | 45.08 ns/op / 0 B/op | 56.56 ns/op / 0 B/op | 188.21 ns/op / 1,016 B/op | 140.23 ns/op / 544 B/op | 68.84 ns/op / 0 B/op | 209.52 ns/op / 0 B/op |
-| 新規スコープで1回Sendして破棄 / Behavior 5 | 111.88 ns/op / 560 B/op | 138.90 ns/op / 568 B/op | 301.72 ns/op / 1,400 B/op | 207.96 ns/op / 920 B/op | 768.95 ns/op / 1,712 B/op | 413.59 ns/op / 856 B/op |
-| Notification / 16 subscribers / 同期 | 132.19 ns/op / 0 B/op | N/A | 1,259.98 ns/op / 4,784 B/op | 215.36 ns/op / 0 B/op | 183.59 ns/op / 0 B/op | 854.54 ns/op / 0 B/op |
-| Stream 1,024件 / Behavior 5 / 同期 | 13,413.96 ns/op / 928 B/op | 111,922.76 ns/op / 1,105 B/op | 200,448.54 ns/op / 3,594 B/op | 119,618.27 ns/op / 1,690 B/op | 110,877.93 ns/op / 1,105 B/op | 123,011.08 ns/op / 1,808 B/op |
-| Stream 1,024件 / Behavior 5 / 非同期 | 162,633.40 ns/op / 1,586 B/op | 278,679.04 ns/op / 1,754 B/op | 563,010.41 ns/op / 4,725 B/op | 266,700.60 ns/op / 2,339 B/op | 268,451.37 ns/op / 1,755 B/op | 357,104.59 ns/op / 2,538.5 B/op |
-| Stream途中終了 / 16件入力 / Behavior 5 / 同期 | 316.08 ns/op / 928 B/op | 337.91 ns/op / 1,104 B/op | 975.99 ns/op / 3,592 B/op | 440.55 ns/op / 1,688 B/op | 373.98 ns/op / 1,104 B/op | 770.00 ns/op / 1,808 B/op |
-| Stream途中終了 / 16件入力 / Behavior 5 / 非同期 | 2,168.64 ns/op / 1,256 B/op | 2,486.98 ns/op / 1,752 B/op | 3,783.40 ns/op / 4,720 B/op | 2,625.07 ns/op / 2,336 B/op | 2,529.56 ns/op / 1,752 B/op | 3,207.54 ns/op / 2,536 B/op |
-| Behavior短絡 / 3段 / 繰り返し | 4.36 ns/op / 0 B/op | 4.91 ns/op / 0 B/op | 94.39 ns/op / 704 B/op | 60.59 ns/op / 496 B/op | 31.61 ns/op / 0 B/op | 61.55 ns/op / 384 B/op |
-| 非同期Hook成功 / 初回 | 873.76 ns/op / 448 B/op | 1,350.41 ns/op / 504 B/op | 1,308.76 ns/op / 1,352 B/op | 1,450.38 ns/op / 872 B/op | 1,124.43 ns/op / 560 B/op | 1,882.40 ns/op / 856 B/op |
-| 非同期Hook成功 / 繰り返し | 31.83 ns/op / 0 B/op | 50.42 ns/op / 0 B/op | 553.02 ns/op / 944 B/op | 517.12 ns/op / 496 B/op | 68.40 ns/op / 0 B/op | 539.21 ns/op / 480 B/op |
-| 非同期Hook失敗 / 初回・外側 | 4,808.26 ns/op / 1,680 B/op | 9,587.27 ns/op / 3,808 B/op | 8,985.56 ns/op / 3,416 B/op | 8,469.66 ns/op / 3,216 B/op | 7,950.47 ns/op / 2,968 B/op | 12,027.94 ns/op / 4,872 B/op |
+| ケース | Zendiator 2.0.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Send / Behavior 0 | 0.88 ns / 0 B | 7.94 ns / 0 B | 37.01 ns / 192 B | 38.96 ns / 56 B | 30.12 ns / 0 B | 28.41 ns / 0 B |
+| Send / Behavior 5 | 3.30 ns / 0 B | 16.28 ns / 0 B | 132.83 ns / 968 B | 83.07 ns / 496 B | 35.69 ns / 0 B | 160.17 ns / 0 B |
+| 同じスコープで再取得して Send / Behavior 0 | 26.17 ns / 0 B | 32.91 ns / 0 B | 57.72 ns / 192 B | 67.90 ns / 56 B | 52.09 ns / 0 B | 55.92 ns / 0 B |
+| 同じスコープで再取得して Send / Behavior 5 | 27.20 ns / 0 B | 37.80 ns / 0 B | 162.10 ns / 968 B | 109.31 ns / 496 B | 62.06 ns / 0 B | 178.35 ns / 0 B |
+| 新規スコープで 1 回 Send して破棄 / Behavior 5 | 72.13 ns / 344 B | 122.77 ns / 568 B | 208.33 ns / 1,352 B | 182.54 ns / 872 B | 575.52 ns / 1,712 B | 418.51 ns / 856 B |
+| 同期購読者 16 件への通知 | 137.92 ns / 0 B | — | 865.21 ns / 4,392 B | 194.85 ns / 0 B | 158.16 ns / 0 B | 676.41 ns / 0 B |
+| ストリーム 1,024 件 / 5 段 / 同期 | 11,159.61 ns / 0 B | 88,736.20 ns / 1,104 B | 182,763.90 ns / 3,496 B | 89,633.34 ns / 1,640 B | 89,389.39 ns / 1,104 B | 106,101.77 ns / 1,768 B |
+| ストリーム 1,024 件 / 5 段 / 非同期 | 325,638.50 ns / 0 B | 603,249.68 ns / 1,584 B | 1,003,522.19 ns / 4,456 B | 615,719.04 ns / 2,120 B | 622,308.34 ns / 1,584 B | 685,413.60 ns / 2,328 B |
+| ストリーム 16 件中 1 件で終了 / 5 段 / 同期 | 86.19 ns / 0 B | 269.65 ns / 1,104 B | 733.42 ns / 3,496 B | 351.81 ns / 1,640 B | 288.06 ns / 1,104 B | 565.40 ns / 1,768 B |
+| ストリーム 16 件中 1 件で終了 / 5 段 / 非同期 | 838.89 ns / <0.01 B | 1,651.38 ns / 1,582.49 B | 2,879.64 ns / 4,441.13 B | 1,845.67 ns / 2,117.69 B | 1,737.02 ns / 1,581.75 B | 2,413.07 ns / 2,323.31 B |
+| 3 段の先頭で短絡 / 繰り返し | 1.55 ns / 0 B | 4.52 ns / 0 B | 88.04 ns / 552 B | 79.43 ns / 320 B | 28.74 ns / 0 B | 107.48 ns / 288 B |
+| 非同期フック成功 / 初回 | 666.34 ns / 792 B | 775.06 ns / 864 B | 1,425.54 ns / 1,616 B | 885.73 ns / 1,136 B | 871.09 ns / 920 B | 782.75 ns / 1,128 B |
+| 非同期フック成功 / 繰り返し | 21.94 ns / 0 B | 43.63 ns / 0 B | 166.40 ns / 768 B | 116.28 ns / 320 B | 59.85 ns / 0 B | 188.10 ns / 360 B |
+| 最外段の非同期フック失敗 / 初回 | 5,831.22 ns / 2,032 B | 8,334.93 ns / 4,168.24 B | 7,221.68 ns / 3,712.19 B | 6,182.15 ns / 3,544.13 B | 6,253.78 ns / 3,328 B | 9,810.03 ns / 5,208.29 B |
 
-### .NET 11.0.0
+### .NET 10.0.16
 
-| ケース | Zendiator 1.1.0 | Immediate.Handlers 4.3.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
-|---|---:|---:|---:|---:|---:|---:|
-| Send / Behavior 0 | 1.35 ns/op / 0 B/op | 8.96 ns/op / 0 B/op | 42.52 ns/op / 192 B/op | 43.23 ns/op / 56 B/op | 32.66 ns/op / 0 B/op | 33.47 ns/op / 0 B/op |
-| Send / Behavior 5 | 5.58 ns/op / 0 B/op | 17.68 ns/op / 0 B/op | 146.31 ns/op / 968 B/op | 91.60 ns/op / 496 B/op | 38.47 ns/op / 0 B/op | 172.07 ns/op / 0 B/op |
-| 同一スコープで再取得してSend / Behavior 0 | 32.86 ns/op / 0 B/op | 40.55 ns/op / 0 B/op | 66.94 ns/op / 192 B/op | 74.63 ns/op / 56 B/op | 62.51 ns/op / 0 B/op | 67.78 ns/op / 0 B/op |
-| 同一スコープで再取得してSend / Behavior 5 | 35.33 ns/op / 0 B/op | 53.23 ns/op / 0 B/op | 189.44 ns/op / 968 B/op | 132.93 ns/op / 496 B/op | 68.89 ns/op / 0 B/op | 207.55 ns/op / 0 B/op |
-| 新規スコープで1回Sendして破棄 / Behavior 5 | 121.99 ns/op / 560 B/op | 151.55 ns/op / 568 B/op | 261.59 ns/op / 1,352 B/op | 223.52 ns/op / 872 B/op | 641.77 ns/op / 1,712 B/op | 476.41 ns/op / 856 B/op |
-| Notification / 16 subscribers / 同期 | 153.33 ns/op / 0 B/op | N/A | 1,214.13 ns/op / 4,392 B/op | 268.13 ns/op / 0 B/op | 225.49 ns/op / 0 B/op | 932.03 ns/op / 0 B/op |
-| Stream 1,024件 / Behavior 5 / 同期 | 15,538.17 ns/op / 928 B/op | 122,330.49 ns/op / 1,104.25 B/op | 238,457.20 ns/op / 3,498.25 B/op | 121,508.98 ns/op / 1,641 B/op | 117,097.23 ns/op / 1,105.25 B/op | 137,755.77 ns/op / 1,768.5 B/op |
-| Stream 1,024件 / Behavior 5 / 非同期 | 187,657.38 ns/op / 1,577.5 B/op | 348,293.26 ns/op / 1,754.75 B/op | 612,796.47 ns/op / 4,630 B/op | 354,806.01 ns/op / 2,292 B/op | 330,466.29 ns/op / 1,757.25 B/op | 373,062.62 ns/op / 2,499.25 B/op |
-| Stream途中終了 / 16件入力 / Behavior 5 / 同期 | 318.41 ns/op / 928 B/op | 357.92 ns/op / 1,104 B/op | 925.93 ns/op / 3,496 B/op | 455.65 ns/op / 1,640 B/op | 357.40 ns/op / 1,104 B/op | 728.46 ns/op / 1,768 B/op |
-| Stream途中終了 / 16件入力 / Behavior 5 / 非同期 | 3,579.32 ns/op / 1,256 B/op | 4,168.22 ns/op / 1,752 B/op | 5,763.09 ns/op / 4,624 B/op | 4,444.29 ns/op / 2,288 B/op | 4,463.59 ns/op / 1,752 B/op | 4,868.46 ns/op / 2,496 B/op |
-| Behavior短絡 / 3段 / 繰り返し | 4.62 ns/op / 0 B/op | 5.55 ns/op / 0 B/op | 102.27 ns/op / 672 B/op | 65.81 ns/op / 464 B/op | 34.39 ns/op / 0 B/op | 72.17 ns/op / 360 B/op |
-| 非同期Hook成功 / 初回 | 947.91 ns/op / 448 B/op | 1,063.97 ns/op / 504 B/op | 1,454.53 ns/op / 1,312 B/op | 1,268.92 ns/op / 776 B/op | 1,207.28 ns/op / 560 B/op | 1,409.94 ns/op / 824 B/op |
-| 非同期Hook成功 / 繰り返し | 38.51 ns/op / 0 B/op | 53.78 ns/op / 0 B/op | 667.17 ns/op / 912 B/op | 591.66 ns/op / 464 B/op | 78.57 ns/op / 0 B/op | 621.67 ns/op / 456 B/op |
-| 非同期Hook失敗 / 初回・外側 | 5,592.44 ns/op / 1,850 B/op | 10,048.00 ns/op / 3,808 B/op | 8,483.61 ns/op / 3,352 B/op | 7,438.69 ns/op / 3,184 B/op | 7,456.74 ns/op / 2,968 B/op | 12,106.60 ns/op / 4,848 B/op |
+| ケース | Zendiator 2.0.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Send / Behavior 0 | 1.35 ns / 0 B | 8.71 ns / 0 B | 40.57 ns / 200 B | 39.27 ns / 64 B | 29.68 ns / 0 B | 31.33 ns / 0 B |
+| Send / Behavior 5 | 4.41 ns / 0 B | 17.61 ns / 0 B | 140.88 ns / 1,016 B | 92.41 ns / 544 B | 37.01 ns / 0 B | 158.79 ns / 0 B |
+| 同じスコープで再取得して Send / Behavior 0 | 25.85 ns / 0 B | 43.00 ns / 0 B | 61.53 ns / 200 B | 73.06 ns / 64 B | 54.44 ns / 0 B | 65.53 ns / 0 B |
+| 同じスコープで再取得して Send / Behavior 5 | 36.43 ns / 0 B | 50.75 ns / 0 B | 164.17 ns / 1,016 B | 123.96 ns / 544 B | 61.88 ns / 0 B | 194.36 ns / 0 B |
+| 新規スコープで 1 回 Send して破棄 / Behavior 5 | 76.13 ns / 344 B | 131.90 ns / 568 B | 243.15 ns / 1,400 B | 188.17 ns / 920 B | 555.31 ns / 1,712 B | 339.68 ns / 856 B |
+| 同期購読者 16 件への通知 | 147.52 ns / 0 B | — | 1,008.72 ns / 4,784 B | 201.63 ns / 0 B | 171.25 ns / 0 B | 763.86 ns / 0 B |
+| ストリーム 1,024 件 / 5 段 / 同期 | 12,508.21 ns / 0 B | 96,342.88 ns / 1,104 B | 190,204.46 ns / 3,592 B | 96,211.06 ns / 1,688 B | 102,458.69 ns / 1,104 B | 111,311.03 ns / 1,808 B |
+| ストリーム 1,024 件 / 5 段 / 非同期 | 223,023.18 ns / 7.01 B | 601,737.56 ns / 1,584 B | 980,682.99 ns / 4,552 B | 603,873.17 ns / 2,168 B | 598,397.77 ns / 1,584 B | 654,896.94 ns / 2,368 B |
+| ストリーム 16 件中 1 件で終了 / 5 段 / 同期 | 96.12 ns / 0 B | 288.90 ns / 1,104 B | 801.41 ns / 3,592 B | 382.23 ns / 1,688 B | 315.43 ns / 1,104 B | 621.32 ns / 1,808 B |
+| ストリーム 16 件中 1 件で終了 / 5 段 / 非同期 | 868.48 ns / <0.01 B | 1,575.52 ns / 1,583.22 B | 2,524.20 ns / 4,549.78 B | 1,764.81 ns / 2,167.04 B | 1,632.41 ns / 1,583.29 B | 2,069.56 ns / 2,366.94 B |
+| 3 段の先頭で短絡 / 繰り返し | 2.08 ns / 0 B | 5.06 ns / 0 B | 95.93 ns / 584 B | 88.79 ns / 352 B | 30.10 ns / 0 B | 114.74 ns / 312 B |
+| 非同期フック成功 / 初回 | 714.61 ns / 792 B | 755.98 ns / 864 B | 1,421.37 ns / 1,648 B | 1,241.47 ns / 1,168 B | 923.47 ns / 920 B | 1,262.34 ns / 1,152 B |
+| 非同期フック成功 / 繰り返し | 25.37 ns / 0 B | 49.70 ns / 0 B | 177.18 ns / 800 B | 132.18 ns / 352 B | 69.88 ns / 0 B | 200.14 ns / 384 B |
+| 最外段の非同期フック失敗 / 初回 | 6,793.94 ns / 2,584 B | 9,505.66 ns / 4,168.24 B | 7,504.55 ns / 3,744.14 B | 6,993.67 ns / 3,576.18 B | 7,134.67 ns / 3,328 B | 10,898.67 ns / 5,232.28 B |
 
-[1.1.0の未丸め測定結果と来歴データ（JSON）](../docs/benchmarks/1.1.0/comparison.json)・[1.1.0公開データディレクトリ](../docs/benchmarks/1.1.0/)・[1.0.1の測定順ごとの結果と99.9%信頼区間（CSV）](results/f2973af-representative-summary.csv)・[1.0.0の再測定結果（CSV）](results/8140637-allocation-baseline.csv)
-
-## 測定の来歴と解釈
-
-1.1.0の比較は採用候補 `290b7a5737f1d20e323444fd51481df0f79c44b5` のソースビルドだけを測った値を使い、別扱いの候補 `3038aad` の結果は含めていません。2つのランタイム、2つの順序、14のケースで計56の方向別セルがあり、ライブラリ別の値は332件です。原本レポートはアーカイブ473件と新しい完了分71件の計544件でSHA-256を確かめています。
-
-56セルのうち45セルは同じ候補 `290b7a57` を測った前の `r7` 実行の結果をそのまま使っています。.NET 11.0.0 逆順の10セルは `r7` の初回とあとの追試を等重みで平均しました。残る1セルは .NET 11.0.0 正順の `Stream途中終了 / 16件入力 / Behavior 5 / 同期` で、初回と追試の両方を新しく測っています。
-
-新しく測った .NET 11.0.0 正順の `Stream途中終了 / 16件入力 / Behavior 5 / 同期` の初回では、まず初期連番 58 の `Immediate.Handlers` と初期連番 61 の `Zendiator` の2つを実行し、そのあとで残りの4ライブラリを実行しました。この初回での6ライブラリの並びは元の `r7` 正順と異なります。追試では6つすべてに元の正順の並びを使い、初回と追試の2回をライブラリごとに等重みで平均しました。
-
-前の `r7` 実行とあとの実行は同じソースからビルドしていますが、ビルドが別なのでDLLのハッシュは同じではありません。10セルは異なる実行の値をまとめたものであり、元の `r7` 実行を完了したことにはなりません。またBenchmarkDotNetはライブラリとケースの組ごとに別のプロセスで測るため、99.9%信頼区間や標準誤差などの不確かさは各ジョブの観測に付きます。
-
-表の値と順位は丸める前の平均に基づく点推定値です。個々のジョブの99.9%信頼区間は重なることがあるため、別のビルドや複数の実行を合わせた平均値だけでは統計的な有意差を示せず、有意性を確かめるには別の検定が必要です。
+正順と逆順を交互に 3 回ずつ、毎回別のプロセスで測定しました。平均値のわずかな差は、実行ごとのばらつきに含まれる場合があります。[比較データ](../docs/benchmarks/2.0.0/comparison.json)には 6 回分の時間と割り当て量を収録しています。0 より大きく 0.01 B/op に満たない値は `<0.01 B` と表記しました。メモリの測定には、計測中のワーカースレッドによる割り当ても含まれます。
 
 ## 測定に含めた処理
 
-どのケースでも、サービスの登録とDIプロバイダーの構築は計測前に済ませています。5段のSendでZendiatorが呼ぶのは、受け取ったリクエストをそのまま返す同期Beforeフック5つです。スコープの作成やMediatorの再取得を明記したケース以外は、取得済みのMediatorを使います。短絡のケースでは先頭のミドルウェアが結果を返すため、ハンドラーは実行されません。非同期フックのケースでは各フックが同期的に完了します。初回の測定時間には、作成済みのスコープからMediatorを取得する時間も含みます。
+- DI コンテナーは測定前に構築します。再取得やスコープ作成の記載がない Send では、解決済みのメディエーターを使います。5 段のケースでは、同期の Before がそれぞれ共通の処理を実行し、リクエストを返します。
+- 通知の購読者は同期処理を行う 16 件です。短絡のケースでは 3 段の先頭で結果を返し、ハンドラーが呼ばれないことを確かめます。
+- ストリームは 1,024 件すべて、または 16 件中 1 件を読み、列挙子を破棄するまでを測ります。非同期入力は各要素で `Task.Yield()` を実行します。Zendiator はイテレーターの本体を再利用可能なカーソルに変換します。ほかのライブラリは各ライブラリの API とコンパイラが生成するイテレーターを使います。すべての列挙側で ValueTask のビルダーをプールし、生成したカーソルの結果は手書きの実装とも照合します。
+- 非同期フックの比較では各メソッドが同期的に完了します。フック 3 件とハンドラー 1 件はすべてスコープ単位です。初回の測定には、作成済みのスコープから呼び出し先を取得する時間も含めます。初回呼び出しは 1 回の反復で 16,384 個のスコープを使います。失敗するケースでは最外段の Before が例外を送出し、その段のエラー処理と終了処理が動きます。ハンドラーは呼ばれません。実際に処理が中断する場合は[別の測定](../docs/benchmarks/2.0.0/report.md)で確認します。
 
-ストリームの全件列挙では1,024件を読みます。途中終了では入力16件のうち最初の1件を読み、列挙子を破棄するまでを測ります。Zendiatorは名前付きのカーソルを5段のミドルウェアで転送します。比較先はコンパイラが生成したイテレーターを使い、各段で列挙して `yield` します。表の時間には、こうした入力の実装の違いも表れています。非同期入力では全ライブラリが各要素で1回 `Task.Yield()` を実行します。Zendiatorでは入力カーソルの非同期メソッドに1.0.0から利用できる `[GeneratePooledProducer]` を指定しています。[実装例](../docs/pooled-producer.md)
+フックの比較ではスコープの作成と破棄を計測区間から外します。最外段の失敗時に生成されるインスタンス数は Zendiator が 1 個、MediatR と Foundatio が 3 個、ほかの 3 ライブラリが 4 個です。今回の [DispatchR の登録方法](HPeerComparison/HAdapters.cs)では、別名の登録を介して最外段の同じインスタンスが 2 回破棄されます。ほかのインスタンスは 1 回ずつ破棄されます。[検証コード](HPeerComparison/HValidation.cs)で各インスタンスと呼び出し順を確認できます。
 
-## v2 の比較を実行する
+## 比較を再現する
 
-Python 3.12 以降、.NET SDK 11.0.100、x64 版 .NET 11.0.0 を用意します。未コミットの変更や未追跡ファイルがない状態で、リポジトリのルートから次のコマンドを実行してください。出力先にはリポジトリの外にある未使用のディレクトリを指定してください。
+Python 3.12 以降を使います。比較データに記載したコミットを未変更の状態で用意し、リポジトリのルートで実行してください。出力先にはリポジトリ外の未使用のディレクトリを指定します。最初の測定は SDK 11.0.101 とランタイム 11.0.1、次の測定は SDK 11.0.100 とランタイム 10.0.16 を使います。実行ごとに PATH で `dotnet` を選び、`dotnet --version` と `dotnet --list-runtimes` で確認してください。
 
 ```powershell
 $driver = 'benchmarks/Zendiator.UseCaseBenchmarks/run_interleaved.py'
-python $driver --paired --output ../zendiator-paired
+python $driver --paired --runtime 11.0.1 --affinity 0xF --output ../paired-11
+python $driver --paired --runtime 10.0.16 --affinity 0xF --output ../paired-10
 ```
 
-ドライバーはロックファイルに従ってパッケージを復元し、比較用のプロジェクトごとに BenchmarkDotNet の実行ファイルを一度だけビルドします。測定に使うバイナリで動作を確認してから、[83 通りの組み合わせ](representative.json)を正順と逆順で交互に 3 回ずつ測定します。
+CPU の番号は端末ごとに異なります。同じ性能のコアに合わせてマスクを変更してください。CPU を固定しない場合は `--affinity` を省略できます。ドライバーは各プロセスの準備時と終了時に CPU の割り当てを確認します。SDK を変更する場合は `--expect-sdk` でバージョンを指定します。ランタイムは指定したバージョンと一致する必要があります。
 
-組み合わせごとに毎回新しいプロセスを起動します。ワークステーション GC を使い、CPU は固定しません。各プロセスで 10 回のウォームアップ後に 12 回測定します。反復時間の設定は 125 ms です。フックの初回呼び出しでは 1 回の反復に 16,384 個の新しいスコープを使います。
+ドライバーはロックファイルに従ってパッケージを復元し、比較用プロジェクトごとに BenchmarkDotNet の実行ファイルを 1 回ビルドします。実行ファイルの動作を確認してから、[83 通りの組み合わせ](representative.json)を 6 回ずつ測定します。各プロセスでは 10 回のウォームアップ後に 12 回測定します。反復時間の設定は 125 ms です。初回フックのケースは呼び出し回数を固定します。
 
-各回の時間と割り当て量、平均値、中央値、時間の範囲を記録するファイルは `paired.json` です。出力先には実行ファイル、検証結果、プロセスの識別情報、アセンブリのハッシュ、ログも残ります。測定を中断した場合は元のコマンドに `--resume` を加えて再開してください。
+出力先に `paired.json`、実行順、プロセスの識別情報、アセンブリのハッシュ、動作の記録とログが残ります。中断後は同じ引数に `--resume` を加えて再開します。ケース単位でビルドする場合は `--paired` と `--affinity` を両方外します。この方法では論理 CPU を 1 個に固定し、20 回のウォームアップ後に 12 回測定します。反復時間の設定は 500 ms です。逆順で測定する場合は新しい出力先を指定して `--reverse` を加えます。
 
-v2 のフックと短絡の比較では、全ライブラリのハンドラーとミドルウェアを `Scoped` にそろえます。Zendiator は比較先と同じイテレーターの本体からカーソルを生成し、手書きのカーソルと結果が一致することも確認します。
+## 中断を伴う処理と割り当て量を測る
 
-全件列挙と途中終了の測定では、全ライブラリで列挙する側の `ValueTask` にプールを使います。
-
-ケースごとにビルドして子プロセスの成果物を保存する場合は、`--paired` を外します。この方法では論理プロセッサを 1 つに固定し、20 回のウォームアップ後に 12 回測定します。反復時間の設定は 500 ms です。
+.NET 11 の SDK とランタイムを使います。`--allocations` を付けると、単一スレッドの同期コンテキストで毎回中断を確認してから再開します。引数を省略すると、スレッドプールを使って測定し、結果の合計値を検査したうえで測定回数、時間、割り当て量を CSV に出力します。151 ルートの構成、応答の Union、リスナーがないときの計測負荷も確認できます。
 
 ```powershell
-python $driver --output ../zendiator-forward
-python $driver --output ../zendiator-reverse --reverse
+$project = 'benchmarks/Zendiator.V2Benchmarks'
+dotnet build $project -c Release
+dotnet "$project/bin/Release/net11.0/Zendiator.V2Benchmarks.dll" --allocations
+dotnet "$project/bin/Release/net11.0/Zendiator.V2Benchmarks.dll"
 ```
 
-同じ SDK で .NET 10 を使う場合は `--runtime 10.0.16` を指定します。別の SDK を使う場合は `dotnet --version` の出力と同じバージョンを `--expect-sdk` に指定してください。
+[測定コード](Zendiator.V2Benchmarks/Program.cs) · [割り当て量の検査](Zendiator.V2Benchmarks/AllocationChecks.cs) · [結果の読み方](../docs/benchmarks/2.0.0/report.md)
 
-1.0.1 ではパッケージのバージョンを更新する前に、リリースに含まれる本体とソースジェネレーターのコードを使って測定しました。[測定に使ったソース](https://github.com/Htkym/zendiator/commit/f2973af7aba8726147a7481961f69f424cae3a78)・[1.0.1 の測定結果](results/f2973af-representative-summary.csv)・[1.0.0 の対照測定](results/8140637-allocation-baseline.csv)・[1.0.0 リリース前の測定結果](results/0d53c53-representative-summary.csv)
+## 過去の測定結果
+
+[1.1.0](../docs/benchmarks/1.1.0/comparison.json) · [1.0.1](results/f2973af-representative-summary.csv) · [1.0.0 の対照測定](results/8140637-allocation-baseline.csv) · [1.0.0 のリリース前](results/0d53c53-representative-summary.csv)
 
 ## Union の比較を実行する
 
@@ -102,4 +96,4 @@ python $driver --output ../zendiator-reverse --reverse
 dotnet run -c Release -- --filter '*' --artifacts ../../../zendiator-union --exporters json
 ```
 
-既定ではプロジェクト参照を使います。パッケージを測定する場合は、`ZENDIATOR_BENCH_PACKAGE_FEED` に平置きまたは階層型の NuGet ディレクトリか、NuGet v3 サービスインデックスの HTTPS URL を設定します。`ZENDIATOR_BENCH_PACKAGE_VERSION` には測定するバージョンを指定します。ビルド時にそのフィードから Zendiator の2つのパッケージを取得し、復元されたパッケージと SHA-256 が一致することを確認します。[NuGet パッケージの取得](https://learn.microsoft.com/ja-jp/dotnet/core/tools/dotnet-package-download)
+既定ではプロジェクト参照を使います。パッケージを測定する場合は、`ZENDIATOR_BENCH_PACKAGE_FEED` に平置きまたは階層型の NuGet ディレクトリか、NuGet v3 サービスインデックスの HTTPS URL を設定します。`ZENDIATOR_BENCH_PACKAGE_VERSION` には測定するバージョンを指定します。ビルド時にそのフィードから Zendiator の 2 つのパッケージを取得し、復元されたパッケージと SHA-256 が一致することを確認します。[NuGet パッケージの取得](https://learn.microsoft.com/ja-jp/dotnet/core/tools/dotnet-package-download)

@@ -1,0 +1,8 @@
+Case,Count,Checksum,TotalBytes
+yield-direct,10000,320000,0
+yield-hooks,10000,420000,0
+yield-wrappers,10000,420000,0
+value-open-generic,10000,420000,0
+parallel-sync,10000,30000,0
+stream-full-dual,10000,5299200000,0
+stream-early-dual,10000,60000,0

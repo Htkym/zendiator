@@ -1,0 +1,726 @@
+{
+  "schemaVersion": 2,
+  "releaseVersion": "2.0.0",
+  "candidate": {
+    "commit": "a5a86f0211db77f995681546ef5f4a0c1cbab2d5",
+    "sourceTree": "ba6166433b58a76eae254b9c37d292476bc5894d",
+    "benchmarkTree": "531466e7a37937c161a963f61126c3e1105a2cff"
+  },
+  "libraries": {
+    "Zendiator": "Zendiator 2.0.0",
+    "Immediate": "Immediate.Handlers 4.4.0",
+    "MediatRHistorical": "MediatR 15.0.0",
+    "Mediator": "Mediator 3.0.2",
+    "DispatchR": "DispatchR.Mediator 2.3.1",
+    "Foundatio": "Foundatio.Mediator 1.3.3"
+  },
+  "conditions": {
+    "benchmarkDotNet": "0.15.8",
+    "os": "Windows 11",
+    "architecture": "X64",
+    "processor": "Intel Core Ultra 7 258V",
+    "configuration": "Release",
+    "jit": "default",
+    "gc": "workstation",
+    "order": [
+      "forward",
+      "reverse",
+      "forward",
+      "reverse",
+      "forward",
+      "reverse"
+    ],
+    "timeUnit": "ns/op",
+    "allocationUnit": "B/op",
+    "invocationsPerColdIteration": 16384,
+    "matrix": "benchmarks/representative.json"
+  },
+  "runs": [
+    {
+      "revision": "a5a86f0211db77f995681546ef5f4a0c1cbab2d5",
+      "sdk": "11.0.101",
+      "runtime": ".NET 11.0.1",
+      "sourceDigest": "D3679CE93D75114908E44C45EA00F8341959764107F8B2C5B01E1FDA8CA3431E",
+      "matrixSha256": {
+        "custom": "A7FA58B6935F61799E3F328CDEEC12C1D00FA0388FC0F048BD7C5F003D6C3111"
+      },
+      "profile": "Release; affinity 0xf; 10 warmup; 12 measurement; 125 ms requested iteration; one precompiled host per suite",
+      "processorAffinity": 15,
+      "sessionId": "54ca4b3f30cb49cabe1d332180375471",
+      "builds": {
+        "usecase": {
+          "runtimeSha256": "4C3F3B1CD051F59F69A73FD25D97ECE74B0E7A5233603F0114CD52096E87921F",
+          "benchmarkSha256": "D6EB59F3A4CFCA2018AC7DC0B49C47BDE426205BD7759AD79C9FC3FE351CB648",
+          "generatorSha256": "26C61C6B85A6E053DD95FB08CAC111673F42B9E3BAC94EF0AE6AD0025813C904"
+        },
+        "hooks": {
+          "runtimeSha256": "4C3F3B1CD051F59F69A73FD25D97ECE74B0E7A5233603F0114CD52096E87921F",
+          "benchmarkSha256": "23F222EC5561F9ECC380A078BF248F3762FB55A6EC9DE5166304051C70213197",
+          "generatorSha256": "26C61C6B85A6E053DD95FB08CAC111673F42B9E3BAC94EF0AE6AD0025813C904"
+        },
+        "short": {
+          "runtimeSha256": "4C3F3B1CD051F59F69A73FD25D97ECE74B0E7A5233603F0114CD52096E87921F",
+          "benchmarkSha256": "C7CD9FC3FCB1D74439AA0201081A918477E2FFD47478A48D934660927F73739C",
+          "generatorSha256": "26C61C6B85A6E053DD95FB08CAC111673F42B9E3BAC94EF0AE6AD0025813C904"
+        },
+        "foundatio": {
+          "runtimeSha256": "4C3F3B1CD051F59F69A73FD25D97ECE74B0E7A5233603F0114CD52096E87921F",
+          "benchmarkSha256": "008965900F90F965D8C65765B1C2526678BE76D3A94257985ED2064A24C4A190",
+          "generatorSha256": "26C61C6B85A6E053DD95FB08CAC111673F42B9E3BAC94EF0AE6AD0025813C904"
+        }
+      },
+      "diSha256": "2D0E268BF76B4CE36A55EBB2767354DB956C6660DE65D6CCCFC35C957FB12CFC",
+      "gateSha256": {
+        "custom:usecase": "B431A0FF26E0F1E146EBED019578A7688CC63E8001F356E6F5DFB4C1053FA8C5",
+        "custom:hooks": "C0F7F6216F5F3C3036450C8AFFDA9EDDCFBFB5EEE141BB885AA964C3E801415E",
+        "custom:short": "B9A9F2E4D2BEAC8BFC9B88ACAEA8DF62222C4333E73C621712BC228888BFCFF6",
+        "custom:foundatio": "DCEFB161AC7AE2F5B97A82360881F3A3E149F98EA9C4C07D417F731636F928D2"
+      },
+      "pairedSha256": "3644ADD26AC20E7D5EB6BE64AB24C4D6FCA32D48CE07264ACB58849145D7E845",
+      "sessionSha256": "CC9ACFE118C3A6FD5D17B1312242844BC034E95619A2947E4D6885F8BB43ABCD",
+      "observations": 498,
+      "hookValidationSha256": "1ADA1DFD857F41DB5D6C227384E773F3191B8E0DC0C99C0B48F594C128C4CA77",
+      "activations": [
+        {
+          "peer": "Zendiator",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Zendiator",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Zendiator",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 1,
+          "disposeCounts": {
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 3,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 2
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 2
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 2
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 3,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1
+          }
+        }
+      ],
+      "results": [
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorSend0","Method":"Typed","Lifetime":"Scoped"},"meansNs":[1.2015199235070084,0.8146580328089791,0.8089095123083507,0.8254070166696668,0.8289905360268448,0.7771580034426168],"meanNs":0.8761071707939111,"medianNs":0.820032524739323,"minNs":0.7771580034426168,"maxNs":1.2015199235070084,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalSend0","Method":"Typed","Lifetime":"Scoped"},"meansNs":[42.19450957709959,36.331272254962876,34.83506650240754,36.55549654746966,36.725012579730915,35.44362536916069],"meanNs":37.014163805138544,"medianNs":36.443384401216264,"minNs":34.83506650240754,"maxNs":42.19450957709959,"allocations":[192.0,192.0,192.0,192.0,192.0,192.0],"meanBytes":192.0,"medianBytes":192.0},
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"Mediator","Case":{"Type":"MediatorSend0","Method":"Typed","Lifetime":"Scoped"},"meansNs":[44.36842461230598,38.053296227070255,38.37660357389107,38.04455105728523,36.8973397088738,38.01734454663191],"meanNs":38.95959328767638,"medianNs":38.04892364217774,"minNs":36.8973397088738,"maxNs":44.36842461230598,"allocations":[56.0,56.0,56.0,56.0,56.0,56.0],"meanBytes":56.0,"medianBytes":56.0},
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"DispatchR","Case":{"Type":"DispatchRSend0","Method":"Typed","Lifetime":"Scoped"},"meansNs":[31.074162166977015,28.41850479885475,35.15763874383491,27.197845458947246,31.508692311884364,27.366853921554192],"meanNs":30.12061623367541,"medianNs":29.746333482915883,"minNs":27.197845458947246,"maxNs":35.15763874383491,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"Immediate","Case":{"Type":"ImmediateSend0","Method":"Typed","Lifetime":"Scoped"},"meansNs":[8.41175539070831,7.9938507792972855,6.750449957859584,7.935517859422223,8.25963928069854,8.292260230376055],"meanNs":7.940578916393666,"medianNs":8.126745029997913,"minNs":6.750449957859584,"maxNs":8.41175539070831,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"Foundatio","Case":{"Type":"FoundatioSend0","Method":"Typed","Lifetime":"Scoped","Project":"foundatio"},"meansNs":[29.459075025979075,27.812065554859824,28.024541235068924,27.901008076856296,29.262288818904235,28.024728244327772],"meanNs":28.413951159332687,"medianNs":28.02463473969835,"minNs":27.812065554859824,"maxNs":29.459075025979075,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalSend5","Method":"Typed","Lifetime":"Scoped"},"meansNs":[138.45506222315967,129.11574268298702,130.45661124922313,130.14050619505056,139.87356549896353,128.94199176509733],"meanNs":132.83057993574687,"medianNs":130.29855872213685,"minNs":128.94199176509733,"maxNs":139.87356549896353,"allocations":[968.0,968.0,968.0,968.0,968.0,968.0],"meanBytes":968.0,"medianBytes":968.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"Mediator","Case":{"Type":"MediatorSend5","Method":"Typed","Lifetime":"Scoped"},"meansNs":[86.70815365619933,86.64601947966625,80.21721705847831,81.3983857564002,83.51427435694876,79.94045238483406],"meanNs":83.07075044875448,"medianNs":82.45633005667449,"minNs":79.94045238483406,"maxNs":86.70815365619933,"allocations":[496.0,496.0,496.0,496.0,496.0,496.0],"meanBytes":496.0,"medianBytes":496.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"DispatchR","Case":{"Type":"DispatchRSend5","Method":"Typed","Lifetime":"Scoped"},"meansNs":[35.44677940424332,33.58485536457036,34.11700335449232,33.90376950317549,43.11660679509828,33.967597242770985],"meanNs":35.689435277391794,"medianNs":34.04230029863165,"minNs":33.58485536457036,"maxNs":43.11660679509828,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"Immediate","Case":{"Type":"ImmediateSend5","Method":"Typed","Lifetime":"Scoped"},"meansNs":[14.35043960304581,13.517920949409898,13.634801228763601,13.624434011208853,21.031091768557097,21.52711316459283],"meanNs":16.28096678759635,"medianNs":13.992620415904707,"minNs":13.517920949409898,"maxNs":21.52711316459283,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"Foundatio","Case":{"Type":"FoundatioSend5","Method":"Typed","Lifetime":"Scoped","Project":"foundatio"},"meansNs":[155.06919359070085,151.7803290766208,198.2142488603113,156.29427907642048,147.7889239196204,151.84889941199634],"meanNs":160.16597898927836,"medianNs":153.4590465013486,"minNs":147.7889239196204,"maxNs":198.2142488603113,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorSend5","Method":"Typed","Lifetime":"Scoped"},"meansNs":[3.3911012127835463,3.3096678685185528,3.3969673965504175,3.2284846962065554,3.2652214354991496,3.2243656949611883],"meanNs":3.302634717419902,"medianNs":3.287444652008851,"minNs":3.2243656949611883,"maxNs":3.3969673965504175,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"Mediator","Case":{"Type":"MediatorSend0","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[69.78249979718517,69.70799370766957,71.7609580815141,66.1477536327967,64.176899273443,65.82324385695948],"meanNs":67.89989139159466,"medianNs":67.92787367023314,"minNs":64.176899273443,"maxNs":71.7609580815141,"allocations":[56.0,56.0,56.0,56.0,56.0,56.0],"meanBytes":56.0,"medianBytes":56.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"DispatchR","Case":{"Type":"DispatchRSend0","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[51.620787823830675,50.255499103473134,49.9534356001233,50.37229455085419,51.38358791986755,58.96977907706298],"meanNs":52.0925640125353,"medianNs":50.87794123536087,"minNs":49.9534356001233,"maxNs":58.96977907706298,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"Immediate","Case":{"Type":"ImmediateSend0","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[36.2603786617337,30.64111494907746,31.701147412304692,31.343927671671263,30.763704156279704,36.76563851922878],"meanNs":32.912651895049265,"medianNs":31.52253754198798,"minNs":30.64111494907746,"maxNs":36.76563851922878,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"Foundatio","Case":{"Type":"FoundatioSend0","Method":"ResolveSend","Lifetime":"Scoped","Project":"foundatio"},"meansNs":[58.38930553856895,56.17971467857317,55.99639195940656,54.96438248491168,54.60114590839154,55.38518175724198],"meanNs":55.91935372118231,"medianNs":55.69078685832427,"minNs":54.60114590839154,"maxNs":58.38930553856895,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorSend0","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[31.977629528760165,24.233345189729757,27.794368962857153,24.18726842716829,24.42972915568055,24.42281732112978],"meanNs":26.174193097554284,"medianNs":24.426273238405166,"minNs":24.18726842716829,"maxNs":31.977629528760165,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalSend0","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[62.93838607860408,55.82982656177129,55.5251122395213,56.03210963406935,58.46410475274058,57.51534396711685],"meanNs":57.71748053897057,"medianNs":56.773726800593096,"minNs":55.5251122395213,"maxNs":62.93838607860408,"allocations":[192.0,192.0,192.0,192.0,192.0,192.0],"meanBytes":192.0,"medianBytes":192.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"DispatchR","Case":{"Type":"DispatchRSend5","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[62.58474189795694,60.26345289068482,60.508620957644006,60.971750369679306,66.7992017561293,61.24347679044599],"meanNs":62.06187411042339,"medianNs":61.10761358006265,"minNs":60.26345289068482,"maxNs":66.7992017561293,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"Immediate","Case":{"Type":"ImmediateSend5","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[38.47466648228011,37.496362063901444,37.574010754573614,37.31307101645881,38.60766888712834,37.314333533124376],"meanNs":37.79668545624445,"medianNs":37.535186409237525,"minNs":37.31307101645881,"maxNs":38.60766888712834,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"Foundatio","Case":{"Type":"FoundatioSend5","Method":"ResolveSend","Lifetime":"Scoped","Project":"foundatio"},"meansNs":[180.4821901137276,176.69225839541716,177.00551135800777,179.6883178394247,176.9255609684086,179.32474697779028],"meanNs":178.35309760879602,"medianNs":178.165129167899,"minNs":176.69225839541716,"maxNs":180.4821901137276,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorSend5","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[27.7487713825207,26.388684070708663,27.08946559246506,27.087109573724415,27.963978130533963,26.899007753900893],"meanNs":27.19616941730895,"medianNs":27.08828758309474,"minNs":26.388684070708663,"maxNs":27.963978130533963,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalSend5","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[180.3751844285552,160.09632103260648,155.7246134403806,158.60810392303395,157.36059154576463,160.43940952540902],"meanNs":162.100703982625,"medianNs":159.35221247782022,"minNs":155.7246134403806,"maxNs":180.3751844285552,"allocations":[968.0,968.0,968.0,968.0,968.0,968.0],"meanBytes":968.0,"medianBytes":968.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"Mediator","Case":{"Type":"MediatorSend5","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[109.30968547912993,108.80377742891413,109.85165403311703,108.44474707291714,110.39002397841942,109.08256046957014],"meanNs":109.31374141034463,"medianNs":109.19612297435003,"minNs":108.44474707291714,"maxNs":110.39002397841942,"allocations":[496.0,496.0,496.0,496.0,496.0,496.0],"meanBytes":496.0,"medianBytes":496.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"Immediate","Case":{"Type":"ImmediateSend5","Method":"ScopeK1","Lifetime":"Scoped"},"meansNs":[121.16877093031134,119.91648490340947,122.49023728202798,120.71211043503239,130.82950650688304,121.52851488104632],"meanNs":122.77427082311841,"medianNs":121.34864290567883,"minNs":119.91648490340947,"maxNs":130.82950650688304,"allocations":[568.0,568.0,568.0,568.0,568.0,568.0],"meanBytes":568.0,"medianBytes":568.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"Foundatio","Case":{"Type":"FoundatioSend5","Method":"ScopeK1","Lifetime":"Scoped","Project":"foundatio"},"meansNs":[416.1639333917849,414.21857163242004,433.94847312813323,410.98721553923866,412.5193115434751,423.2444297698535],"meanNs":418.51365583415094,"medianNs":415.19125251210244,"minNs":410.98721553923866,"maxNs":433.94847312813323,"allocations":[856.0,856.0,856.0,856.0,856.0,856.0],"meanBytes":856.0,"medianBytes":856.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorSend5","Method":"ScopeK1","Lifetime":"Scoped"},"meansNs":[71.80509861699171,71.28882159121305,75.67632798927411,70.72027518711216,72.8867867326216,70.41637133830697],"meanNs":72.1322802425866,"medianNs":71.54696010410238,"minNs":70.41637133830697,"maxNs":75.67632798927411,"allocations":[344.0,344.0,344.0,344.0,344.0,344.0],"meanBytes":344.0,"medianBytes":344.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalSend5","Method":"ScopeK1","Lifetime":"Scoped"},"meansNs":[223.52981555610017,206.38187092111798,204.44811488716084,205.91930171277997,205.17085397769972,204.50557486883744],"meanNs":208.32592198728267,"medianNs":205.54507784523986,"minNs":204.44811488716084,"maxNs":223.52981555610017,"allocations":[1352.0,1352.0,1352.0,1352.0,1352.0,1352.0],"meanBytes":1352.0,"medianBytes":1352.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"Mediator","Case":{"Type":"MediatorSend5","Method":"ScopeK1","Lifetime":"Scoped"},"meansNs":[189.8323849426005,193.18820281489744,175.83494563582053,179.44914864666077,178.09990120454827,178.8325105829774],"meanNs":182.53951563791748,"medianNs":179.1408296148191,"minNs":175.83494563582053,"maxNs":193.18820281489744,"allocations":[872.0,872.0,872.0,872.0,872.0,872.0],"meanBytes":872.0,"medianBytes":872.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"DispatchR","Case":{"Type":"DispatchRSend5","Method":"ScopeK1","Lifetime":"Scoped"},"meansNs":[426.8101824674689,649.3724302573602,652.5307835820896,664.4494359457949,640.303727530165,419.6676338421182],"meanNs":575.5223656041661,"medianNs":644.8380788937626,"minNs":419.6676338421182,"maxNs":664.4494359457949,"allocations":[1712.0,1712.0,1712.0,1712.0,1712.0,1712.0],"meanBytes":1712.0,"medianBytes":1712.0},
+        {"ComparisonKey":["Notification16","Dispatch",null,null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorNotification16","Method":"Dispatch"},"meansNs":[138.89519181711623,134.77971132288602,135.5986125017566,137.36052740187873,143.10027799629236,137.81025059984003],"meanNs":137.924095273295,"medianNs":137.58538900085938,"minNs":134.77971132288602,"maxNs":143.10027799629236,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Notification16","Dispatch",null,null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalNotification16","Method":"Dispatch"},"meansNs":[866.6242806829974,838.6654564784654,867.9784876474309,885.3720271222915,851.4855839313747,881.1331142830223],"meanNs":865.2098250242638,"medianNs":867.3013841652141,"minNs":838.6654564784654,"maxNs":885.3720271222915,"allocations":[4392.0,4392.0,4392.0,4392.0,4392.0,4392.0],"meanBytes":4392.0,"medianBytes":4392.0},
+        {"ComparisonKey":["Notification16","Dispatch",null,null,null],"Library":"Mediator","Case":{"Type":"MediatorNotification16","Method":"Dispatch"},"meansNs":[192.19630299685187,194.2492577280143,202.7275633860235,196.0940344204279,192.3138722859234,191.51885157229611],"meanNs":194.84998039825618,"medianNs":193.28156500696883,"minNs":191.51885157229611,"maxNs":202.7275633860235,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Notification16","Dispatch",null,null,null],"Library":"DispatchR","Case":{"Type":"DispatchRNotification16","Method":"Dispatch"},"meansNs":[157.2103216163732,158.5799974333226,157.9215736040609,159.45701158656962,157.9314538788723,157.87423817813468],"meanNs":158.1624327162222,"medianNs":157.9265137414666,"minNs":157.2103216163732,"maxNs":159.45701158656962,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Notification16","Dispatch",null,null,null],"Library":"Foundatio","Case":{"Type":"FoundatioNotification16","Method":"Dispatch","Project":"foundatio"},"meansNs":[678.9606757879536,665.8303884986831,655.3370503403347,674.8687491149864,685.33641986088,698.1566088511748],"meanNs":676.4149820756687,"medianNs":676.91471245147,"minNs":655.3370503403347,"maxNs":698.1566088511748,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"Zendiator","Case":{"Type":"ZendiatorStream5","Method":"Full","Count":1024,"Asynchronous":false},"meansNs":[11231.954512800417,11334.52690972222,11651.945328093812,11265.182811016144,10767.951766304348,10706.086432506887],"meanNs":11159.60796007397,"medianNs":11248.56866190828,"minNs":10706.086432506887,"maxNs":11651.945328093812,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalStream5","Method":"Full","Count":1024,"Asynchronous":false},"meansNs":[175922.33429394814,210856.6542288557,174721.73913043478,174426.5289449113,175710.7142857143,184945.44095665173],"meanNs":182763.90197341933,"medianNs":175816.52428983123,"minNs":174426.5289449113,"maxNs":210856.6542288557,"allocations":[3496.0,3496.0,3496.0,3496.0,3496.0,3496.0],"meanBytes":3496.0,"medianBytes":3496.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"Mediator","Case":{"Type":"MediatorStream5","Method":"Full","Count":1024,"Asynchronous":false},"meansNs":[91088.39220014717,88983.08169475656,88885.17028224865,88413.26447245564,92286.77522822602,88143.37201805286],"meanNs":89633.34264931448,"medianNs":88934.12598850261,"minNs":88143.37201805286,"maxNs":92286.77522822602,"allocations":[1640.0,1640.0,1640.0,1640.0,1640.0,1640.0],"meanBytes":1640.0,"medianBytes":1640.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"DispatchR","Case":{"Type":"DispatchRStream5","Method":"Full","Count":1024,"Asynchronous":false},"meansNs":[91161.61233257518,89913.80800189394,88068.03385416667,88816.92136886102,88820.08426966293,89555.85171568627],"meanNs":89389.38525714101,"medianNs":89187.96799267459,"minNs":88068.03385416667,"maxNs":91161.61233257518,"allocations":[1104.0,1104.0,1104.0,1104.0,1104.0,1104.0],"meanBytes":1104.0,"medianBytes":1104.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"Immediate","Case":{"Type":"ImmediateStream5","Method":"Full","Count":1024,"Asynchronous":false},"meansNs":[88549.16903409091,88635.60606060606,88304.453417603,88263.28417602996,89158.03740530304,89506.66035353536],"meanNs":88736.20174119472,"medianNs":88592.38754734848,"minNs":88263.28417602996,"maxNs":89506.66035353536,"allocations":[1104.0,1104.0,1104.0,1104.0,1104.0,1104.0],"meanBytes":1104.0,"medianBytes":1104.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"Foundatio","Case":{"Type":"FoundatioStream5","Method":"Full","Count":1024,"Asynchronous":false,"Project":"foundatio"},"meansNs":[109997.3336061102,110565.19219483568,103295.11963023384,103231.9433143477,102914.83840043824,106606.20331950206],"meanNs":106101.77174424462,"medianNs":104950.66147486796,"minNs":102914.83840043824,"maxNs":110565.19219483568,"allocations":[1768.0,1768.0,1768.0,1768.0,1768.0,1768.0],"meanBytes":1768.0,"medianBytes":1768.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalStream5","Method":"Full","Count":1024,"Asynchronous":true},"meansNs":[1027716.6666666666,1045543.0272108844,1088524.149659864,923424.9084249084,954088.8364779875,981835.5311355311],"meanNs":1003522.1865959737,"medianNs":1004776.0989010988,"minNs":923424.9084249084,"maxNs":1088524.149659864,"allocations":[4456.0,4456.0,4456.0,4456.0,4456.0,4456.0],"meanBytes":4456.0,"medianBytes":4456.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"Mediator","Case":{"Type":"MediatorStream5","Method":"Full","Count":1024,"Asynchronous":true},"meansNs":[622203.0303030303,608856.4685314685,620365.459770115,609348.4585741811,612181.560283688,621359.2465753425],"meanNs":615719.0373396375,"medianNs":616273.5100269015,"minNs":608856.4685314685,"maxNs":622203.0303030303,"allocations":[2120.0,2120.0,2120.0,2120.0,2120.0,2120.0],"meanBytes":2120.0,"medianBytes":2120.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"DispatchR","Case":{"Type":"DispatchRStream5","Method":"Full","Count":1024,"Asynchronous":true},"meansNs":[619483.1666666666,621286.8333333334,648925.4545454546,608224.5098039216,613603.9603960396,622326.0964912281],"meanNs":622308.3368727741,"medianNs":620385.0,"minNs":608224.5098039216,"maxNs":648925.4545454546,"allocations":[1584.0,1584.0,1584.0,1584.0,1584.0,1584.0],"meanBytes":1584.0,"medianBytes":1584.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"Immediate","Case":{"Type":"ImmediateStream5","Method":"Full","Count":1024,"Asynchronous":true},"meansNs":[593398.731884058,590559.0439276486,614028.5335102853,619445.6290849673,599270.594210259,602795.5185659411],"meanNs":603249.6751971933,"medianNs":601033.0563881001,"minNs":590559.0439276486,"maxNs":619445.6290849673,"allocations":[1584.0,1584.0,1584.0,1584.0,1584.0,1584.0],"meanBytes":1584.0,"medianBytes":1584.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"Foundatio","Case":{"Type":"FoundatioStream5","Method":"Full","Count":1024,"Asynchronous":true,"Project":"foundatio"},"meansNs":[682732.438016529,671459.7107438017,671122.095959596,731691.3461538461,671113.774509804,684362.2388059702],"meanNs":685413.6006982578,"medianNs":677096.0743801653,"minNs":671113.774509804,"maxNs":731691.3461538461,"allocations":[2328.0,2328.0,2328.0,2328.0,2328.0,2328.0],"meanBytes":2328.0,"medianBytes":2328.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"Zendiator","Case":{"Type":"ZendiatorStream5","Method":"Full","Count":1024,"Asynchronous":true},"meansNs":[318520.5714285714,327530.98290598294,326072.63282172376,336174.36461388075,316967.5925925926,328564.84929078014],"meanNs":325638.4989422553,"medianNs":326801.80786385335,"minNs":316967.5925925926,"maxNs":336174.36461388075,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"Mediator","Case":{"Type":"MediatorStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false},"meansNs":[352.35351897688616,369.35934568001954,345.3457733082721,344.46608290997204,349.35630164200325,349.9531596001934],"meanNs":351.8056970195577,"medianNs":349.65473062109834,"minNs":344.46608290997204,"maxNs":369.35934568001954,"allocations":[1640.0,1640.0,1640.0,1640.0,1640.0,1640.0],"meanBytes":1640.0,"medianBytes":1640.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"DispatchR","Case":{"Type":"DispatchRStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false},"meansNs":[282.14689799001576,289.1542950579568,286.6341412427294,292.9509540027833,287.3136750392939,290.15943132890607],"meanNs":288.05989911028087,"medianNs":288.23398504862536,"minNs":282.14689799001576,"maxNs":292.9509540027833,"allocations":[1104.0,1104.0,1104.0,1104.0,1104.0,1104.0],"meanBytes":1104.0,"medianBytes":1104.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"Immediate","Case":{"Type":"ImmediateStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false},"meansNs":[285.11922549084716,265.75472303827917,264.8982866877379,267.1212836550123,269.4657291774772,265.556059345773],"meanNs":269.65255123252115,"medianNs":266.4380033466457,"minNs":264.8982866877379,"maxNs":285.11922549084716,"allocations":[1104.0,1104.0,1104.0,1104.0,1104.0,1104.0],"meanBytes":1104.0,"medianBytes":1104.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"Foundatio","Case":{"Type":"FoundatioStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false,"Project":"foundatio"},"meansNs":[557.1768377878938,575.5516233924991,559.6041765165943,559.4322680341635,574.7261734324728,565.8997324384381],"meanNs":565.3984686003436,"medianNs":562.7519544775162,"minNs":557.1768377878938,"maxNs":575.5516233924991,"allocations":[1768.0,1768.0,1768.0,1768.0,1768.0,1768.0],"meanBytes":1768.0,"medianBytes":1768.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"Zendiator","Case":{"Type":"ZendiatorStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false},"meansNs":[83.47002239358287,88.75322743223713,86.73598820264868,86.75588343129355,85.02236765980753,86.41303551433226],"meanNs":86.19175410565033,"medianNs":86.57451185849047,"minNs":83.47002239358287,"maxNs":88.75322743223713,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false},"meansNs":[716.3919984296584,717.6781175933065,732.1935712133177,730.6568041407281,728.8793909929335,774.7020404271548],"meanNs":733.4169871328498,"medianNs":729.7680975668309,"minNs":716.3919984296584,"maxNs":774.7020404271548,"allocations":[3496.0,3496.0,3496.0,3496.0,3496.0,3496.0],"meanBytes":3496.0,"medianBytes":3496.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"DispatchR","Case":{"Type":"DispatchRStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true},"meansNs":[1767.207904260876,1723.7708489896459,1739.7068750057012,1765.199251061927,1712.8894016812264,1713.3650929210264],"meanNs":1737.0232289867338,"medianNs":1731.7388619976737,"minNs":1712.8894016812264,"maxNs":1767.207904260876,"allocations":[1582.2072979628385,1582.0591182364728,1581.6050132720356,1580.297786720322,1582.1201911982857,1582.192841911129],"meanBytes":1581.7470415501805,"medianBytes":1582.0896547173793},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"Immediate","Case":{"Type":"ImmediateStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true},"meansNs":[1674.5054396050973,1660.8634814697107,1651.831782629485,1636.6055020987178,1640.898470124215,1643.5540968276998],"meanNs":1651.3764621258208,"medianNs":1647.6929397285924,"minNs":1636.6055020987178,"maxNs":1674.5054396050973,"allocations":[1583.2902489765788,1581.867895545315,1581.7690920815403,1583.120206684704,1582.3372099198132,1582.5827992979305],"meanBytes":1582.494575417647,"medianBytes":1582.4600046088717},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"Foundatio","Case":{"Type":"FoundatioStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true,"Project":"foundatio"},"meansNs":[2352.566257462476,2387.416556741416,2326.45490086568,2627.571517040233,2422.3628115849683,2362.0760805869877],"meanNs":2413.0746873802937,"medianNs":2374.7463186642017,"minNs":2326.45490086568,"maxNs":2627.571517040233,"allocations":[2324.5947798860966,2324.76699844106,2324.610853579075,2323.6562387630347,2322.439943561968,2319.807264713893],"meanBytes":2323.312679824188,"medianBytes":2324.1255093245654},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"Zendiator","Case":{"Type":"ZendiatorStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true},"meansNs":[887.2505324813632,807.8514626440939,816.4345051573313,829.1362842652065,849.5865470575541,843.083200900543],"meanNs":838.8904220843486,"medianNs":836.1097425828748,"minNs":807.8514626440939,"maxNs":887.2505324813632,"allocations":[0.0004259850905218317,0.0005787874403125452,0.0003916960438699569,0.0006317784563546383,0.0006510681586978636,0.0004767580452920143],"meanBytes":0.000526012205841475,"medianBytes":0.0005277727428022798},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true},"meansNs":[3382.9528273359538,2831.0680662882673,2781.6541482734133,2753.4133823956618,2782.7107702438207,2746.013924190518],"meanNs":2879.635519787939,"medianNs":2782.182459258617,"minNs":2746.013924190518,"maxNs":3382.9528273359538,"allocations":[4441.400665255519,4444.5998769062435,4435.352118243911,4441.0024208385785,4437.455329171018,4446.970051939441],"meanBytes":4441.130077059119,"medianBytes":4441.201543047049},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"Mediator","Case":{"Type":"MediatorStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true},"meansNs":[1818.6064424765211,1906.0850554830615,1852.4732163209483,1818.6642859179426,1858.0030148516855,1820.2080993075206],"meanNs":1845.6733523929468,"medianNs":1836.3406578142344,"minNs":1818.6064424765211,"maxNs":1906.0850554830615,"allocations":[2117.09729737488,2118.4499135131855,2118.2806343417237,2118.3850825421264,2117.241714216341,2116.6669984500973],"meanBytes":2117.686940073059,"medianBytes":2117.7611742790323},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"Immediate","Case":{"Type":"ImmediateShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[4.543716392639873,4.360348144472843,4.586126521636811,4.115135432868397,4.681618973482247,4.849008256144201],"meanNs":4.522658953540729,"medianNs":4.564921457138342,"minNs":4.115135432868397,"maxNs":4.849008256144201,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"Foundatio","Case":{"Type":"FoundatioShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[105.92556351321342,105.73378202658448,107.3598903530223,114.12028388171466,105.49311069409066,106.26361474360726],"meanNs":107.48270753537213,"medianNs":106.09458912841035,"minNs":105.49311069409066,"maxNs":114.12028388171466,"allocations":[288.0,288.0,288.0,288.0,288.0,288.0],"meanBytes":288.0,"medianBytes":288.0},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[1.5046429575013478,1.526067644550783,1.5653862864986072,1.5966290676414723,1.5794028012046832,1.5504115026509162],"meanNs":1.5537567100079681,"medianNs":1.5578988945747616,"minNs":1.5046429575013478,"maxNs":1.5966290676414723,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[87.41288614972912,84.96198338199757,87.76585855366481,89.18957330969866,86.85327950338217,92.05572914308141],"meanNs":88.03988500692562,"medianNs":87.58937235169697,"minNs":84.96198338199757,"maxNs":92.05572914308141,"allocations":[552.0,552.0,552.0,552.0,552.0,552.0],"meanBytes":552.0,"medianBytes":552.0},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"Mediator","Case":{"Type":"MediatorShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[77.50884406552744,80.48636349436107,79.65311679547875,79.78461681261723,80.71317115846652,78.41151022469552],"meanNs":79.42627042519109,"medianNs":79.71886680404799,"minNs":77.50884406552744,"maxNs":80.71317115846652,"allocations":[320.0,320.0,320.0,320.0,320.0,320.0],"meanBytes":320.0,"medianBytes":320.0},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"DispatchR","Case":{"Type":"DispatchRShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[26.470668820674685,36.63577491814302,27.205102274332912,26.793441889206818,27.770534089753298,27.564943802972092],"meanNs":28.740077632513803,"medianNs":27.385023038652502,"minNs":26.470668820674685,"maxNs":36.63577491814302,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"Foundatio","Case":{"Type":"HFoundatioBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[691.8731689453125,720.6273396809896,778.2798073508523,666.6054465553977,1162.2400919596355,676.8896484375],"meanNs":782.7525838216146,"medianNs":706.2502543131511,"minNs":666.6054465553977,"maxNs":1162.2400919596355,"allocations":[1128.0,1128.0,1128.0,1128.0,1128.0,1128.0],"meanBytes":1128.0,"medianBytes":1128.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"Zendiator","Case":{"Type":"HZendiatorBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[671.7168634588069,658.0241810191761,657.2049227627841,655.1005045572916,690.5787150065104,665.4139200846354],"meanNs":666.3398511482008,"medianNs":661.7190505519058,"minNs":655.1005045572916,"maxNs":690.5787150065104,"allocations":[792.0,792.0,792.0,792.0,792.0,792.0],"meanBytes":792.0,"medianBytes":792.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"MediatRHistorical","Case":{"Type":"HMediatRHistoricalBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[1519.1731770833333,1326.7751057942708,1353.5181681315105,1504.3380737304688,1347.5626627604167,1501.8849690755208],"meanNs":1425.5420260959202,"medianNs":1427.7015686035156,"minNs":1326.7751057942708,"maxNs":1519.1731770833333,"allocations":[1616.0,1616.0,1616.0,1616.0,1616.0,1616.0],"meanBytes":1616.0,"medianBytes":1616.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"Mediator","Case":{"Type":"HMediatorBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[738.8128107244319,897.4248250325521,988.2924397786459,967.6010131835938,964.3422444661459,757.8872680664062],"meanNs":885.726766875296,"medianNs":930.883534749349,"minNs":738.8128107244319,"maxNs":988.2924397786459,"allocations":[1136.0,1136.0,1136.0,1136.0,1136.0,1136.0],"meanBytes":1136.0,"medianBytes":1136.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"DispatchR","Case":{"Type":"HDispatchRBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[822.4176025390625,803.4201882102273,1134.9931196732955,815.7817493785511,820.5810546875,829.3429287997159],"meanNs":871.0894405480586,"medianNs":821.4993286132812,"minNs":803.4201882102273,"maxNs":1134.9931196732955,"allocations":[920.0,920.0,920.0,920.0,920.0,920.0],"meanBytes":920.0,"medianBytes":920.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"Immediate","Case":{"Type":"HImmediateBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[913.0842729048295,750.9998668323864,858.0965909090909,697.4728670987216,725.8611505681819,704.8672762784091],"meanNs":775.0636707652699,"medianNs":738.4305087002841,"minNs":697.4728670987216,"maxNs":913.0842729048295,"allocations":[864.0,864.0,864.0,864.0,864.0,864.0],"meanBytes":864.0,"medianBytes":864.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"Zendiator","Case":{"Type":"HZendiatorBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[21.976579577988062,21.86050301461343,21.256060091589465,21.879930793436525,21.97444663698509,22.712357942744035],"meanNs":21.943313009559432,"medianNs":21.927188715210807,"minNs":21.256060091589465,"maxNs":22.712357942744035,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"MediatRHistorical","Case":{"Type":"HMediatRHistoricalBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[161.82692742227042,165.1867582545855,165.2792517615677,162.25767680654175,179.50193278636795,164.32774886885787],"meanNs":166.3967159833652,"medianNs":164.75725356172168,"minNs":161.82692742227042,"maxNs":179.50193278636795,"allocations":[768.0,768.0,768.0,768.0,768.0,768.0],"meanBytes":768.0,"medianBytes":768.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"Mediator","Case":{"Type":"HMediatorBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[114.65058133197459,114.36705627204257,121.51464914512125,115.95592132364762,115.7419232116289,115.42616630211995],"meanNs":116.27604959775583,"medianNs":115.58404475687442,"minNs":114.36705627204257,"maxNs":121.51464914512125,"allocations":[320.0,320.0,320.0,320.0,320.0,320.0],"meanBytes":320.0,"medianBytes":320.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"DispatchR","Case":{"Type":"HDispatchRBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[60.18442624294252,59.24849217490771,59.77210677816809,59.34652373192492,60.64095092265719,59.90171072230714],"meanNs":59.849035095484595,"medianNs":59.83690875023761,"minNs":59.24849217490771,"maxNs":60.64095092265719,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"Immediate","Case":{"Type":"HImmediateBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[41.3400349563486,41.70156526274887,48.43039646810019,42.005429618569295,40.80598650623714,47.485718392959825],"meanNs":43.62818853416065,"medianNs":41.85349744065908,"minNs":40.80598650623714,"maxNs":48.43039646810019,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"Foundatio","Case":{"Type":"HFoundatioBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[183.58459777846565,185.763002253098,190.46017460155005,191.646782519119,186.35580783834504,190.79409236171867],"meanNs":188.1007428920494,"medianNs":188.40799121994755,"minNs":183.58459777846565,"maxNs":191.646782519119,"allocations":[360.0,360.0,360.0,360.0,360.0,360.0],"meanBytes":360.0,"medianBytes":360.0},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"MediatRHistorical","Case":{"Type":"HMediatRHistoricalBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[7364.7633870442705,7386.750793457031,7400.478617350261,7336.6912841796875,6471.962483723958,7369.447326660156],"meanNs":7221.6823154025615,"medianNs":7367.105356852213,"minNs":6471.962483723958,"maxNs":7400.478617350261,"allocations":[3712.1025390625,3712.2822265625,3712.22705078125,3712.10546875,3712.1025390625,3712.34814453125],"meanBytes":3712.1946614583335,"medianBytes":3712.166259765625},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"Mediator","Case":{"Type":"HMediatorBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[6124.015114524148,6113.7870094992895,6183.681742350261,6174.593283913352,6191.178755326705,6305.664571126302],"meanNs":6182.1534127900095,"medianNs":6179.137513131806,"minNs":6113.7870094992895,"maxNs":6305.664571126302,"allocations":[3544.12646484375,3544.12646484375,3544.12646484375,3544.12646484375,3544.12646484375,3544.12646484375],"meanBytes":3544.12646484375,"medianBytes":3544.12646484375},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"DispatchR","Case":{"Type":"HDispatchRBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[6203.865051269531,6221.136474609375,6299.4639078776045,6207.883199055989,6226.06201171875,6364.269464666193],"meanNs":6253.7800181995735,"medianNs":6223.5992431640625,"minNs":6203.865051269531,"maxNs":6364.269464666193,"allocations":[3328.0,3328.0,3328.0,3328.0,3328.0,3328.0],"meanBytes":3328.0,"medianBytes":3328.0},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"Immediate","Case":{"Type":"HImmediateBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[8293.764241536459,8307.688903808594,8357.969665527344,8338.419966264204,8355.975341796875,8355.77919699929],"meanNs":8334.932885988796,"medianNs":8347.099581631748,"minNs":8293.764241536459,"maxNs":8357.969665527344,"allocations":[4168.26220703125,4168.5439453125,4168.099609375,4168.3427734375,4168.099609375,4168.10595703125],"meanBytes":4168.242350260417,"medianBytes":4168.18408203125},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"Foundatio","Case":{"Type":"HFoundatioBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[9748.770650227865,9816.694132486979,9912.222798665365,10267.060343424479,9735.626220703125,9379.788818359375],"meanNs":9810.027160644531,"medianNs":9782.732391357422,"minNs":9379.788818359375,"maxNs":10267.060343424479,"allocations":[5208.1552734375,5208.1083984375,5208.39111328125,5208.099609375,5208.4638671875,5208.49267578125],"meanBytes":5208.28515625,"medianBytes":5208.273193359375},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"Zendiator","Case":{"Type":"HZendiatorBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[5866.7144775390625,5843.155924479167,5762.1388753255205,5767.5750732421875,5883.072916666667,5864.6596272786455],"meanNs":5831.219482421875,"medianNs":5853.907775878906,"minNs":5762.1388753255205,"maxNs":5883.072916666667,"allocations":[2032.0,2032.0,2032.0,2032.0,2032.0,2032.0],"meanBytes":2032.0,"medianBytes":2032.0}
+      ]
+    },
+    {
+      "revision": "a5a86f0211db77f995681546ef5f4a0c1cbab2d5",
+      "sdk": "11.0.100",
+      "runtime": ".NET 10.0.16",
+      "sourceDigest": "D3679CE93D75114908E44C45EA00F8341959764107F8B2C5B01E1FDA8CA3431E",
+      "matrixSha256": {
+        "custom": "A7FA58B6935F61799E3F328CDEEC12C1D00FA0388FC0F048BD7C5F003D6C3111"
+      },
+      "profile": "Release; affinity 0xf; 10 warmup; 12 measurement; 125 ms requested iteration; one precompiled host per suite",
+      "processorAffinity": 15,
+      "sessionId": "eae6b47fc84c4e68be86fab8cf27d592",
+      "builds": {
+        "usecase": {
+          "runtimeSha256": "E49C7BA6C0326ABEB076ECBA4C128179D60AAD93291D8B28AA2ED72279BED420",
+          "benchmarkSha256": "CB32086F26D44F79F652273D84B64892C8335CA70BF1AED3809B790FE36B1497",
+          "generatorSha256": "D7E6C96296A71A77B00CD01DEA7D03323122E929D444651990B17C5AD956B616"
+        },
+        "hooks": {
+          "runtimeSha256": "E49C7BA6C0326ABEB076ECBA4C128179D60AAD93291D8B28AA2ED72279BED420",
+          "benchmarkSha256": "83F57241CFE0C5D43C99832E6C78AFDEFB9DF20EFF80C4A3FC6EE403DF218CAB",
+          "generatorSha256": "D7E6C96296A71A77B00CD01DEA7D03323122E929D444651990B17C5AD956B616"
+        },
+        "short": {
+          "runtimeSha256": "E49C7BA6C0326ABEB076ECBA4C128179D60AAD93291D8B28AA2ED72279BED420",
+          "benchmarkSha256": "1E58BA26E9BCAF16020D03FE24B35B9EC9461850FAD83E998648E9ABC38BD8F9",
+          "generatorSha256": "D7E6C96296A71A77B00CD01DEA7D03323122E929D444651990B17C5AD956B616"
+        },
+        "foundatio": {
+          "runtimeSha256": "E49C7BA6C0326ABEB076ECBA4C128179D60AAD93291D8B28AA2ED72279BED420",
+          "benchmarkSha256": "F6810E7F28395CBE2040C5C6D3949C7EFA61165FA3EE09CB5F3DA8019E7EA734",
+          "generatorSha256": "D7E6C96296A71A77B00CD01DEA7D03323122E929D444651990B17C5AD956B616"
+        }
+      },
+      "diSha256": "2D0E268BF76B4CE36A55EBB2767354DB956C6660DE65D6CCCFC35C957FB12CFC",
+      "gateSha256": {
+        "custom:usecase": "B431A0FF26E0F1E146EBED019578A7688CC63E8001F356E6F5DFB4C1053FA8C5",
+        "custom:hooks": "C0F7F6216F5F3C3036450C8AFFDA9EDDCFBFB5EEE141BB885AA964C3E801415E",
+        "custom:short": "B9A9F2E4D2BEAC8BFC9B88ACAEA8DF62222C4333E73C621712BC228888BFCFF6",
+        "custom:foundatio": "DCEFB161AC7AE2F5B97A82360881F3A3E149F98EA9C4C07D417F731636F928D2"
+      },
+      "pairedSha256": "789F6A06B906E8AFA4BE8FB15B817B01474B7E5C2AAC863207DEBAEFDA1A277B",
+      "sessionSha256": "1FC254F0CBDFA3D5FEE50349BB7687E8BA6E48ED0585B9A4C438C40B9587F6CA",
+      "observations": 498,
+      "hookValidationSha256": "C82FD08A6E15E0D91A1E910ED29903BD5B4F0FED4CACD1088A9B1083DDF31CF7",
+      "activations": [
+        {
+          "peer": "Zendiator",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Zendiator",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Zendiator",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 1,
+          "disposeCounts": {
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 3,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 2
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 2
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 2
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 3,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1
+          }
+        }
+      ],
+      "results": [
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorSend0","Method":"Typed","Lifetime":"Scoped"},"meansNs":[1.2470042164658808,1.2627328423156985,1.3069256749255018,1.2740680249135374,1.2760298490780568,1.725039976346932],"meanNs":1.348633430674268,"medianNs":1.2750489369957971,"minNs":1.2470042164658808,"maxNs":1.725039976346932,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalSend0","Method":"Typed","Lifetime":"Scoped"},"meansNs":[39.85952061511699,39.9273381022427,39.520443229623034,38.58725800829699,39.437503631789525,46.066281781616084],"meanNs":40.56639089478089,"medianNs":39.68998192237001,"minNs":38.58725800829699,"maxNs":46.066281781616084,"allocations":[200.0,200.0,200.0,200.0,200.0,200.0],"meanBytes":200.0,"medianBytes":200.0},
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"Mediator","Case":{"Type":"MediatorSend0","Method":"Typed","Lifetime":"Scoped"},"meansNs":[37.89699305842015,39.855897212233934,38.811961681469356,38.97550849572614,38.55180867715627,41.557158498431306],"meanNs":39.27488793723953,"medianNs":38.89373508859775,"minNs":37.89699305842015,"maxNs":41.557158498431306,"allocations":[64.0,64.0,64.0,64.0,64.0,64.0],"meanBytes":64.0,"medianBytes":64.0},
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"DispatchR","Case":{"Type":"DispatchRSend0","Method":"Typed","Lifetime":"Scoped"},"meansNs":[29.229589159638717,28.372987694031544,29.313136570944422,28.46321816523037,33.22976666209878,29.483046223020665],"meanNs":29.681957412494086,"medianNs":29.27136286529157,"minNs":28.372987694031544,"maxNs":33.22976666209878,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"Immediate","Case":{"Type":"ImmediateSend0","Method":"Typed","Lifetime":"Scoped"},"meansNs":[7.86013998772743,9.231518506751287,9.355067275301886,8.513966056004772,9.103197706392775,8.177299069778615],"meanNs":8.706864766992794,"medianNs":8.808581881198773,"minNs":7.86013998772743,"maxNs":9.355067275301886,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","Typed","Scoped",null,null],"Library":"Foundatio","Case":{"Type":"FoundatioSend0","Method":"Typed","Lifetime":"Scoped","Project":"foundatio"},"meansNs":[29.745247980878197,29.993315293001263,31.086809455382312,36.86800530038235,29.893384487915984,30.40711537916728],"meanNs":31.332312982787897,"medianNs":30.20021533608427,"minNs":29.745247980878197,"maxNs":36.86800530038235,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalSend5","Method":"Typed","Lifetime":"Scoped"},"meansNs":[138.3121345228932,138.48710571150283,137.53785452376744,140.85679924713602,139.0377466494572,151.03855304956554],"meanNs":140.87836561738703,"medianNs":138.76242618048002,"minNs":137.53785452376744,"maxNs":151.03855304956554,"allocations":[1016.0,1016.0,1016.0,1016.0,1016.0,1016.0],"meanBytes":1016.0,"medianBytes":1016.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"Mediator","Case":{"Type":"MediatorSend5","Method":"Typed","Lifetime":"Scoped"},"meansNs":[87.4178777318392,88.44784907858241,102.06928055265742,89.69992601850255,90.16744548286606,96.64566325856649],"meanNs":92.40800702050235,"medianNs":89.9336857506843,"minNs":87.4178777318392,"maxNs":102.06928055265742,"allocations":[544.0,544.0,544.0,544.0,544.0,544.0],"meanBytes":544.0,"medianBytes":544.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"DispatchR","Case":{"Type":"DispatchRSend5","Method":"Typed","Lifetime":"Scoped"},"meansNs":[37.26956416113165,37.339384482989104,36.199388652638675,36.38114747389872,36.5517840357459,38.31652471513441],"meanNs":37.00963225358974,"medianNs":36.910674098438776,"minNs":36.199388652638675,"maxNs":38.31652471513441,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"Immediate","Case":{"Type":"ImmediateSend5","Method":"Typed","Lifetime":"Scoped"},"meansNs":[16.54002461691479,16.59890994467296,17.227687582457108,18.075085320557555,18.42713904293731,18.810056032253282],"meanNs":17.613150423298833,"medianNs":17.65138645150733,"minNs":16.54002461691479,"maxNs":18.810056032253282,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"Foundatio","Case":{"Type":"FoundatioSend5","Method":"Typed","Lifetime":"Scoped","Project":"foundatio"},"meansNs":[159.88973543695585,155.696566117799,156.06541561975584,161.6111408524291,155.5525772038856,163.92181731884824],"meanNs":158.78954209161228,"medianNs":157.97757552835583,"minNs":155.5525772038856,"maxNs":163.92181731884824,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","Typed","Scoped",null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorSend5","Method":"Typed","Lifetime":"Scoped"},"meansNs":[4.506375508437434,4.556147447584321,4.51943352552205,4.396171625782883,4.206302458106968,4.272018570019124],"meanNs":4.4094081892421295,"medianNs":4.451273567110158,"minNs":4.206302458106968,"maxNs":4.556147447584321,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"Mediator","Case":{"Type":"MediatorSend0","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[74.70581335512775,70.51668885596163,71.39399163907869,72.24683901292596,71.80371154659309,77.69529458819908],"meanNs":73.06038983298103,"medianNs":72.02527527975953,"minNs":70.51668885596163,"maxNs":77.69529458819908,"allocations":[64.0,64.0,64.0,64.0,64.0,64.0],"meanBytes":64.0,"medianBytes":64.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"DispatchR","Case":{"Type":"DispatchRSend0","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[54.63017201073573,53.86913968591792,54.4999914105832,53.336307279557055,52.59261135017325,57.727549660288254],"meanNs":54.44262856620924,"medianNs":54.18456554825056,"minNs":52.59261135017325,"maxNs":57.727549660288254,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"Immediate","Case":{"Type":"ImmediateSend0","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[39.7338826768656,39.9259406054448,40.532011304401315,39.06203049150093,39.15880397442316,59.579314269051025],"meanNs":42.9986638869478,"medianNs":39.8299116411552,"minNs":39.06203049150093,"maxNs":59.579314269051025,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"Foundatio","Case":{"Type":"FoundatioSend0","Method":"ResolveSend","Lifetime":"Scoped","Project":"foundatio"},"meansNs":[64.89683926772913,64.19892675185835,66.10575426926518,65.63794706311295,64.09266715470962,68.27255848912672],"meanNs":65.53411549930033,"medianNs":65.26739316542104,"minNs":64.09266715470962,"maxNs":68.27255848912672,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorSend0","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[25.89650200739732,25.525498617391055,26.430653039536647,25.349742954797378,26.12930496281099,25.79551972084419],"meanNs":25.85453688379626,"medianNs":25.846010864120757,"minNs":25.349742954797378,"maxNs":26.430653039536647,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send0","ResolveSend","Scoped",null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalSend0","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[59.128109736873036,63.775181556600366,60.81715483242473,60.65854372593386,59.179631135368325,65.60831780119034],"meanNs":61.52782313139844,"medianNs":60.737849279179294,"minNs":59.128109736873036,"maxNs":65.60831780119034,"allocations":[200.0,200.0,200.0,200.0,200.0,200.0],"meanBytes":200.0,"medianBytes":200.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"DispatchR","Case":{"Type":"DispatchRSend5","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[62.852010579946956,60.86118414197199,60.94366252704526,60.78265945239537,61.14930040987437,64.69416795230356],"meanNs":61.880497510589585,"medianNs":61.04648146845982,"minNs":60.78265945239537,"maxNs":64.69416795230356,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"Immediate","Case":{"Type":"ImmediateSend5","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[54.620943567657285,52.88698543363698,47.8801625771133,48.069715450334854,52.27692092451757,48.77550590468531],"meanNs":50.751705642990885,"medianNs":50.52621341460144,"minNs":47.8801625771133,"maxNs":54.620943567657285,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"Foundatio","Case":{"Type":"FoundatioSend5","Method":"ResolveSend","Lifetime":"Scoped","Project":"foundatio"},"meansNs":[212.74675750040714,189.82471059598345,189.05608492548413,189.86820248295157,191.78755328926115,192.86802022659685],"meanNs":194.3585548367807,"medianNs":190.82787788610636,"minNs":189.05608492548413,"maxNs":212.74675750040714,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorSend5","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[35.231279874137016,35.34556507549822,34.463149691365096,35.10753147643443,41.441467355751016,37.00823134291671],"meanNs":36.432870802683745,"medianNs":35.28842247481762,"minNs":34.463149691365096,"maxNs":41.441467355751016,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalSend5","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[165.48708481783703,164.91185041822388,162.80379140004587,162.20553850898307,161.07706696595585,168.52167259083728],"meanNs":164.16783411698052,"medianNs":163.8578209091349,"minNs":161.07706696595585,"maxNs":168.52167259083728,"allocations":[1016.0,1016.0,1016.0,1016.0,1016.0,1016.0],"meanBytes":1016.0,"medianBytes":1016.0},
+        {"ComparisonKey":["Send5","ResolveSend","Scoped",null,null],"Library":"Mediator","Case":{"Type":"MediatorSend5","Method":"ResolveSend","Lifetime":"Scoped"},"meansNs":[126.5205500021451,117.8400639130237,122.81176164823742,126.45703401346117,121.70636255060516,128.4328923559531],"meanNs":123.96144408057096,"medianNs":124.6343978308493,"minNs":117.8400639130237,"maxNs":128.4328923559531,"allocations":[544.0,544.0,544.0,544.0,544.0,544.0],"meanBytes":544.0,"medianBytes":544.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"Immediate","Case":{"Type":"ImmediateSend5","Method":"ScopeK1","Lifetime":"Scoped"},"meansNs":[129.84040236743203,129.60929662571607,127.49346781375498,132.06191757518698,134.5631370917412,137.8476839066744],"meanNs":131.90265089675094,"medianNs":130.9511599713095,"minNs":127.49346781375498,"maxNs":137.8476839066744,"allocations":[568.0,568.0,568.0,568.0,568.0,568.0],"meanBytes":568.0,"medianBytes":568.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"Foundatio","Case":{"Type":"FoundatioSend5","Method":"ScopeK1","Lifetime":"Scoped","Project":"foundatio"},"meansNs":[381.82705461379834,320.20462649960194,316.40031102050574,316.5539489429597,380.308660055722,322.8074184758724],"meanNs":339.68366993474336,"medianNs":321.50602248773714,"minNs":316.40031102050574,"maxNs":381.82705461379834,"allocations":[856.0,856.0,856.0,856.0,856.0,856.0],"meanBytes":856.0,"medianBytes":856.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorSend5","Method":"ScopeK1","Lifetime":"Scoped"},"meansNs":[77.83559674405784,77.30839138331953,73.55463503076975,75.94358549376608,74.54584574899499,77.58804703101336],"meanNs":76.1293502386536,"medianNs":76.6259884385428,"minNs":73.55463503076975,"maxNs":77.83559674405784,"allocations":[344.0,344.0,344.0,344.0,344.0,344.0],"meanBytes":344.0,"medianBytes":344.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalSend5","Method":"ScopeK1","Lifetime":"Scoped"},"meansNs":[222.20042850795093,235.39516071673827,219.89496443466834,219.29846845101522,217.22625654618915,344.8940822762044],"meanNs":243.15156015546106,"medianNs":221.04769647130962,"minNs":217.22625654618915,"maxNs":344.8940822762044,"allocations":[1400.0,1400.0,1400.0,1400.0,1400.0,1400.0],"meanBytes":1400.0,"medianBytes":1400.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"Mediator","Case":{"Type":"MediatorSend5","Method":"ScopeK1","Lifetime":"Scoped"},"meansNs":[205.57654934139498,188.33833122972655,187.47569520874606,183.4089033092348,174.5064419897732,189.694767044055],"meanNs":188.16678135382176,"medianNs":187.90701321923632,"minNs":174.5064419897732,"maxNs":205.57654934139498,"allocations":[920.0,920.0,920.0,920.0,920.0,920.0],"meanBytes":920.0,"medianBytes":920.0},
+        {"ComparisonKey":["Send5","ScopeK1","Scoped",null,null],"Library":"DispatchR","Case":{"Type":"DispatchRSend5","Method":"ScopeK1","Lifetime":"Scoped"},"meansNs":[668.4667420583901,650.5966593306204,443.30563803867824,446.8913568967814,654.215628004876,468.3959897953334],"meanNs":555.3120023541132,"medianNs":559.4963245629768,"minNs":443.30563803867824,"maxNs":668.4667420583901,"allocations":[1712.0,1712.0,1712.0,1712.0,1712.0,1712.0],"meanBytes":1712.0,"medianBytes":1712.0},
+        {"ComparisonKey":["Notification16","Dispatch",null,null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorNotification16","Method":"Dispatch"},"meansNs":[147.27512239648163,146.47207034437736,144.28349163485117,149.86622019717808,150.41954131417782,146.8313790847194],"meanNs":147.52463749529758,"medianNs":147.0532507406005,"minNs":144.28349163485117,"maxNs":150.41954131417782,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Notification16","Dispatch",null,null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalNotification16","Method":"Dispatch"},"meansNs":[985.9082606858746,998.3780365977419,976.089058163008,1016.6974663976958,972.5955650350811,1102.6681215908602],"meanNs":1008.7227514117103,"medianNs":992.1431486418082,"minNs":972.5955650350811,"maxNs":1102.6681215908602,"allocations":[4784.0,4784.0,4784.0,4784.0,4784.0,4784.0],"meanBytes":4784.0,"medianBytes":4784.0},
+        {"ComparisonKey":["Notification16","Dispatch",null,null,null],"Library":"Mediator","Case":{"Type":"MediatorNotification16","Method":"Dispatch"},"meansNs":[198.36911215411882,198.81163989398848,212.52238695054436,197.40570041687363,199.17650495105835,203.5094543145076],"meanNs":201.63246644684853,"medianNs":198.9940724225234,"minNs":197.40570041687363,"maxNs":212.52238695054436,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Notification16","Dispatch",null,null,null],"Library":"DispatchR","Case":{"Type":"DispatchRNotification16","Method":"Dispatch"},"meansNs":[166.39288967374478,173.26320595325106,167.67654483358436,168.03028936058527,167.29494849711145,184.84712885852034],"meanNs":171.25083452946623,"medianNs":167.85341709708482,"minNs":166.39288967374478,"maxNs":184.84712885852034,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Notification16","Dispatch",null,null,null],"Library":"Foundatio","Case":{"Type":"FoundatioNotification16","Method":"Dispatch","Project":"foundatio"},"meansNs":[739.8013585959598,756.7098978438024,752.3448888528001,738.7642500195207,836.4356692630262,759.0954168095474],"meanNs":763.858580230776,"medianNs":754.5273933483013,"minNs":738.7642500195207,"maxNs":836.4356692630262,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"Zendiator","Case":{"Type":"ZendiatorStream5","Method":"Full","Count":1024,"Asynchronous":false},"meansNs":[13449.588675213674,12452.562212313003,12121.842340484049,12102.170454545454,12030.818998470948,12892.307220899285],"meanNs":12508.214983654403,"medianNs":12287.202276398526,"minNs":12030.818998470948,"maxNs":13449.588675213674,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalStream5","Method":"Full","Count":1024,"Asynchronous":false},"meansNs":[192899.1173874669,187591.10275689224,191351.6990291262,187545.61643835617,186129.2529585799,195709.95773903854],"meanNs":190204.45771824333,"medianNs":189471.4008930092,"minNs":186129.2529585799,"maxNs":195709.95773903854,"allocations":[3592.0,3592.0,3592.0,3592.0,3592.0,3592.0],"meanBytes":3592.0,"medianBytes":3592.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"Mediator","Case":{"Type":"MediatorStream5","Method":"Full","Count":1024,"Asynchronous":false},"meansNs":[100071.41601892532,94763.16543816544,95881.29975124379,95759.38697318008,93662.265917603,97128.85514018692],"meanNs":96211.06487321743,"medianNs":95820.34336221193,"minNs":93662.265917603,"maxNs":100071.41601892532,"allocations":[1688.0,1688.0,1688.0,1688.0,1688.0,1688.0],"meanBytes":1688.0,"medianBytes":1688.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"DispatchR","Case":{"Type":"DispatchRStream5","Method":"Full","Count":1024,"Asynchronous":false},"meansNs":[94599.62121212122,104926.6875,106663.1313131313,93317.67045454546,112746.875,102498.125],"meanNs":102458.68507996632,"medianNs":103712.40625,"minNs":93317.67045454546,"maxNs":112746.875,"allocations":[1104.0,1104.0,1104.0,1104.0,1104.0,1104.0],"meanBytes":1104.0,"medianBytes":1104.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"Immediate","Case":{"Type":"ImmediateStream5","Method":"Full","Count":1024,"Asynchronous":false},"meansNs":[93140.10416666667,95236.53409090909,93723.00347222223,92334.125,96052.42069128789,107571.10795454546],"meanNs":96342.88256260521,"medianNs":94479.76878156565,"minNs":92334.125,"maxNs":107571.10795454546,"allocations":[1104.0,1104.0,1104.0,1104.0,1104.0,1104.0],"meanBytes":1104.0,"medianBytes":1104.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,false],"Library":"Foundatio","Case":{"Type":"FoundatioStream5","Method":"Full","Count":1024,"Asynchronous":false,"Project":"foundatio"},"meansNs":[110511.85201274254,111787.1144116207,109778.8301497979,114511.31280637255,109379.00528169014,111898.09218559218],"meanNs":111311.034474636,"medianNs":111149.48321218163,"minNs":109379.00528169014,"maxNs":114511.31280637255,"allocations":[1808.0,1808.0,1808.0,1808.0,1808.0,1808.0],"meanBytes":1808.0,"medianBytes":1808.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalStream5","Method":"Full","Count":1024,"Asynchronous":true},"meansNs":[1013002.5157232705,975525.3086419753,988636.5881032548,986027.519379845,1008654.4025157233,912251.6295025729],"meanNs":980682.9939777736,"medianNs":987332.0537415498,"minNs":912251.6295025729,"maxNs":1013002.5157232705,"allocations":[4552.0,4552.0,4552.0,4552.0,4552.0,4552.0],"meanBytes":4552.0,"medianBytes":4552.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"Mediator","Case":{"Type":"MediatorStream5","Method":"Full","Count":1024,"Asynchronous":true},"meansNs":[601635.9890109891,586461.4087301587,634791.6562889166,616462.643678161,646810.1615646258,537077.1505376344],"meanNs":603873.1683017475,"medianNs":609049.316344575,"minNs":537077.1505376344,"maxNs":646810.1615646258,"allocations":[2168.0,2168.0,2168.0,2168.0,2168.0,2168.0],"meanBytes":2168.0,"medianBytes":2168.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"DispatchR","Case":{"Type":"DispatchRStream5","Method":"Full","Count":1024,"Asynchronous":true},"meansNs":[585409.2696629214,627359.7222222222,655159.3117408907,618182.5,546043.5806831567,558232.2435897436],"meanNs":598397.7713164891,"medianNs":601795.8848314607,"minNs":546043.5806831567,"maxNs":655159.3117408907,"allocations":[1584.0,1584.0,1584.0,1584.0,1584.0,1584.0],"meanBytes":1584.0,"medianBytes":1584.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"Immediate","Case":{"Type":"ImmediateStream5","Method":"Full","Count":1024,"Asynchronous":true},"meansNs":[615923.1684981685,633582.946708464,650653.8949275363,624601.6343207355,542715.4074074074,542948.3009708738],"meanNs":601737.5588055309,"medianNs":620262.401409452,"minNs":542715.4074074074,"maxNs":650653.8949275363,"allocations":[1584.0,1584.0,1584.0,1584.0,1584.0,1584.0],"meanBytes":1584.0,"medianBytes":1584.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"Foundatio","Case":{"Type":"FoundatioStream5","Method":"Full","Count":1024,"Asynchronous":true,"Project":"foundatio"},"meansNs":[637366.1585365854,657694.5833333334,705842.0,707727.1164021165,603475.5873715124,617276.1904761904],"meanNs":654896.9393532897,"medianNs":647530.3709349594,"minNs":603475.5873715124,"maxNs":707727.1164021165,"allocations":[2368.0,2368.0,2368.0,2368.0,2368.0,2368.0],"meanBytes":2368.0,"medianBytes":2368.0},
+        {"ComparisonKey":["Stream5","Full",null,1024,true],"Library":"Zendiator","Case":{"Type":"ZendiatorStream5","Method":"Full","Count":1024,"Asynchronous":true},"meansNs":[273449.24685451,239625.02011263074,263269.6612466125,208776.0217113665,179861.9434416366,173157.21252566736],"meanNs":223023.18431540395,"medianNs":224200.52091199864,"minNs":173157.21252566736,"maxNs":273449.24685451,"allocations":[0.0,42.08849557522124,0.0,0.0,0.0,0.0],"meanBytes":7.014749262536873,"medianBytes":0.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"Mediator","Case":{"Type":"MediatorStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false},"meansNs":[389.5239074544983,377.0680511981947,377.8943172588069,375.7598199106472,384.6940917094237,388.43917084971724],"meanNs":382.229893063548,"medianNs":381.2942044841153,"minNs":375.7598199106472,"maxNs":389.5239074544983,"allocations":[1688.0,1688.0,1688.0,1688.0,1688.0,1688.0],"meanBytes":1688.0,"medianBytes":1688.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"DispatchR","Case":{"Type":"DispatchRStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false},"meansNs":[313.8171570596505,309.9413516470159,308.3958950197396,317.78636781844205,322.521661985936,320.1364455640224],"meanNs":315.43314651580107,"medianNs":315.8017624390463,"minNs":308.3958950197396,"maxNs":322.521661985936,"allocations":[1104.0,1104.0,1104.0,1104.0,1104.0,1104.0],"meanBytes":1104.0,"medianBytes":1104.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"Immediate","Case":{"Type":"ImmediateStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false},"meansNs":[285.26344216725994,282.4588482012742,282.9918421315238,281.53927861146263,294.66891666972066,306.4871383587238],"meanNs":288.90157768999416,"medianNs":284.1276421493919,"minNs":281.53927861146263,"maxNs":306.4871383587238,"allocations":[1104.0,1104.0,1104.0,1104.0,1104.0,1104.0],"meanBytes":1104.0,"medianBytes":1104.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"Foundatio","Case":{"Type":"FoundatioStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false,"Project":"foundatio"},"meansNs":[619.0910106618584,614.7349504740458,611.1146985264581,609.7841041636143,648.7367210089539,624.4609547095579],"meanNs":621.3204065907481,"medianNs":616.9129805679521,"minNs":609.7841041636143,"maxNs":648.7367210089539,"allocations":[1808.0,1808.0,1808.0,1808.0,1808.0,1808.0],"meanBytes":1808.0,"medianBytes":1808.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"Zendiator","Case":{"Type":"ZendiatorStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false},"meansNs":[92.70854587244054,95.65895772243007,98.156467318546,90.94094660001588,103.01764256788155,96.26723890003281],"meanNs":96.12496649689115,"medianNs":95.96309831123145,"minNs":90.94094660001588,"maxNs":103.01764256788155,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,false],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalStream5","Method":"EarlyBreak","Count":16,"Asynchronous":false},"meansNs":[780.8439385192064,787.540291968986,780.7720035474312,792.903529382436,857.3183334619771,809.0526733130228],"meanNs":801.4051283655099,"medianNs":790.221910675711,"minNs":780.7720035474312,"maxNs":857.3183334619771,"allocations":[3592.0,3592.0,3592.0,3592.0,3592.0,3592.0],"meanBytes":3592.0,"medianBytes":3592.0},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"DispatchR","Case":{"Type":"DispatchRStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true},"meansNs":[1696.0899945279286,1591.0574882294723,1608.9114349585204,1590.2379440878417,1652.4875974989177,1655.652643268831],"meanNs":1632.4061837619186,"medianNs":1630.699516228719,"minNs":1590.2379440878417,"maxNs":1696.0899945279286,"allocations":[1583.5989392600077,1583.395683091058,1583.6960424316605,1583.6019844348828,1583.4603794207198,1581.967269501126],"meanBytes":1583.2867163565759,"medianBytes":1583.5296593403637},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"Immediate","Case":{"Type":"ImmediateStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true},"meansNs":[1582.5213798731659,1556.1033158828927,1566.3915733148078,1549.7402332599297,1605.8752798209148,1592.4986220598603],"meanNs":1575.521734035262,"medianNs":1574.4564765939867,"minNs":1549.7402332599297,"maxNs":1605.8752798209148,"allocations":[1583.5012779751885,1583.5152173376448,1583.2530858837104,1583.5576217274283,1582.5775503677646,1582.8919054028072],"meanBytes":1583.216109782424,"medianBytes":1583.3771819294493},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"Foundatio","Case":{"Type":"FoundatioStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true,"Project":"foundatio"},"meansNs":[2010.723095819101,2031.0517232006957,2057.7524365507347,2051.597403959762,2111.276859504132,2154.928547938886],"meanNs":2069.5550111622183,"medianNs":2054.6749202552483,"minNs":2010.723095819101,"maxNs":2154.928547938886,"allocations":[2367.3860861365374,2367.4961513372473,2367.37070202345,2367.2147613210986,2365.697520661157,2366.4828130089663],"meanBytes":2366.9413390814093,"medianBytes":2367.2927316722744},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"Zendiator","Case":{"Type":"ZendiatorStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true},"meansNs":[843.5436122185207,908.2672123139973,848.7699300147336,804.558286320155,922.0852243008923,883.6671516773093],"meanNs":868.4819028076014,"medianNs":866.2185408460215,"minNs":804.558286320155,"maxNs":922.0852243008923,"allocations":[0.0004368958549505762,0.0009149719432431467,0.0006314460113660282,0.0007743059476375603,0.0018597082582669845,0.0004413366985256596],"meanBytes":0.0008431107856649926,"medianBytes":0.0007028759795017943},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"MediatRHistorical","Case":{"Type":"MediatRHistoricalStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true},"meansNs":[2478.11887461144,2434.4788616633277,2471.994285427121,2467.875076591992,2610.507501561441,2682.1988468666345],"meanNs":2524.1955744536594,"medianNs":2475.056580019281,"minNs":2434.4788616633277,"maxNs":2682.1988468666345,"allocations":[4550.385966301701,4550.771767606719,4550.760167416884,4550.296892980437,4546.389124397018,4550.056146612671],"meanBytes":4549.7766775525715,"medianBytes":4550.341429641069},
+        {"ComparisonKey":["Stream5","EarlyBreak",null,16,true],"Library":"Mediator","Case":{"Type":"MediatorStream5","Method":"EarlyBreak","Count":16,"Asynchronous":true},"meansNs":[1702.333251252867,1681.0897222185179,2027.565995022241,1675.2815856982525,1740.3395078560045,1762.263104300518],"meanNs":1764.8121943914002,"medianNs":1721.3363795544358,"minNs":1675.2815856982525,"maxNs":2027.565995022241,"allocations":[2167.5294053270222,2167.539546854788,2167.34547765304,2167.511517289295,2166.602946077451,2165.708654424614],"meanBytes":2167.039591271035,"medianBytes":2167.4284974711672},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"Immediate","Case":{"Type":"ImmediateShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[4.964804311400253,4.959850653654406,5.057358463995338,4.919419443241607,5.487076885095951,4.99096815129582],"meanNs":5.0632463181138965,"medianNs":4.9778862313480365,"minNs":4.919419443241607,"maxNs":5.487076885095951,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"Foundatio","Case":{"Type":"FoundatioShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[113.71157843425796,111.16003540225877,111.33898542229203,112.2111001475458,118.53911933137286,121.48905082636922],"meanNs":114.74164492734944,"medianNs":112.96133929090189,"minNs":111.16003540225877,"maxNs":121.48905082636922,"allocations":[312.0,312.0,312.0,312.0,312.0,312.0],"meanBytes":312.0,"medianBytes":312.0},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"Zendiator","Case":{"Type":"ZendiatorShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[2.223908546539888,2.0617281279661746,2.0750071402114894,2.0420502020258566,1.9957427189457473,2.106235637483538],"meanNs":2.084112062195449,"medianNs":2.068367634088832,"minNs":1.9957427189457473,"maxNs":2.223908546539888,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"MediatRHistorical","Case":{"Type":"MediatRShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[96.15730892670547,98.0840521497199,91.87103778416115,91.44800749404762,105.1279160965767,92.88333289616914],"meanNs":95.92860922456333,"medianNs":94.5203209114373,"minNs":91.44800749404762,"maxNs":105.1279160965767,"allocations":[584.0,584.0,584.0,584.0,584.0,584.0],"meanBytes":584.0,"medianBytes":584.0},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"Mediator","Case":{"Type":"MediatorShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[88.98552186611329,84.15375059700945,87.90934879485827,87.90050869108993,93.2306214076314,90.57866563148056],"meanNs":88.79306949803049,"medianNs":88.44743533048577,"minNs":84.15375059700945,"maxNs":93.2306214076314,"allocations":[352.0,352.0,352.0,352.0,352.0,352.0],"meanBytes":352.0,"medianBytes":352.0},
+        {"ComparisonKey":["ShortCircuit","WarmDispatch",null,null,null],"Library":"DispatchR","Case":{"Type":"DispatchRShortCircuit","Method":"WarmDispatch","Project":"short"},"meansNs":[29.6258596087913,32.3977296676623,29.501036684810288,29.221597651214402,30.7890828303757,29.043071061577688],"meanNs":30.09639625073861,"medianNs":29.563448146800795,"minNs":29.043071061577688,"maxNs":32.3977296676623,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"Foundatio","Case":{"Type":"HFoundatioBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[1182.7653364701705,1154.782381924716,1271.2041681463068,1158.9152018229167,1375.7063432173295,1430.6625366210938],"meanNs":1262.3393280337557,"medianNs":1226.9847523082385,"minNs":1154.782381924716,"maxNs":1430.6625366210938,"allocations":[1152.0,1152.0,1152.0,1152.0,1152.0,1152.0],"meanBytes":1152.0,"medianBytes":1152.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"Zendiator","Case":{"Type":"HZendiatorBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[714.1213156960227,690.9184773763021,700.1983642578125,673.7781871448864,782.8219327059659,725.850830078125],"meanNs":714.6148512098524,"medianNs":707.1598399769176,"minNs":673.7781871448864,"maxNs":782.8219327059659,"allocations":[792.0,792.0,792.0,792.0,792.0,792.0],"meanBytes":792.0,"medianBytes":792.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"MediatRHistorical","Case":{"Type":"HMediatRHistoricalBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[1300.650301846591,1307.3785400390625,1347.7367054332387,1474.5707194010417,1440.826416015625,1657.0851643880208],"meanNs":1421.3746411872633,"medianNs":1394.281560724432,"minNs":1300.650301846591,"maxNs":1657.0851643880208,"allocations":[1648.0,1648.0,1648.0,1648.0,1648.0,1648.0],"meanBytes":1648.0,"medianBytes":1648.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"Mediator","Case":{"Type":"HMediatorBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[1211.0387166341145,1212.769063313802,1174.713134765625,1248.834228515625,1342.9031372070312,1258.5408528645833],"meanNs":1241.4665222167969,"medianNs":1230.8016459147134,"minNs":1174.713134765625,"maxNs":1342.9031372070312,"allocations":[1168.0,1168.0,1168.0,1168.0,1168.0,1168.0],"meanBytes":1168.0,"medianBytes":1168.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"DispatchR","Case":{"Type":"HDispatchRBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[864.610595703125,864.814619584517,968.8337846235795,860.02197265625,1025.655517578125,956.8975830078125],"meanNs":923.4723455255681,"medianNs":910.8561012961648,"minNs":860.02197265625,"maxNs":1025.655517578125,"allocations":[920.0,920.0,920.0,920.0,920.0,920.0],"meanBytes":920.0,"medianBytes":920.0},
+        {"ComparisonKey":["Hooks","FirstSend",null,null,null],"Library":"Immediate","Case":{"Type":"HImmediateBenchmarks","Method":"FirstSend","Project":"hooks"},"meansNs":[713.961181640625,722.144775390625,735.32470703125,723.5097249348959,764.3536376953125,876.5935262044271],"meanNs":755.9812588161893,"medianNs":729.417215983073,"minNs":713.961181640625,"maxNs":876.5935262044271,"allocations":[864.0,864.0,864.0,864.0,864.0,864.0],"meanBytes":864.0,"medianBytes":864.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"Zendiator","Case":{"Type":"HZendiatorBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[24.589429684615425,25.234377124954097,25.83414044683303,25.18282440477188,25.312453054491456,26.05683397771864],"meanNs":25.368343115564087,"medianNs":25.273415089722775,"minNs":24.589429684615425,"maxNs":26.05683397771864,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"MediatRHistorical","Case":{"Type":"HMediatRHistoricalBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[175.3091519724136,176.42004885381436,171.35702762147196,175.38955577918344,178.7038296714509,185.90333213027046],"meanNs":177.18049100476745,"medianNs":175.9048023164989,"minNs":171.35702762147196,"maxNs":185.90333213027046,"allocations":[800.0,800.0,800.0,800.0,800.0,800.0],"meanBytes":800.0,"medianBytes":800.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"Mediator","Case":{"Type":"HMediatorBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[142.36080708359785,135.7474150995468,126.9127019266892,126.25054134662528,135.057065033641,126.73589545533363],"meanNs":132.17740432423895,"medianNs":130.9848834801651,"minNs":126.25054134662528,"maxNs":142.36080708359785,"allocations":[352.0,352.0,352.0,352.0,352.0,352.0],"meanBytes":352.0,"medianBytes":352.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"DispatchR","Case":{"Type":"HDispatchRBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[67.34759714896897,71.54206806050239,71.80519789292971,66.99023959009887,71.56717882705229,70.02060292843105],"meanNs":69.87881407466388,"medianNs":70.78133549446672,"minNs":66.99023959009887,"maxNs":71.80519789292971,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"Immediate","Case":{"Type":"HImmediateBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[47.74381596760657,47.027698208624344,52.34418357761522,53.48002307960286,48.18571361015445,49.40050536882139],"meanNs":49.696989968737476,"medianNs":48.79310948948792,"minNs":47.027698208624344,"maxNs":53.48002307960286,"allocations":[0.0,0.0,0.0,0.0,0.0,0.0],"meanBytes":0.0,"medianBytes":0.0},
+        {"ComparisonKey":["Hooks","WarmSend",null,null,null],"Library":"Foundatio","Case":{"Type":"HFoundatioBenchmarks","Method":"WarmSend","Project":"hooks"},"meansNs":[208.27739854625435,195.94574696728594,193.86336021237142,197.90448281122863,207.45114725488884,197.3691107889814],"meanNs":200.13520776350177,"medianNs":197.636796800105,"minNs":193.86336021237142,"maxNs":208.27739854625435,"allocations":[384.0,384.0,384.0,384.0,384.0,384.0],"meanBytes":384.0,"medianBytes":384.0},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"MediatRHistorical","Case":{"Type":"HMediatRHistoricalBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[7384.509785970052,7347.8277587890625,7408.9060465494795,7379.970481178977,7348.4383322975855,8157.676188151042],"meanNs":7504.554765489366,"medianNs":7382.240133574514,"minNs":7347.8277587890625,"maxNs":8157.676188151042,"allocations":[3744.150390625,3744.103515625,3744.171875,3744.2021484375,3744.103515625,3744.103515625],"meanBytes":3744.13916015625,"medianBytes":3744.126953125},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"Mediator","Case":{"Type":"HMediatorBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[6826.2770219282675,6851.7873128255205,6789.7913152521305,6778.038024902344,7274.61991743608,7441.482035319011],"meanNs":6993.6659379438925,"medianNs":6839.032167376894,"minNs":6778.038024902344,"maxNs":7441.482035319011,"allocations":[3576.1005859375,3576.1474609375,3576.50927734375,3576.1435546875,3576.1005859375,3576.1005859375],"meanBytes":3576.1836751302085,"medianBytes":3576.1220703125},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"DispatchR","Case":{"Type":"HDispatchRBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[7062.930020419034,7063.8508189808235,6913.8071695963545,6882.308451334636,7479.9672444661455,7405.1513671875],"meanNs":7134.669178664083,"medianNs":7063.390419699928,"minNs":6882.308451334636,"maxNs":7479.9672444661455,"allocations":[3328.0,3328.0,3328.0,3328.0,3328.0,3328.0],"meanBytes":3328.0,"medianBytes":3328.0},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"Immediate","Case":{"Type":"HImmediateBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[9292.569986979166,9287.658182779947,9259.672962535511,9304.247029622396,9899.710083007812,9990.083451704546],"meanNs":9505.65694943823,"medianNs":9298.408508300781,"minNs":9259.672962535511,"maxNs":9990.083451704546,"allocations":[4168.099609375,4168.267578125,4168.37353515625,4168.509765625,4168.099609375,4168.099609375],"meanBytes":4168.241617838542,"medianBytes":4168.18359375},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"Foundatio","Case":{"Type":"HFoundatioBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[10258.798217773438,10813.602701822916,11175.279097123579,10796.697998046875,11215.013427734375,11132.616577148438],"meanNs":10898.668003274937,"medianNs":10973.109639485676,"minNs":10258.798217773438,"maxNs":11215.013427734375,"allocations":[5232.1201171875,5232.1689453125,5232.41259765625,5232.3681640625,5232.23828125,5232.34619140625],"meanBytes":5232.275716145833,"medianBytes":5232.292236328125},
+        {"ComparisonKey":["Hooks","ColdOuterFailure",null,null,null],"Library":"Zendiator","Case":{"Type":"HZendiatorBenchmarks","Method":"ColdOuterFailure","Project":"hooks"},"meansNs":[6453.24540571733,6569.319846413352,6481.499689275568,7102.524312337239,7034.055582682292,7122.9872270063925],"meanNs":6793.938677238696,"medianNs":6801.687714547822,"minNs":6453.24540571733,"maxNs":7122.9872270063925,"allocations":[2584.0,2584.0,2584.0,2584.0,2584.0,2584.0],"meanBytes":2584.0,"medianBytes":2584.0}
+      ]
+    }
+  ]
+}
