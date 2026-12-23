@@ -37,15 +37,17 @@ internal static class MeasurementRuntime
     public static string PackageLockPath => TargetFramework == "net11.0"
         ? "packages.net11.0.lock.json"
         : Path.Combine(".", "packages.lock.json");
-    private static string ExpectedVersion => Environment.GetEnvironmentVariable("ZendiatorBenchmarkRuntime")
+    private static string? SelectedRuntime => Environment.GetEnvironmentVariable("ZendiatorBenchmarkRuntime");
+    private static string ExpectedVersion => SelectedRuntime
         ?? (TargetFramework == "net11.0" ? "11.0.0" : "10.0.14");
 
-    public static void Verify()
+    public static void Verify(bool validateOnly = false)
     {
         var actual = RuntimeInformation.FrameworkDescription;
-        if (actual != ".NET " + ExpectedVersion || GCSettings.IsServerGC ||
+        var expected = validateOnly && SelectedRuntime is null ? $"{TargetFramework[3..]}.{Environment.Version.Build}" : ExpectedVersion;
+        if (actual != ".NET " + expected || GCSettings.IsServerGC ||
             RuntimeInformation.ProcessArchitecture != Architecture.X64)
-            throw new InvalidOperationException($"Expected workstation x64 .NET {ExpectedVersion}; found {actual}, " +
+            throw new InvalidOperationException($"Expected workstation x64 .NET {expected}; found {actual}, " +
                 $"{RuntimeInformation.ProcessArchitecture}, server GC: {GCSettings.IsServerGC}.");
     }
 

@@ -121,7 +121,7 @@ static string Configure(string path, MetadataReference[] references)
         }
         """;
     var parse = new CSharpParseOptions(LanguageVersion.CSharp15)
-        .WithFeatures([new KeyValuePair<string,string>("InterceptorsNamespaces", "Zendiator.Generated.Interceptors")]);
+        .WithFeatures([new KeyValuePair<string, string>("InterceptorsNamespaces", "Zendiator.Generated.Interceptors")]);
     var compilation = CSharpCompilation.Create("Consumer", [CSharpSyntaxTree.ParseText(code, parse, "Input.cs")],
         references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     var driver = CSharpGeneratorDriver.Create([new ZendiatorGenerator().AsSourceGenerator()], parseOptions: parse);

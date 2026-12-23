@@ -25,7 +25,7 @@ if (args is ["--list", "flat"] || args.Contains("--help"))
     BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     return;
 }
-MeasurementRuntime.Verify();
+MeasurementRuntime.Verify(validateOnly: args is ["--validate-only"]);
 var assemblyName = typeof(Program).Assembly.GetName().Name!;
 if (!File.Exists(assemblyName + ".csproj"))
     throw new InvalidOperationException("Run from the selected benchmark project directory.");
