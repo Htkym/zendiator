@@ -1,11 +1,16 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Zendiator.Testing/Zendiator.Testing.csproj" />
+    <Project Path="src/Zendiator.AspNetCore/Zendiator.AspNetCore.csproj" />
     <Project Path="src/Zendiator.Abstractions/Zendiator.Abstractions.csproj" />
     <Project Path="src/Zendiator/Zendiator.csproj" />
     <Project Path="src/Zendiator.SourceGenerator/Zendiator.SourceGenerator.csproj" />
     <Project Path="src/Zendiator.CodeFixes/Zendiator.CodeFixes.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Zendiator.Stream.Tests/Zendiator.Stream.Tests.csproj" />
+    <Project Path="tests/Zendiator.CodeFixes.Tests/Zendiator.CodeFixes.Tests.csproj" />
+    <Project Path="tests/Zendiator.V2.Tests/Zendiator.V2.Tests.csproj" />
     <Project Path="tests/Zendiator.Tests/Zendiator.Tests.csproj" />
     <Project Path="tests/Zendiator.AssemblyGen.Tests/Zendiator.AssemblyGen.Tests.csproj" />
     <Project Path="tests/Zendiator.Configuration.Tests/Zendiator.Configuration.Tests.csproj" />

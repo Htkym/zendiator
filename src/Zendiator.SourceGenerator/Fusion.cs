@@ -108,6 +108,11 @@ internal sealed partial class Fusion(Composition composition)
         for (var i = 0; i < group.Length; ++i)
         {
             var call = group[i];
+            if (call.Testing)
+            {
+                EmitTest(shims, call);
+                continue;
+            }
             var generic = call.Marker == null ? "" : "<TComposition>";
             var receiver = call.Extension ? "this " : "";
             shims.AppendLine(call.Intercept);
@@ -160,6 +165,8 @@ internal sealed partial class Fusion(Composition composition)
                         ArgumentNullException.ThrowIfNull(services);
                         var options = new ZendiatorConfiguration();
                         configure?.Invoke(options);
+                        if (options.Lifetime is { } lifetime && (uint)lifetime > 2) throw new ArgumentOutOfRangeException(nameof(options.Lifetime));
+                        if (global::System.Linq.Enumerable.Any(services, static d => !d.IsKeyedService && d.ServiceType == typeof(IZendiator))) return services;
                         var r = new ZendiatorRuntime.Registration(services);
                         {{_register}}
                         {{(_requiresScope ? "r.RequireScope();" : "")}}
@@ -248,7 +255,8 @@ internal sealed partial class Fusion(Composition composition)
         {
             if (service.Shared)
                 dependencies = string.Join(", ", service.Dependencies.Select(t => $"Shared<{t}>.Instance"));
-            _register.AppendLine($"r.Add<{type}>((ServiceLifetime){service.Lifetime ?? 0}, static sp => new {type}({dependencies}));");
+            var lifetime = service.ExplicitLifetime || service.Shared ? $"(ServiceLifetime){service.Lifetime ?? 0}" : "options.Lifetime ?? ServiceLifetime.Scoped";
+            _register.AppendLine($"r.Add<{type}>({lifetime}, static sp => new {type}({dependencies}));");
             if (index < 0)
                 receiver = $"_sp.GetRequiredService<{type}>()";
             else if (blocks)

@@ -35,7 +35,7 @@ internal sealed record Message(string Type, string Name, EquatableArray<string> 
     internal bool Matches(string? type) => type == null || type == Type || Bases.Contains(type);
 }
 
-internal sealed record Service(string Type, int? Lifetime, EquatableArray<string> Dependencies, bool Static, bool ValueType, bool Constructible)
+internal sealed record Service(string Type, int? Lifetime, EquatableArray<string> Dependencies, bool Static, bool ValueType, bool Constructible, bool ExplicitLifetime)
 {
     public bool Shared => Lifetime == null;
 }
@@ -45,12 +45,13 @@ internal sealed record Handler(Message Request, Family Family, string Result, Se
     string? Cursor = null, string? Iterator = null, string? Contract = null);
 
 internal sealed record Callback(string Name, bool Static, int Arity, EquatableArray<string> Parameters,
-    string Result, bool Awaits, bool Nullable, bool Disposable, bool AsyncDisposable, EquatableArray<string> Constraints);
+    string Result, bool Awaits, bool Nullable, bool Disposable, bool AsyncDisposable, EquatableArray<string> Constraints, string? Contract);
 
 internal sealed record Stage(Service Service, EquatableArray<Callback> Methods, string? Predicate,
     EquatableArray<string> Constraints, string? ConfigType = null, string? Config = null);
 internal sealed record Union(string Type, EquatableArray<string> Cases, bool Notification);
 internal sealed record Composition(string Namespace, string? Marker, int Cache, bool Plan, bool Telemetry,
     EquatableArray<Handler> Handlers, EquatableArray<Message> Notifications, EquatableArray<Stage> Stages,
-    EquatableArray<Union> Unions, bool Scan, string Intercept, bool Extension, Issue Site, EquatableArray<Issue> Issues);
+    EquatableArray<Union> Unions, bool Scan, string Intercept, bool Extension, Issue Site, EquatableArray<Issue> Issues,
+    bool Testing = false);
 internal sealed record Output(EquatableArray<SourceFile> Files, EquatableArray<Issue> Issues);

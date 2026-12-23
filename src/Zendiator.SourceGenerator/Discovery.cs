@@ -117,7 +117,7 @@ internal static class Discovery
         var shared = isStatic || Pure(type, new(SymbolEqualityComparer.Default));
         return new(Name(type), shared ? null : lifetime ?? 1,
             ctor == null ? default : new(ctor.Parameters.Select(p => Name(p.Type))), isStatic, type.IsValueType,
-            isStatic || ctor != null && !type.IsAbstract);
+            isStatic || ctor != null && !type.IsAbstract, lifetime.HasValue);
     }
 
     internal static IEnumerable<Handler> Handlers(ISymbol symbol, Compilation compilation, CancellationToken token)
@@ -214,15 +214,23 @@ internal static class Discovery
             .Concat(p.HasReferenceTypeConstraint ? new[] { p.Ordinal == 0 ? "Rclass" : "Tclass" } :
                 p.HasValueTypeConstraint ? new[] { p.Ordinal == 0 ? "Rstruct" : "Tstruct" } : Array.Empty<string>())));
 
+    private static IEnumerable<INamedTypeSymbol> Hierarchy(INamedTypeSymbol? type)
+    {
+        for (; type != null && type.SpecialType != SpecialType.System_Object; type = type.BaseType)
+            yield return type;
+    }
+
     private static Stage Middleware(INamedTypeSymbol type, string? predicate)
     {
         if (type.IsUnboundGenericType)
             type = type.OriginalDefinition;
         var methods = new List<Callback>();
-        foreach (var m in type.GetMembers().OfType<IMethodSymbol>())
+        foreach (var m in Hierarchy(type).SelectMany(t => t.GetMembers().OfType<IMethodSymbol>()))
         {
-            if (m.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal) ||
-                m.Name is not ("Before" or "BeforeAsync" or "After" or "AfterAsync" or "OnError" or "OnErrorAsync"
+            var implementation = m.ExplicitInterfaceImplementations.FirstOrDefault(i => i.ContainingType.Name is "IMiddleware" or "ISyncMiddleware");
+            var name = implementation?.Name ?? m.Name;
+            if (implementation == null && m.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal) ||
+                name is not ("Before" or "BeforeAsync" or "After" or "AfterAsync" or "OnError" or "OnErrorAsync"
                     or "Finally" or "FinallyAsync" or "Invoke" or "InvokeAsync" or "Map" or "MapAsync" or "Accept" or "AcceptAsync"))
                 continue;
             var result = m.ReturnType;
@@ -233,10 +241,11 @@ internal static class Discovery
                 result = ((INamedTypeSymbol)result).TypeArguments[0];
             var nullable = result.NullableAnnotation == NullableAnnotation.Annotated ||
                 result.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
-            methods.Add(new(m.Name, m.IsStatic, m.Arity,
+            methods.Add(new(name, m.IsStatic, m.Arity,
                 new(m.Parameters.Select(p => (p.RefKind == RefKind.In ? "in " : "") + Name(p.Type))),
                 noResult ? "void" : Name(result), awaits, nullable, Implements(result, "System.IDisposable"),
-                Implements(result, "System.IAsyncDisposable"), Constraints(m.TypeParameters)));
+                Implements(result, "System.IAsyncDisposable"), Constraints(m.TypeParameters),
+                implementation == null ? null : Name(implementation.ContainingType)));
         }
         return new(Activation(type, methods.All(m => m.Static)), new(methods), predicate, Constraints(type.TypeParameters));
     }
@@ -267,8 +276,10 @@ internal static class Discovery
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
         var semantic = context.SemanticModel;
-        if (semantic.GetSymbolInfo(invocation, token).Symbol is not IMethodSymbol root ||
-            root.ContainingType.ToDisplayString() != "Zendiator.ZendiatorServiceCollectionExtensions")
+        if (semantic.GetSymbolInfo(invocation, token).Symbol is not IMethodSymbol root)
+            return null;
+        var testing = root.ContainingType?.ToDisplayString() == "Zendiator.Testing.ZendiatorTest";
+        if (!testing && root.ContainingType?.ToDisplayString() != "Zendiator.ZendiatorServiceCollectionExtensions")
             return null;
         var location = semantic.GetInterceptableLocation(invocation, token);
         if (location == null)
@@ -283,6 +294,29 @@ internal static class Discovery
         var selected = false;
         var compilation = semantic.Compilation;
         var marker = root.TypeArguments.FirstOrDefault();
+        if (testing && marker is INamedTypeSymbol handler)
+        {
+            var parameter = invocation.ArgumentList.Arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == "middlewares") ??
+                invocation.ArgumentList.Arguments.FirstOrDefault(a => a.NameColon == null);
+            if (parameter != null)
+            {
+                if (parameter.Expression is CollectionExpressionSyntax collection)
+                {
+                    foreach (var element in collection.Elements)
+                        if (element is ExpressionElementSyntax e && semantic.GetTypeInfo(e.Expression, token).Type is INamedTypeSymbol stage)
+                            stages.Add(Middleware(stage, null));
+                        else
+                            issues.Add(Issue.At("ZEN2000", "Expected a concrete middleware instance.", element.GetLocation()));
+                }
+                else
+                    issues.Add(Issue.At("ZEN2000", "Pass middleware as a collection expression.", parameter.GetLocation()));
+            }
+            var identifier = PooledProducerGeneration.Id(location.Data).Substring(0, 16);
+            return new("Zendiator.Generated.Tests.C" + identifier, Name(handler), 2, false, false,
+                new(Handlers(handler, compilation, token)), default, new(stages), default, false,
+                location.GetInterceptsLocationAttributeSyntax(), false,
+                Issue.At("ZEN2000", "", invocation.GetLocation()), new(issues), true);
+        }
         var options = marker == null ? null : Attribute(marker, "ZendiatorComposition");
         var ns = marker == null ? "Zendiator" :
             (marker.ContainingNamespace.IsGlobalNamespace ? "" : marker.ContainingNamespace.ToDisplayString() + ".") +

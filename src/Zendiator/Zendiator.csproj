@@ -7,17 +7,19 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <Description>Compile-time typed mediator with source-generated dispatch, pipelines, and Native AOT support for .NET 10.</Description>
+    <Description>Compile-time typed mediator with source-generated dispatch, pipelines, and Native AOT support for .NET 10 and .NET 11.</Description>
     <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Zendiator.Abstractions/Zendiator.Abstractions.csproj" />
     <ProjectReference Include="../Zendiator.SourceGenerator/Zendiator.SourceGenerator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../docs/icon/icon.png" Pack="true" PackagePath="/" />
     <None Include="../Zendiator.SourceGenerator/bin/$(Configuration)/netstandard2.0/Zendiator.SourceGenerator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" />
+    <None Include="buildTransitive/Zendiator.targets" Pack="true" PackagePath="buildTransitive/" />
     <None Include="buildTransitive/Zendiator.props" Pack="true" PackagePath="buildTransitive/" />
-    <None Include="../Zendiator.Abstractions/buildTransitive/Zendiator.Abstractions.targets" Pack="true" PackagePath="buildTransitive/Zendiator.targets" />
+    <None Include="../Zendiator.Abstractions/buildTransitive/Zendiator.Abstractions.targets" Pack="true" PackagePath="buildTransitive/Zendiator.Versions.targets" />
   </ItemGroup>
 </Project>

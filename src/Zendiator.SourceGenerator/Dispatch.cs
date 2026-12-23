@@ -88,8 +88,15 @@ internal sealed partial class Fusion
         return method.Awaits ? $"await {expression}.ConfigureAwait(false)" : expression;
     }
 
-    private void Dispatch(Route route)
+    private int _branch;
+
+    private void Dispatch(Route route, string? branch = null)
     {
+        if (route.Request.Multi)
+        {
+            Multi(route);
+            return;
+        }
         var steps = route.Stages.Select((s, i) => Bind(route, s, i)).ToArray();
         var start = 0;
         while (true)
@@ -97,23 +104,24 @@ internal sealed partial class Fusion
             var around = steps.Skip(start).FirstOrDefault(s => s.Around != null);
             var hooks = steps.Skip(start).Take((around?.Index ?? steps.Length) - start).ToArray();
             var wrapped = start != 0;
-            var name = wrapped ? $"Run{route.Index}_{start}" : route.Method;
+            var name = wrapped ? $"Run{route.Index}_{start}" : branch ?? route.Method;
             var measured = !wrapped && composition.Telemetry;
-            var awaits = route.Async && (measured || route.Publish || route.Request.Multi ||
+            var awaits = route.Async && (measured || route.Publish ||
                 hooks.Any(s => s.Before?.Awaits == true || s.After != null || s.Protected));
             var strategy = route.Publish ? ", PublishStrategy? strategy = null" : "";
             var signature = $"{route.Return} {name}({(route.Async || wrapped ? "" : "in ")}{route.Request.Type} request, CancellationToken token = default{strategy})";
-            if (!wrapped)
+            if (!wrapped && branch == null)
                 _api.AppendLine(signature + ";");
             if (awaits)
                 _body.AppendLine(Pool(route.Void));
             var transform = !route.Async && !wrapped && hooks.Any(s => s.Before?.Result == route.Request.Type);
             var implementation = transform ? signature.Replace(" request,", " input,") : signature;
-            _body.AppendLine((wrapped ? "private " : "public ") + (awaits ? "async " : "") + implementation + " {");
-            if (measured)
-                Telemetry(route, _body);
+            _body.AppendLine((wrapped || branch != null ? "private " : "public ") + (awaits ? "async " : "") + implementation + " {");
             if (transform)
                 _body.AppendLine("var request = input;");
+            Guard(route);
+            if (measured)
+                Telemetry(route, _body);
             var needsResult = !route.Void && (!route.Async || awaits);
             if (needsResult)
                 _body.AppendLine($"{route.Value} result;");
@@ -121,8 +129,6 @@ internal sealed partial class Fusion
                 Enter(route, step, awaits);
             if (route.Publish)
                 Publish(route);
-            else if (route.Request.Multi)
-                Multi(route);
             else
             {
                 var expression = around == null ? Call(route.Handlers[0], "request", "token") : Around(route, around);
@@ -249,7 +255,10 @@ internal sealed partial class Fusion
     private string Around(Route route, Step step)
     {
         var method = step.Around!;
-        var expression = $"{Receiver(step.Stage.Service)}.{method.Name}(request, new Next{route.Index}_{step.Index + 1}(this), token)";
+        var receiver = Receiver(step.Stage.Service);
+        if (method.Contract != null)
+            receiver = $"(({Close(route, method.Contract)}){receiver})";
+        var expression = $"{receiver}.{method.Name}(request, new Next{route.Index}_{step.Index + 1}(this), token)";
         return route.Void && route.Async ? $"Ignore({expression})" : expression;
     }
 
@@ -270,17 +279,61 @@ internal sealed partial class Fusion
         _body.AppendLine("}");
     }
 
+    private void Guard(Route route)
+    {
+        if (!route.Request.RefLike && !route.Request.Bases.Contains("global::System.ValueType"))
+            _body.AppendLine("ArgumentNullException.ThrowIfNull(request);");
+        _body.AppendLine("token.ThrowIfCancellationRequested();");
+    }
+
     private void Multi(Route route)
     {
-        if (!route.Void)
-            _body.AppendLine($"result = new {route.Result}[{route.Handlers.Length}];");
+        var branches = new List<string>();
+        foreach (var handler in route.Handlers)
+        {
+            var id = _routes.Count + _branch++;
+            var name = "Branch" + id;
+            Dispatch(route with
+            {
+                Index = id,
+                Request = route.Request with { Multi = false },
+                Handlers = new[] { handler }
+            }, name);
+            branches.Add(name + "(request, token)");
+        }
+        var signature = $"{route.Return} {route.Method}({(route.Async ? "" : "in ")}{route.Request.Type} request, CancellationToken token = default)";
+        _api.AppendLine(signature + ";");
+        if (route.Async)
+            _body.AppendLine(Pool(route.Void));
+        _body.AppendLine($"public {(route.Async ? "async " : "")}{signature} {{");
+        Guard(route);
+        if (!route.Async && !route.Void)
+        {
+            _body.AppendLine($"var result = new {route.Result}[{branches.Count}]; SendAll(request, result, token); return result; }}");
+            signature = $"int SendAll(in {route.Request.Type} request, Span<{route.Result}> destination, CancellationToken token)";
+            _api.AppendLine(signature + ";");
+            _body.AppendLine($"public {signature} {{");
+            Guard(route);
+            _body.AppendLine($"if (destination.Length < {branches.Count}) throw new ArgumentException(\"Destination too short.\", nameof(destination));");
+        }
+        else if (!route.Void)
+            _body.AppendLine($"var result = new {route.Result}[{branches.Count}];");
         for (var i = 0; i < route.Handlers.Length; i++)
         {
-            var call = Call(route.Handlers[i], "request", "token");
+            var call = branches[i];
             if (!route.Void)
-                _body.Append($"result[{i}] = ");
+                _body.Append(route.Async ? $"result[{i}] = " : $"var result{i} = ");
             _body.AppendLine(route.Async ? $"await {call}.ConfigureAwait(false);" : call + ";");
         }
+        if (!route.Async && !route.Void)
+        {
+            for (var i = 0; i < branches.Count; i++)
+                _body.AppendLine($"destination[{i}] = result{i};");
+            _body.AppendLine($"return {branches.Count};");
+        }
+        else if (!route.Void)
+            _body.AppendLine("return result;");
+        _body.AppendLine("}");
     }
 
     private void Publish(Route route)
@@ -288,7 +341,6 @@ internal sealed partial class Fusion
         var fallback = route.Request.Strategy is int strategy ? $"(PublishStrategy){strategy}" : "_strategy";
         _body.AppendLine($"var mode = strategy ?? {fallback};");
         _body.AppendLine("if ((uint)mode > 2) throw new ArgumentOutOfRangeException(nameof(strategy));");
-        _body.AppendLine("token.ThrowIfCancellationRequested();");
         if (route.Handlers.Length == 0)
         {
             if (route.Async)
@@ -302,6 +354,7 @@ internal sealed partial class Fusion
         foreach (var subscriber in route.Handlers)
         {
             var call = Call(subscriber, "request", "token");
+            _body.AppendLine("if (mode == PublishStrategy.SequentialStopOnFirstError) token.ThrowIfCancellationRequested();");
             _body.AppendLine("try {");
             if (subscriber.Family == Family.PublishAsync)
                 _body.AppendLine($"if (mode == PublishStrategy.ParallelWhenAll) batch.Add({call}); else await {call}.ConfigureAwait(false);");

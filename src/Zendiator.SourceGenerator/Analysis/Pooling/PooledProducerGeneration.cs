@@ -24,7 +24,7 @@ internal static class PooledProducerGeneration
     private static readonly DiagnosticDescriptor CallSite = GeneratorDiagnostics.Rule("ZEN0041", "Incomplete pooled producer interception");
     private static readonly DiagnosticDescriptor Validation = GeneratorDiagnostics.Rule("ZEN0042", "Pooled producer binding validation failed");
 
-    private static string Id(string name)
+    internal static string Id(string name)
     {
         using var hash = System.Security.Cryptography.SHA256.Create();
         return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(name))).Replace("-", "");

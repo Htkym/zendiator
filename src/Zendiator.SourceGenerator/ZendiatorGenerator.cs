@@ -22,7 +22,7 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
             .Where(static n => n != null).Select(static (n, _) => n!).Collect();
         var registrations = context.SyntaxProvider.CreateSyntaxProvider(
             static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax
-                { Name.Identifier.ValueText: "AddZendiator" } },
+                { Name.Identifier.ValueText: "AddZendiator" or "Create" } },
             static (ctx, ct) => Discovery.Read(ctx, ct))
             .Where(static x => x != null).Select(static (x, _) => x!);
         var plan = context.AnalyzerConfigOptionsProvider.Select(static (options, _) =>

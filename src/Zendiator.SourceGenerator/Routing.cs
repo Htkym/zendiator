@@ -7,6 +7,26 @@ namespace Zendiator.SourceGenerator;
 
 internal sealed partial class Fusion
 {
+    private void EmitTest(StringBuilder code, Composition call)
+    {
+        const string testing = "global::Zendiator.Testing.";
+        code.AppendLine(call.Intercept);
+        code.AppendLine($"internal static {testing}TestMediator Create<THandler>(object[]? middlewares, {testing}ZendiatorSpy? spy, params object[] services) {{");
+        code.AppendLine($"var sp = new {testing}TestServices(middlewares, services);");
+        code.AppendLine("var overrides = new HashSet<Type>();");
+        foreach (var service in _services)
+            code.AppendLine($"overrides.Add(typeof({service.Type}));");
+        code.AppendLine($"var mediator = new global::{call.Namespace}.Mediator(sp, overrides, null, default);");
+        code.AppendLine($"var root = new {testing}TestMediator(spy, mediator.SendObjectAsync);");
+        code.AppendLine("sp.Add(root); if (spy != null) sp.Add(spy);");
+        foreach (var service in _services.Where(s => s.Type == call.Marker))
+        {
+            var arguments = string.Join(", ", service.Dependencies.Select(t => $"sp.GetRequiredService<{t}>()"));
+            code.AppendLine($"if (sp.GetService(typeof({service.Type})) is null) sp.Add(new {service.Type}({arguments}));");
+        }
+        code.AppendLine("return root; }");
+    }
+
     private void EmitUnion(Union union)
     {
         if (union.Cases.Count < 2 || union.Cases.Any(c => c.EndsWith("?", StringComparison.Ordinal)))
@@ -117,6 +137,8 @@ internal sealed partial class Fusion
 
     private void EmitEndpoints()
     {
+        if (composition.Testing)
+            return;
         var routes = _routes.Where(r => r.Request.Endpoint != null && r.Family == Family.SendAsync).ToArray();
         if (routes.Length == 0)
             return;
