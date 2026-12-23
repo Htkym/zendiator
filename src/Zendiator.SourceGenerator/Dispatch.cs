@@ -29,6 +29,8 @@ internal sealed partial class Fusion
         {
             var method = (route.Async ? stage.Methods.FirstOrDefault(m => m.Name == name + "Async") : null)
                 ?? stage.Methods.FirstOrDefault(m => m.Name == name);
+            if (!route.Async && method?.Awaits == true)
+                Reject($"Asynchronous callback {stage.Service.Type}.{method.Name} needs an asynchronous route.");
             return method == null ? null : method with
             {
                 Result = Close(route, method.Result),
@@ -37,11 +39,16 @@ internal sealed partial class Fusion
         }
         var before = Find("Before");
         var after = Find("After");
+        var error = Find("OnError");
         var finish = Find("Finally");
         var state = before != null && before.Result != "void" && before.Result != route.Request.Type && !IsOutcome(before.Result) &&
             (!before.Nullable || before.Disposable || before.AsyncDisposable ||
-                after?.Parameters.Contains(before.Result) == true || finish?.Parameters.Contains(before.Result) == true);
-        var step = new Step(index, stage, before, after, Find("OnError"), finish, Find("Invoke"), Find("Map"), Find("Accept"), state);
+                after?.Parameters.Contains(before.Result) == true || error?.Parameters.Contains(before.Result) == true ||
+                finish?.Parameters.Contains(before.Result) == true);
+        var step = new Step(index, stage, before, after, error, finish, Find("Invoke"), Find("Map"), Find("Accept"), state);
+        if (route.Family == Family.Stream && before != null && !state &&
+            (before.Nullable || IsOutcome(before.Result)))
+            Reject("A stream has no response union to receive a validation error.", "ZEN2010");
         if (step.Around == null && step.Before == null && step.After == null && step.Error == null && step.Finally == null &&
             (route.Family != Family.Stream || step.Map == null && step.Filter == null))
             Reject($"No compatible lifecycle method on {stage.Service.Type} for {route.Method}({route.Request.Type}).");
@@ -138,24 +145,22 @@ internal sealed partial class Fusion
                 _body.AppendLine("[MethodImpl(MethodImplOptions.AggressiveInlining)]");
                 _body.AppendLine((branch == null ? "public " : "private ") + signature + " {");
                 _body.AppendLine($"if (!_telemetry.HasListeners()) {{ {prefix}{call};{(prefix == "" ? " return;" : "")} }}");
+                _body.AppendLine($"{prefix}Trace{route.Index}(request, token{(route.Publish ? ", strategy" : "")}); }}");
                 if (route.Async)
-                {
-                    _body.AppendLine($"return Trace{route.Index}(request, token{(route.Publish ? ", strategy" : "")}); }}");
                     _body.AppendLine(Pool(route.Void));
-                    _body.AppendLine("private async " + signature.Replace(" " + name + "(", $" Trace{route.Index}(") + " {");
-                }
+                _body.AppendLine((route.Async ? "private async " : "private ") + signature.Replace(" " + name + "(", $" Trace{route.Index}(") + " {");
                 Telemetry(route, _body);
                 _body.AppendLine((route.Void ? "" : "return ") + (route.Async ? $"await {call}.ConfigureAwait(false);" : call + ";") + " }");
                 signature = signature.Replace(" " + name + "(", $" Core{route.Index}(");
             }
-            if (route.Family is Family.SendAsync or Family.Send && !measured && hooks.Length == 0 && around == null &&
+            if (route.Family is Family.SendAsync or Family.Send && hooks.Length == 0 && around == null &&
                 !route.Request.Bases.Contains("class") &&
                 route.Handlers[0].Service is { Static: false, ValueType: false } service &&
                 (_blockSlots.TryGetValue(service.Type, out var slot) || service.Shared && service.Dependencies.Count == 0))
             {
                 var receiver = service.Shared ? $"Get<{service.Type}>(token)" : $"_blocks.GetOrResolve<{service.Type}>({slot}, token)";
                 var call = Call(route.Handlers[0], Argument(route, route.Handlers[0]), "token", receiver);
-                _body.AppendLine((wrapped || branch != null ? "private " : "public ") + signature + " => " + call + ";");
+                _body.AppendLine((wrapped || measured || branch != null ? "private " : "public ") + signature + " => " + call + ";");
                 break;
             }
             if (awaits)

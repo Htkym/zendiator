@@ -68,7 +68,7 @@ internal static class UnionDiscovery
                 : base.VisitIdentifierName(node);
     }
 
-    internal static EquatableArray<string> Cases(ITypeSymbol type, Compilation compilation)
+    internal static IReadOnlyList<ITypeSymbol>? Cases(ITypeSymbol type, Compilation compilation)
     {
         if (type is not INamedTypeSymbol { TypeKind: TypeKind.Struct, IsRefLikeType: false, SpecialType: SpecialType.None } union ||
             union.IsUnboundGenericType || compilation is not CSharpCompilation csharp)
@@ -116,7 +116,7 @@ internal static class UnionDiscovery
                 return default;
             cases.Add(current);
         }
-        return new(cases.Select(Discovery.Name));
+        return cases;
 
         bool Overlaps(ITypeSymbol from, ITypeSymbol to)
         {

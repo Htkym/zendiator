@@ -86,11 +86,13 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
             .Select(static (item, _) =>
             {
                 var (((composition, local), notifications), emitPlan) = item;
+                var eventsInScope = composition.Scan ? notifications : notifications.Where(n =>
+                    composition.Handlers.Any(h => h.Family is Family.Publish or Family.PublishAsync && n.Matches(h.Request.Type)));
                 return composition with
                 {
                     Plan = composition.Plan || emitPlan,
                     Handlers = composition.Scan ? new(composition.Handlers.Concat(local).Distinct()) : composition.Handlers,
-                    Notifications = composition.Scan ? new(composition.Notifications.Concat(notifications).Distinct()) : composition.Notifications
+                    Notifications = new(composition.Notifications.Concat(eventsInScope).Distinct())
                 };
             }).WithTrackingName("Zendiator.Input");
         var output = input.Collect().SelectMany(static (compositions, _) =>

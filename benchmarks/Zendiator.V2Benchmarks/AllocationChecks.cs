@@ -7,6 +7,32 @@ public sealed class Checks;
 public readonly record struct Page(int Count) : IStreamRequest<int>;
 public readonly record struct Number(int Value) : ISyncRequest<int>;
 
+[Notification(Strategy = PublishStrategy.ParallelWhenAll)]
+public sealed class Pulse : INotification
+{
+    public int Count;
+}
+
+[Handler]
+public sealed class FirstObserver : INotificationHandler<Pulse>
+{
+    public ValueTask HandleAsync(Pulse notification, CancellationToken token)
+    {
+        notification.Count++;
+        return default;
+    }
+}
+
+[Handler]
+public sealed class SecondObserver : INotificationHandler<Pulse>
+{
+    public ValueTask HandleAsync(Pulse notification, CancellationToken token)
+    {
+        notification.Count += 2;
+        return default;
+    }
+}
+
 [Handler]
 public sealed class ReadNumber : ISyncRequestHandler<Number, int>
 {
@@ -100,6 +126,13 @@ internal sealed class AllocationChecks : SynchronizationContext
             foreach (var t in cases)
                 Measure(t.Name, () => Send(t.Send), t.Expected);
             Measure("value-open-generic", () => mediator.Send(new Number(42)), 42);
+            var pulse = new Pulse();
+            Measure("parallel-sync", () =>
+            {
+                pulse.Count = 0;
+                mediator.PublishAsync(pulse).GetAwaiter().GetResult();
+                return pulse.Count;
+            }, 3);
             Measure("stream-full-dual", () => Read(mediator, api.Token, enumeration.Token, false), 136);
             Measure("stream-early-dual", () => Read(mediator, api.Token, enumeration.Token, true), 1);
         }

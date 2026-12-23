@@ -81,6 +81,8 @@ public sealed class Observe
         notification.Trace.Add(error == null ? "done" : "error");
 }
 
+public sealed class Filtered;
+
 public class NotificationTests
 {
     private static ServiceProvider Build()
@@ -119,6 +121,28 @@ public class NotificationTests
             await mediator.PublishAsync(new Placed(trace, error), token, PublishStrategy.SequentialStopOnFirstError));
         Assert.Same(error, thrown);
         Assert.Equal(["before", "specific", "error"], trace);
+    }
+
+    [Fact]
+    public async Task Selecting_only_abstract_subscriptions_keeps_the_concrete_event_and_union_routes()
+    {
+        var services = new ServiceCollection();
+        services.AddZendiator<Filtered>(c =>
+        {
+            c.AddHandler<Audit>();
+            c.AddHandler<Base>();
+            c.NotificationUnion<Events>();
+            c.UseMiddleware<Observe>();
+        });
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        var mediator = provider.GetRequiredService<Generated.Filtered.IZendiator>();
+        var token = TestContext.Current.CancellationToken;
+        var trace = new List<string>();
+        await mediator.PublishAsync(new Placed(trace), token);
+        Assert.Equal(["before", "base", "audit", "done"], trace);
+        trace.Clear();
+        mediator.Publish(new Events(new Shipped(trace)), token);
+        Assert.Equal(["before", "audit", "done"], trace);
     }
 
     [Fact]

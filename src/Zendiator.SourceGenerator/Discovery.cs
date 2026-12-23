@@ -293,20 +293,22 @@ internal static class Discovery
         return new(Activation(type, methods.All(m => m.Static)), new(methods.OrderByDescending(m => m.Contract != null)), predicate, Constraints(type.TypeParameters));
     }
 
-    private static IEnumerable<ISymbol> Scan(INamespaceOrTypeSymbol scope, Compilation compilation)
+    private static IEnumerable<ISymbol> Scan(INamespaceOrTypeSymbol scope, Compilation compilation, List<Message> notifications)
     {
         foreach (var member in scope.GetMembers())
         {
             if (member is INamespaceSymbol ns)
             {
-                foreach (var entry in Scan(ns, compilation))
+                foreach (var entry in Scan(ns, compilation, notifications))
                     yield return entry;
             }
             else if (member is INamedTypeSymbol type && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
             {
                 if (Has(type, "Handler"))
                     yield return type;
-                foreach (var child in Scan(type, compilation))
+                if (!type.IsGenericType && !type.IsAbstract && Implements(type, "Zendiator.INotification"))
+                    notifications.Add(MessageOf(type));
+                foreach (var child in Scan(type, compilation, notifications))
                     yield return child;
             }
             else if (member is IMethodSymbol method && method.IsStatic && Has(method, "Handler") &&
@@ -403,7 +405,7 @@ internal static class Discovery
                         if (SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly))
                             scan = true;
                         else
-                            handlers.AddRange(Scan(type.ContainingAssembly.GlobalNamespace, compilation)
+                            handlers.AddRange(Scan(type.ContainingAssembly.GlobalNamespace, compilation, notifications)
                                 .SelectMany(s => Handlers(s, compilation, token)));
                         break;
                     case "AddHandler" when type != null:
@@ -420,7 +422,9 @@ internal static class Discovery
                         notifications.Add(MessageOf(type));
                         break;
                     case "RequestUnion" or "NotificationUnion" when type != null:
-                        unions.Add(new(Name(type), UnionDiscovery.Cases(type, compilation), method.Name == "NotificationUnion",
+                        var cases = UnionDiscovery.Cases(type, compilation) ?? Array.Empty<ITypeSymbol>();
+                        notifications.AddRange(cases.Where(t => Implements(t, "Zendiator.INotification")).Select(MessageOf));
+                        unions.Add(new(Name(type), new(cases.Select(Name)), method.Name == "NotificationUnion",
                             type.TypeArguments.Any(t => t.IsReferenceType && t.NullableAnnotation == NullableAnnotation.None)));
                         break;
                     case "UseOpenTelemetry":

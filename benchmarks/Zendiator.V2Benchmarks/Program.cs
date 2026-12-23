@@ -10,6 +10,8 @@ services.AddZendiator<Checks>(c =>
 {
     c.AddHandler<ReadPage>();
     c.AddHandler<ReadNumber>();
+    c.AddHandler<FirstObserver>();
+    c.AddHandler<SecondObserver>();
     c.AddOpenMiddleware(typeof(ValueStage<,>));
 });
 services.AddZendiator<Plain>(c => c.AddHandler<Suspend>());
