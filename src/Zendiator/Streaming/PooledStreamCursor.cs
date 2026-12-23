@@ -25,8 +25,10 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
     private ManualResetValueTaskSourceCore<bool> _completion;
     private ConfiguredValueTaskAwaitable<bool>.ConfiguredValueTaskAwaiter _pendingMove;
     private ConfiguredValueTaskAwaitable.ConfiguredValueTaskAwaiter _pendingClose;
-    private Action? _resumeMove, _resumeClose;
-    private ExecutionContext? _context;
+    private PoolingAsyncValueTaskMethodBuilder _continuation;
+    private bool _suspended, _yielding, _wrapped;
+    private YieldAwaitable.YieldAwaiter _yield;
+    private readonly Lock _joinLock = new();
     private Exception? _error;
     private TaskCompletionSource? _joined;
 
@@ -40,6 +42,7 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
     protected abstract TItem CurrentCore { get; }
     protected abstract ValueTask CloseAsync(Exception? error);
     protected abstract void Clear();
+    protected virtual bool WrapsItems => false;
     protected virtual ValueTask DisposeProducerAsync() => default;
     protected virtual void ClearProducer() { }
     private protected abstract void Return();
@@ -89,14 +92,24 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
                 BindTokens();
                 Token.ThrowIfCancellationRequested();
                 _started = true;
+                _wrapped = WrapsItems;
                 var opening = OpenAsync();
                 if (!opening.IsCompleted)
+                {
+                    _wrapped = true;
                     return Pending(AwaitOpenAsync(opening));
+                }
                 opening.GetAwaiter().GetResult();
             }
 
             Token.ThrowIfCancellationRequested();
             var next = MoveNextCoreAsync();
+            if (_yielding)
+            {
+                var yielded = new ValueTask<bool>(this, _completion.Version);
+                Suspend(ref _yield);
+                return yielded;
+            }
             if (!next.IsCompleted)
                 return Pending(next);
             if (next.GetAwaiter().GetResult())
@@ -110,7 +123,6 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
         {
             error = failure;
         }
-        _completion.Reset();
         var result = new ValueTask<bool>(this, _completion.Version);
         Close(error);
         return result;
@@ -140,33 +152,71 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
         return await MoveNextCoreAsync().ConfigureAwait(false);
     }
 
+    protected virtual bool ResumeProducer() => throw new NotSupportedException();
+
+    protected ValueTask<bool> SuspendProducer(YieldAwaitable next)
+    {
+        if (_wrapped)
+            return YieldWrappedAsync(next);
+        _yielding = true;
+        _yield = next.GetAwaiter();
+        return default;
+    }
+
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
+    private async ValueTask<bool> YieldWrappedAsync(YieldAwaitable next)
+    {
+        await next;
+        return ResumeProducer();
+    }
+
     private ValueTask<bool> Pending(ValueTask<bool> move)
     {
-        _completion.Reset();
         var result = new ValueTask<bool>(this, _completion.Version);
-        _context = ExecutionContext.Capture();
         _pendingMove = move.ConfigureAwait(false).GetAwaiter();
-        _pendingMove.UnsafeOnCompleted(_resumeMove ??= ResumeMove);
+        Suspend(ref _pendingMove);
         return result;
     }
 
-    private void ResumeMove()
+    private void Suspend<TAwaiter>(ref TAwaiter awaiter) where TAwaiter : ICriticalNotifyCompletion
     {
-        if (_context is { } context)
-            ExecutionContext.Run(context, static cursor => ((PooledStreamCursor<TRequest, TItem>)cursor!).CompleteMove(), this);
-        else
-            CompleteMove();
+        if (!_suspended)
+        {
+            _continuation = PoolingAsyncValueTaskMethodBuilder.Create();
+            _suspended = true;
+        }
+        var next = new Continuation(this);
+        _continuation.AwaitUnsafeOnCompleted(ref awaiter, ref next);
+    }
+
+    private readonly struct Continuation(PooledStreamCursor<TRequest, TItem> cursor) : IAsyncStateMachine
+    {
+        public void MoveNext()
+        {
+            if (cursor._closed)
+                cursor.CompleteClose();
+            else
+                cursor.CompleteMove();
+        }
+
+        public void SetStateMachine(IAsyncStateMachine stateMachine) => throw new NotSupportedException();
     }
 
     private void CompleteMove()
     {
-        _context = null;
         var move = _pendingMove;
         _pendingMove = default;
         Exception? error = null;
         try
         {
-            _hasCurrent = move.GetResult();
+            if (_yielding)
+            {
+                _yielding = false;
+                _yield.GetResult();
+                _hasCurrent = ResumeProducer();
+            }
+            else
+                _hasCurrent = move.GetResult();
         }
         catch (Exception failure)
         {
@@ -186,7 +236,7 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
             throw new InvalidOperationException("Await the pending Move before disposing the cursor.");
         if (state == (lease | Disposing))
         {
-            lock (this)
+            lock (_joinLock)
             {
                 if (_state == state)
                     return new((_joined ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task);
@@ -203,7 +253,6 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
             return default;
         }
 
-        _completion.Reset();
         var result = new ValueTask(this, _completion.Version);
         Close(null);
         return result;
@@ -218,7 +267,7 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
             _pendingClose = CloseCoreAsync(error).ConfigureAwait(false).GetAwaiter();
             if (!_pendingClose.IsCompleted)
             {
-                _pendingClose.UnsafeOnCompleted(_resumeClose ??= CompleteClose);
+                Suspend(ref _pendingClose);
                 return;
             }
         }
@@ -298,12 +347,18 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
         Owner = null!;
         Request = default!;
         Token = _enumeration = default;
-        _context = null;
+        if (_suspended)
+        {
+            _continuation.SetResult();
+            _continuation.Task.GetAwaiter().GetResult();
+            _continuation = default;
+            _suspended = false;
+        }
         _pendingMove = default;
-        _started = _closed = false;
+        _started = _closed = _yielding = false;
 
         TaskCompletionSource? joined;
-        lock (this)
+        lock (_joinLock)
         {
             Volatile.Write(ref _state, _state | Disposed);
             joined = _joined;

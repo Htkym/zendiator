@@ -20,7 +20,7 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
     private readonly Dictionary<ISymbol, string> _locals = new(SymbolEqualityComparer.Default);
     private readonly StringBuilder _fields = new();
     private readonly StringBuilder _reset = new();
-    private bool _unsupported;
+    private bool _unsupported, _yields;
 
     internal static string? TryConvert(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken = default)
     {
@@ -44,6 +44,10 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
         foreach (var node in body.DescendantNodes())
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (node is AwaitExpressionSyntax awaitExpression &&
+                model.GetSymbolInfo(awaitExpression.Expression, cancellationToken).Symbol is IMethodSymbol { Name: "Yield", IsStatic: true } yield &&
+                yield.ContainingType.ToDisplayString() == "System.Threading.Tasks.Task")
+                converter._yields = true;
             if (node is VariableDeclaratorSyntax variable)
             {
                 if (variable.Initializer == null || model.GetDeclaredSymbol(variable, cancellationToken) is not ILocalSymbol local ||
@@ -149,7 +153,10 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
             .AppendLine($"private {output} __value = default!;")
             .AppendLine($"private {output} IteratorCurrent => __value;")
             .AppendLine("private int __position;");
-        var async = work.Any(HasAwait) || guarded != null && statements.Take(statements.Count - 1).Any(HasAwait);
+        var yield = _yields && loop?.Statement is BlockSyntax loopBody &&
+            body.DescendantNodes().OfType<AwaitExpressionSyntax>().Count() == 1 ?
+            loopBody.Statements.SingleOrDefault(IsYield) : null;
+        var async = yield == null && (work.Any(HasAwait) || guarded != null && statements.Take(statements.Count - 1).Any(HasAwait));
         var end = async ? "return false;" : "return new(false);";
         var emit = async ? "return true;" : "return new(true);";
         if (async)
@@ -172,8 +179,24 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
                 .AppendLine($"}} else {{ {loop.Incrementors[0]}; }}")
                 .AppendLine($"if (!({loop.Condition})) {end}");
             if (loop.Statement is BlockSyntax scope)
+            {
                 foreach (var statement in scope.Statements.Take(scope.Statements.Count - 1))
-                    code.AppendLine(statement.ToString());
+                {
+                    if (statement != yield)
+                    {
+                        code.AppendLine(statement.ToString());
+                        continue;
+                    }
+                    if (statement is IfStatementSyntax conditional)
+                        code.AppendLine($"if ({conditional.Condition})");
+                    code.AppendLine("return SuspendProducer(global::System.Threading.Tasks.Task.Yield());");
+                    if (statement is IfStatementSyntax)
+                        code.AppendLine("return new(ResumeProducer());");
+                    code.AppendLine("}")
+                        .AppendLine("protected override bool ResumeProducer() {");
+                    emit = "return true;";
+                }
+            }
             code.AppendLine($"__value = {value}; {emit}");
         }
         else
@@ -214,6 +237,15 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
         return code.AppendLine("protected override void ClearProducer() {")
             .AppendLine("__position = 0; __value = default!;")
             .Append(_reset).AppendLine("}").ToString();
+    }
+
+    private static bool IsYield(StatementSyntax statement)
+    {
+        if (statement is IfStatementSyntax { Else: null } conditional)
+            statement = conditional.Statement;
+        if (statement is BlockSyntax { Statements.Count: 1 } block)
+            statement = block.Statements[0];
+        return statement is ExpressionStatementSyntax { Expression: AwaitExpressionSyntax };
     }
 
     private static bool HasAwait(SyntaxNode node) => node.DescendantNodesAndSelf().OfType<AwaitExpressionSyntax>().Any();
