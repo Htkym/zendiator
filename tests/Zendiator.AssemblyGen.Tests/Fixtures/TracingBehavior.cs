@@ -2,12 +2,12 @@ using global::Zendiator;
 
 namespace Zendiator.AssemblyGen.Tests;
 
-/// <summary>Single open behavior applied to every request in this compilation.</summary>
-public sealed class TracingBehavior<TRequest, TResponse>(Trace trace) : IPipelineBehavior<TRequest, TResponse>
+[Middleware]
+public sealed class TracingBehavior<TRequest, TResponse>(Trace trace) : IMiddleware<TRequest, TResponse>
     where TRequest : IRequest<TResponse>
 {
-    public async ValueTask<TResponse> HandleAsync<TNext>(TRequest request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<TRequest, TResponse>
+    public async ValueTask<TResponse> InvokeAsync<TNext>(TRequest request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<TRequest, TResponse>
     {
         trace.Events.Add("before");
         try

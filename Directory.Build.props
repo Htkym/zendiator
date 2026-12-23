@@ -5,15 +5,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsPackable>false</IsPackable>
-    <Version>1.1.0</Version>
+    <Version>2.0.0</Version>
     <Authors>tkym</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Htkym/zendiator</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/Htkym/zendiator</PackageProjectUrl>
-    <PackageTags>mediator;source-generator;CQRS;AOT</PackageTags>
+    <PackageTags>Zendiator;mediator;CQRS;source-generator;NativeAOT</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>1.1.0 adds explicitly registered C# 15 request unions on .NET 11 and retains .NET 10 and C# 14 support. See https://github.com/Htkym/zendiator/blob/v1.1.0/docs/release/1.1.0-release-notes.md</PackageReleaseNotes>
+    <PackageReleaseNotes>Zendiator 2.0 changes registration, middleware and generated APIs. See https://github.com/Htkym/zendiator/blob/main/docs/upgrading.md</PackageReleaseNotes>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <DebugType>portable</DebugType>

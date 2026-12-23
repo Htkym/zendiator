@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Zendiator.CachePolicy.Tests;
@@ -9,6 +8,7 @@ public sealed class ConcurrencyAndReentrancyTests
     [Fact]
     public async Task External_monitor_on_mediator_does_not_block_dispatch()
     {
+        var token = TestContext.Current.CancellationToken;
         var services = new ServiceCollection();
         services.AddZendiator();
         using var provider = services.BuildServiceProvider();
@@ -21,14 +21,14 @@ public sealed class ConcurrencyAndReentrancyTests
             lock (mediator)
             {
                 entered.SetResult();
-                if (!release.Wait(TimeSpan.FromSeconds(30)))
-                    throw new TimeoutException("Dispatch must use its private initialization lock.");
+                if (!release.Wait(TimeSpan.FromSeconds(30), token))
+                    throw new TimeoutException("Dispatch used a lock on the mediator.");
             }
-        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
         try
         {
-            Assert.Equal(42, await mediator.SendAsync(new Val0(41)));
+            Assert.Equal(42, await mediator.SendAsync(new Val0(41), token));
         }
         finally
         {
@@ -38,64 +38,64 @@ public sealed class ConcurrencyAndReentrancyTests
     }
 
     [Fact]
-    public async Task Concurrent_transient_use_captures_once()
+    public async Task Concurrent_sends_resolve_each_transient_independently()
     {
-        TestCounters.ResetAll();
+        var token = TestContext.Current.CancellationToken;
+        var calls = 0;
         var services = new ServiceCollection();
-        services.AddTransient<Val0Handler>(_ =>
-        {
-            Interlocked.Increment(ref Val0Handler.FactoryCalls);
-            return new Val0Handler();
-        });
+        services.AddTransient(_ => new ProbeHandler { Marker = Interlocked.Increment(ref calls) });
         services.AddZendiator();
-        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-        using var scope = provider.CreateScope();
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(i =>
-            Task.Run(async () => await mediator.SendAsync(new Val0(i)))));
-        for (var i = 0; i < 8; i++)
-            Assert.Equal(i + 1, results[i]);
-        Assert.Equal(1, Val0Handler.FactoryCalls);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var workers = Enumerable.Range(0, 8).Select(async _ =>
+        {
+            await start.Task;
+            return await mediator.SendAsync(new ProbeReq(), token);
+        }).ToArray();
+        start.SetResult();
+        Assert.Equal(Enumerable.Range(1, 8), (await Task.WhenAll(workers)).Order());
+        Assert.Equal(8, calls);
     }
 
     [Fact]
-    public async Task Repeated_contended_first_use_completes_and_captures_once()
+    public async Task Repeated_contended_first_use_publishes_a_scoped_handler_and_middleware_once()
     {
         const int Rounds = 16;
+        var token = TestContext.Current.CancellationToken;
         TestCounters.ResetAll();
         var services = new ServiceCollection();
-        services.AddTransient(_ =>
+        services.AddScoped(_ =>
         {
             Interlocked.Increment(ref PipeB0.FactoryCalls);
-            Thread.SpinWait(500);
             return new PipeB0();
         });
-        services.AddTransient(_ =>
+        services.AddScoped(_ =>
         {
             Interlocked.Increment(ref Val0Handler.FactoryCalls);
-            Thread.SpinWait(500);
             return new Val0Handler();
         });
         services.AddZendiator();
-        await using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var barrier = new Barrier(4);
         var scopes = Enumerable.Range(0, Rounds).Select(_ => provider.CreateAsyncScope()).ToArray();
         try
         {
             var mediators = scopes.Select(scope => scope.ServiceProvider.GetRequiredService<IZendiator>()).ToArray();
-            using var barrier = new Barrier(4);
-            // Two workers race on the route set and two on a slot dependency of the same mediator.
-            var workers = Enumerable.Range(0, 4).Select(worker => Task.Factory.StartNew(() =>
+            var workers = Enumerable.Range(0, 4).Select(worker => Task.Factory.StartNew(async () =>
             {
-                for (var round = 0; round < Rounds; round++)
+                foreach (var mediator in mediators)
                 {
-                    barrier.SignalAndWait();
+                    if (!barrier.SignalAndWait(TimeSpan.FromSeconds(10), token))
+                        throw new TimeoutException("Dispatch did not complete.");
                     if (worker < 2)
-                        Assert.Equal(1001, mediators[round].SendAsync(new PipeReq(1)).AsTask().GetAwaiter().GetResult());
+                        Assert.Equal(1001, await mediator.SendAsync(new PipeReq(1), token));
                     else
-                        Assert.Equal(42, mediators[round].SendAsync(new Val0(41)).AsTask().GetAwaiter().GetResult());
+                        Assert.Equal(42, await mediator.SendAsync(new Val0(41), token));
                 }
-            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
-            await Task.WhenAll(workers).WaitAsync(TimeSpan.FromSeconds(60));
+            }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap()).ToArray();
+            await Task.WhenAll(workers).WaitAsync(TimeSpan.FromSeconds(60), token);
             Assert.Equal(Rounds, PipeB0.FactoryCalls);
             Assert.Equal(Rounds, PipeB0.Constructions);
             Assert.Equal(Rounds, PipeHandler.Constructions);
@@ -110,40 +110,41 @@ public sealed class ConcurrencyAndReentrancyTests
     }
 
     [Fact]
-    public async Task Factory_reentrancy_into_another_route_completes()
+    public async Task Independent_scopes_can_initialize_a_handler_at_the_same_time()
     {
-        TestCounters.ResetAll();
+        var token = TestContext.Current.CancellationToken;
+        using var both = new Barrier(2);
         var services = new ServiceCollection();
-        var entered = 0;
-        services.AddScoped<Val0Handler>(sp =>
+        services.AddScoped(_ =>
         {
-            Interlocked.Increment(ref Val0Handler.FactoryCalls);
-            if (Interlocked.CompareExchange(ref entered, 1, 0) == 0)
-            {
-                var inner = sp.GetRequiredService<IZendiator>().SendAsync(new PipeReq(1)).GetAwaiter().GetResult();
-                Assert.Equal(1001, inner);
-            }
-            return new Val0Handler();
+            if (!both.SignalAndWait(TimeSpan.FromSeconds(10), token))
+                throw new TimeoutException("One scope blocked another.");
+            return new Guid0Handler();
         });
         services.AddZendiator();
-        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-        await using var scope = provider.CreateAsyncScope();
-        var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Equal(42, await mediator.SendAsync(new Val0(41)));
-        Assert.Equal(42, await mediator.SendAsync(new Val0(41)));
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var first = provider.CreateScope();
+        using var second = provider.CreateScope();
+
+        Task<Guid> Invoke(IServiceScope scope) => Task.Factory.StartNew(async () =>
+            await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAsync(new Guid0(), token),
+            token, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+
+        var values = await Task.WhenAll(Invoke(first), Invoke(second));
+        Assert.NotEqual(values[0], values[1]);
     }
 
     [Fact]
-    public async Task Behavior_reentrant_sends_stay_independent()
+    public async Task Middleware_reentrant_sends_stay_independent()
     {
         TestCounters.ResetAll();
         var services = new ServiceCollection();
         services.AddZendiator();
-        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         for (var i = 0; i < 3; i++)
-            Assert.Equal(1007, await mediator.SendAsync(new ReReq(5)));
+            Assert.Equal(1007, await mediator.SendAsync(new ReReq(5), TestContext.Current.CancellationToken));
         Assert.Equal(3, ReenterBehavior.HandleCalls);
     }
 }

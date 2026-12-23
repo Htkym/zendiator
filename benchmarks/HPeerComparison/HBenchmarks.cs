@@ -32,7 +32,7 @@ public abstract class HPeerBenchState
     }
     protected void Capture()
     {
-        ChildEvidence.Record(this, GetType().Name, "HFullAsyncHook3-Transient");
+        ChildEvidence.Record(this, GetType().Name, "HFullAsyncHook3-Scoped");
     }
     [IterationSetup(Targets = new[] { "FirstSend", "ColdOuterFailure" })]
     public void PrepareFresh()

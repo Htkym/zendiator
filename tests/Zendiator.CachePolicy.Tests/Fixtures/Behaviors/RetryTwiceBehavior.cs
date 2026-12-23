@@ -3,12 +3,13 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
-public sealed class RetryTwiceBehavior : IPipelineBehavior<RetryReq, int>
+[Middleware]
+public sealed class RetryTwiceBehavior : IMiddleware<RetryReq, int>
 {
     public static int HandleCalls;
 
-    public async ValueTask<int> HandleAsync<TNext>(RetryReq request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<RetryReq, int>
+    public async ValueTask<int> InvokeAsync<TNext>(RetryReq request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<RetryReq, int>
     {
         Interlocked.Increment(ref HandleCalls);
         await next.InvokeAsync(request, cancellationToken).ConfigureAwait(false);

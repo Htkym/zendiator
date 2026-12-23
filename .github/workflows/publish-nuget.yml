@@ -3,8 +3,6 @@
 # Push a tag like v0.1.0 to run this workflow.
 #
 # External preparation (once, outside this workflow):
-# - Confirm ownership/publishing authorization for `Zendiator`,
-#   `Zendiator.Abstractions` and `Zendiator.CodeFixes`.
 # - On nuget.org, add a Trusted Publishing policy for this repo:
 #   Repository Owner: Htkym, Repository: zendiator, Workflow File: publish-nuget.yml
 #   (this file name only; the policy compares the file name, not the full path).
@@ -24,7 +22,8 @@ env:
 
 jobs:
   build-and-pack:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read
@@ -61,7 +60,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6.0.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - name: Restore
         run: dotnet restore Zendiator.slnx
@@ -70,7 +71,7 @@ jobs:
         run: dotnet build Zendiator.slnx -c Release --no-restore
 
       - name: Test
-        run: dotnet test Zendiator.slnx -c Release --no-build
+        run: dotnet test --solution Zendiator.slnx -c Release --no-build
 
       - name: Validate use-case benchmark fixtures
         working-directory: benchmarks/Zendiator.UseCaseBenchmarks
@@ -93,7 +94,10 @@ jobs:
           ./scripts/aot-matrix-test.ps1 -PackageVersion $version -PackagesDir artifacts/packages
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $manifest = Get-Content artifacts/packages/manifest.json -Raw | ConvertFrom-Json
-          $manifest.Verification = [ordered]@{ Consumer = 'Passed'; DI = 'Passed'; AOT = 'AOT01-AOT12 win-x64 passed; open-generic value-type closure LIMIT' }
+          ./.agents/skills/verify-zendiator/scripts/Verify.ps1 -Mode Drive -Cases adapters -NativeAot `
+            -PackagesDir artifacts/packages -PackageManifest artifacts/packages/manifest.json `
+            -WorkingDir "$env:RUNNER_TEMP/adapters" -EvidenceDir "$env:RUNNER_TEMP/adapter-evidence"
+          $manifest.Verification = [ordered]@{ Consumer = 'Passed'; DI = 'Passed'; AOT = 'linux-x64 matrix and Minimal API passed' }
           $manifest | ConvertTo-Json -Depth 6 | Set-Content artifacts/packages/manifest.json
 
       - name: Upload verified artifacts
@@ -107,7 +111,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: build-and-pack
     permissions:
       contents: read
@@ -135,14 +140,14 @@ jobs:
           if ("v$($manifest.Version)" -ne $env:RELEASE_TAG -or $manifest.SourceCommit -ne '${{ needs.build-and-pack.outputs.source-commit }}') {
             throw 'Manifest version/source mismatch'
           }
-          if ($manifest.Verification.Consumer -ne 'Passed' -or $manifest.Verification.DI -ne 'Passed' -or $manifest.Verification.AOT -notlike 'AOT01-AOT12 win-x64 passed;*') {
+          if ($manifest.Verification.Consumer -ne 'Passed' -or $manifest.Verification.DI -ne 'Passed' -or $manifest.Verification.AOT -ne 'linux-x64 matrix and Minimal API passed') {
             throw 'Manifest consumer verification missing'
           }
-          $expected = foreach ($id in @('Zendiator.Abstractions', 'Zendiator', 'Zendiator.CodeFixes')) {
-            $extensions = if ($id -eq 'Zendiator.CodeFixes') { @('nupkg') } else { @('nupkg', 'snupkg') }
+          $expected = foreach ($id in @('Zendiator.Abstractions', 'Zendiator', 'Zendiator.AspNetCore', 'Zendiator.Testing', 'Zendiator.CodeFixes')) {
+            $extensions = if ($id -notin 'Zendiator', 'Zendiator.Abstractions') { @('nupkg') } else { @('nupkg', 'snupkg') }
             foreach ($extension in $extensions) { "$id.$($manifest.Version).$extension" }
           }
-          if ($manifest.Files.Count -ne 5 -or (Compare-Object ($manifest.Files.Name | Sort-Object) ($expected | Sort-Object))) {
+          if ($manifest.Files.Count -ne 7 -or (Compare-Object ($manifest.Files.Name | Sort-Object) ($expected | Sort-Object))) {
             throw 'Manifest package set mismatch'
           }
           foreach ($entry in $manifest.Files) {
@@ -165,9 +170,7 @@ jobs:
         run: |
           # Pushing a .nupkg also pushes the adjacent .snupkg to the symbol server.
           $version = $env:RELEASE_TAG.TrimStart('v')
-          dotnet nuget push "artifacts/packages/Zendiator.Abstractions.$version.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet nuget push "artifacts/packages/Zendiator.$version.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet nuget push "artifacts/packages/Zendiator.CodeFixes.$version.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($id in 'Zendiator.Abstractions', 'Zendiator', 'Zendiator.AspNetCore', 'Zendiator.Testing', 'Zendiator.CodeFixes') {
+            dotnet nuget push "artifacts/packages/$id.$version.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class GuardedDeleteHandler : IRequestHandler<GuardedDelete>
 {
     public static int Calls;

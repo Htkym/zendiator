@@ -1,66 +1,62 @@
 using Microsoft.Extensions.DependencyInjection;
 using UnionProbe.Contracts;
 using Zendiator;
-using Zendiator.DependencyInjection;
 
 [ZendiatorComposition("rejectedRequestUnion")]
 public sealed class RejectedApp
 {
     public static void Register(IServiceCollection services) => services.AddZendiator<RejectedApp>(static configuration =>
     {
-        configuration.Handlers<ReferenceRequest>(DispatchFamily.SendAsync, typeof(ReferenceHandler));
+        configuration.AddHandler<ReferenceHandler>();
 #if REJECT_CONFLICT
-        configuration.Handlers<StructRequest>(DispatchFamily.SendAsync, typeof(StructHandler));
-        configuration.Handlers<ManualRequest>(DispatchFamily.SendAsync, typeof(ManualHandler));
+        configuration.AddHandler<StructHandler>();
+        configuration.AddHandler<ManualHandler>();
         configuration.RequestUnion<ManualRequest>();
 #elif REJECT_MISSING
         configuration.RequestUnion<MissingCases>();
 #elif REJECT_EXTENSION_ROUTE || REJECT_GENERIC_EXTENSION_ROUTE
-        configuration.Handlers<StructRequest>(DispatchFamily.SendAsync, typeof(StructHandler));
+        configuration.AddHandler<StructHandler>();
         configuration.RequestUnion<MissingCases>();
 #elif REJECT_RESULT
-        configuration.Handlers<DifferentResult>(DispatchFamily.SendAsync, typeof(DifferentResultHandler));
+        configuration.AddHandler<DifferentResultHandler>();
         configuration.RequestUnion<Incompatible>();
 #elif REJECT_REQUEST_NULLABILITY
-        configuration.Handlers<Box<string>>(DispatchFamily.SendAsync, typeof(NonnullableBoxHandler));
-        configuration.Handlers<ZeroStructRequest>(DispatchFamily.SendAsync, typeof(EquivalentCasesHandler));
+        configuration.AddHandler<NonnullableBoxHandler>();
+        configuration.AddHandler<EquivalentCasesHandler>();
         configuration.RequestUnion<NullableCase>();
 #elif REJECT_OVERLAP
-        configuration.Handlers<BaseRequest>(DispatchFamily.SendAsync, typeof(BaseRequestHandler));
-        configuration.Handlers<DerivedRequest>(DispatchFamily.SendAsync, typeof(DerivedRequestHandler));
+        configuration.AddHandler<BaseRequestHandler>();
+        configuration.AddHandler<DerivedRequestHandler>();
         configuration.RequestUnion<OverlappingCases>();
 #elif REJECT_DUPLICATE
-        configuration.Handlers<StructRequest>(DispatchFamily.SendAsync, typeof(StructHandler));
+        configuration.AddHandler<StructHandler>();
         configuration.RequestUnion<MetadataRequest>();
         configuration.RequestUnion<MetadataRequest>();
 #elif REJECT_DUPLICATE_CONFIGURATION
-        configuration.Handlers<StructRequest>(DispatchFamily.SendAsync, typeof(StructHandler));
+        configuration.AddHandler<StructHandler>();
         configuration.RequestUnion<MetadataRequest>();
 #elif REJECT_NOT_UNION
         configuration.RequestUnion<int>();
 #elif REJECT_SYNC_ONLY
-        configuration.Handlers<SyncOnlyRequest>(DispatchFamily.SendSync, typeof(SyncOnlyHandler));
+        configuration.AddHandler<SyncOnlyHandler>();
         configuration.RequestUnion<SyncOnlyCase>();
 #elif REJECT_STREAM_ONLY
-        configuration.Handlers<StreamOnlyRequest>(DispatchFamily.Stream, typeof(StreamOnlyHandler));
+        configuration.AddHandler<StreamOnlyHandler>();
         configuration.RequestUnion<StreamOnlyCase>();
 #elif REJECT_CASE_TYPE
-        configuration.Handlers<DifferentResult>(DispatchFamily.SendAsync, typeof(DifferentResultHandler));
-        configuration.Handlers<InvalidCaseType>(DispatchFamily.SendAsync, typeof(InvalidCaseTypeHandler));
         configuration.RequestUnion<InvalidCaseType>();
 #elif REJECT_SOURCE_VALUE
-        configuration.Handlers<StructRequest>(DispatchFamily.SendAsync, typeof(StructHandler));
+        configuration.AddHandler<StructHandler>();
         configuration.RequestUnion<CustomValue>();
 #elif REJECT_METADATA_CONSTRUCTOR
-        configuration.Handlers<StructRequest>(DispatchFamily.SendAsync, typeof(StructHandler));
-        configuration.Handlers<MetadataBase>(DispatchFamily.SendAsync, typeof(MetadataHandler));
-        configuration.Handlers<MetadataDerived>(DispatchFamily.SendAsync, typeof(MetadataHandler));
+        configuration.AddHandler<StructHandler>();
+        configuration.AddHandler<MetadataHandler>();
         configuration.RequestUnion<MalformedMetadata>();
 #elif REJECT_METADATA_VALUE
-        configuration.Handlers<StructRequest>(DispatchFamily.SendAsync, typeof(StructHandler));
+        configuration.AddHandler<StructHandler>();
         configuration.RequestUnion<MutableValue>();
 #elif REJECT_METADATA_MARKER
-        configuration.Handlers<StructRequest>(DispatchFamily.SendAsync, typeof(StructHandler));
+        configuration.AddHandler<StructHandler>();
         configuration.RequestUnion<MissingUnionInterface>();
         configuration.RequestUnion<ForeignUnionMarker>();
 #endif
@@ -69,8 +65,9 @@ public sealed class RejectedApp
 #if REJECT_DUPLICATE_CONFIGURATION
     public static void RegisterAgain(IServiceCollection services) => services.AddZendiator<RejectedApp>(static configuration =>
     {
-        configuration.Handlers<ReferenceRequest>(DispatchFamily.SendAsync, typeof(ReferenceHandler));
-        configuration.Handlers<StructRequest>(DispatchFamily.SendAsync, typeof(StructHandler));
+        configuration.UseMiddleware<ReferenceHook>();
+        configuration.AddHandler<ReferenceHandler>();
+        configuration.AddHandler<StructHandler>();
         configuration.RequestUnion<MetadataRequest>();
     });
 #endif
@@ -81,7 +78,7 @@ public union Incompatible(ReferenceRequest, DifferentResult);
 public union OverlappingCases(BaseRequest, DerivedRequest);
 public union SyncOnlyCase(ReferenceRequest, SyncOnlyRequest);
 public union StreamOnlyCase(ReferenceRequest, StreamOnlyRequest);
-public union InvalidCaseType(ReferenceRequest, InvalidCase, MissingReference, DifferentResult) : IRequest<Outcome>;
+public union InvalidCaseType(ReferenceRequest, InvalidCase);
 
 #if REJECT_REQUEST_NULLABILITY
 public union NullableCase(Box<string?>, ZeroStructRequest);
@@ -114,7 +111,7 @@ public interface InvalidCase;
 public static class MissingRouteExtensions
 {
 #if REJECT_EXTENSION_ROUTE
-    extension(global::Zendiator.Generated.RejectedApp.IZendiator mediator)
+    extension(global::Generated.RejectedApp.IZendiator mediator)
 #else
     extension<T>(T mediator)
 #endif
@@ -141,12 +138,6 @@ public sealed class DerivedRequestHandler : IRequestHandler<DerivedRequest, Outc
 public sealed class DifferentResultHandler : IRequestHandler<DifferentResult, int>
 {
     public ValueTask<int> HandleAsync(DifferentResult request, CancellationToken token) => new(42);
-}
-
-[Handler]
-public sealed class InvalidCaseTypeHandler : IRequestHandler<InvalidCaseType, Outcome>
-{
-    public ValueTask<Outcome> HandleAsync(InvalidCaseType request, CancellationToken token) => new(new Outcome(new Success("invalid")));
 }
 
 [Handler]

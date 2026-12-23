@@ -4,34 +4,24 @@ global using @nuint = System.Decimal;
 using Microsoft.Extensions.DependencyInjection;
 using UnionProbe.Contracts;
 using Zendiator;
-using Zendiator.DependencyInjection;
-using Zendiator.Generated.App;
+using IZendiator = global::Generated.App.IZendiator;
 
 var state = new ProbeState();
 var services = new ServiceCollection();
 services.AddSingleton(state);
 services.AddZendiator<App>(static configuration =>
 {
-    configuration.Handlers<ManualRequest>(DispatchFamily.SendAsync, typeof(ManualHandler));
-    configuration.Handlers<ReferenceRequest?>(DispatchFamily.SendAsync, typeof(ReferenceHandler));
-    configuration.Handlers<StructRequest>(DispatchFamily.SendAsync, typeof(StructHandler));
-    configuration.Pipeline<ReferenceRequest?>(DispatchFamily.SendAsync, Stage.Hook<ReferenceHook>());
-    configuration.Pipeline<StructRequest>(DispatchFamily.SendAsync, Stage.Hook<StructHook>());
+    configuration.AddHandler<ManualHandler>();
+    configuration.AddHandler<ReferenceHandler>();
+    configuration.AddHandler<StructHandler>();
+    configuration.UseMiddleware<ReferenceHook>();
+    configuration.UseMiddleware<StructHook>();
 #if !CONTROL_ONLY
-    configuration.Handlers<Box<object>>(DispatchFamily.SendAsync, typeof(EquivalentCasesHandler));
-    configuration.Handlers<Box<(int, string)>>(DispatchFamily.SendAsync, typeof(EquivalentCasesHandler));
-    configuration.Handlers<ObliviousRequest>(DispatchFamily.SendAsync, typeof(EquivalentCasesHandler));
-    configuration.Handlers<ZeroStructRequest>(DispatchFamily.SendAsync, typeof(EquivalentCasesHandler));
-    configuration.Handlers<NamedTupleRequest>(DispatchFamily.SendAsync, typeof(IdentityResultHandler));
-    configuration.Handlers<UnnamedTupleRequest>(DispatchFamily.SendAsync, typeof(IdentityResultHandler));
-    configuration.Handlers<RenamedTupleRequest>(DispatchFamily.SendAsync, typeof(IdentityResultHandler));
-    configuration.Handlers(typeof(DynamicRequest<>), DispatchFamily.SendAsync, typeof(DynamicResultHandler<>));
-    configuration.Handlers(typeof(SecondDynamicRequest<>), DispatchFamily.SendAsync, typeof(DynamicResultHandler<>));
-    configuration.Handlers<ObjectRequest>(DispatchFamily.SendAsync, typeof(IdentityResultHandler));
-    configuration.Handlers<NativeCase<IntPtr>>(DispatchFamily.SendAsync, typeof(NativeHandler<IntPtr>));
-    configuration.Handlers<NativeOther<IntPtr>>(DispatchFamily.SendAsync, typeof(NativeHandler<IntPtr>));
-    configuration.Handlers<NativeCase<UIntPtr>>(DispatchFamily.SendAsync, typeof(NativeHandler<UIntPtr>));
-    configuration.Handlers<NativeOther<UIntPtr>>(DispatchFamily.SendAsync, typeof(NativeHandler<UIntPtr>));
+    configuration.AddHandler<EquivalentCasesHandler>();
+    configuration.AddHandler<IdentityResultHandler>();
+    configuration.AddHandler<DynamicResultHandler<dynamic>>();
+    configuration.AddHandler<NativeHandler<IntPtr>>();
+    configuration.AddHandler<NativeHandler<UIntPtr>>();
     configuration.RequestUnion<SourceRequest<StructRequest>>();
     configuration.RequestUnion<MetadataRequest>();
 #nullable disable annotations
@@ -47,11 +37,39 @@ services.AddZendiator<App>(static configuration =>
     configuration.RequestUnion<NativeChoice<UIntPtr>>();
 #endif
 });
+#if !CONTROL_ONLY
+services.AddZendiator(static configuration =>
+{
+    configuration.AddHandler<Numbers>();
+    configuration.AddHandler<NumberStream>();
+    configuration.AddHandler<NoticeObserver>();
+    configuration.RequestUnion<NumberRequest>();
+    configuration.NotificationUnion<Notice>();
+});
+#endif
 await using var provider = services.BuildServiceProvider();
 await using var scope = provider.CreateAsyncScope();
 var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
 #if !CONTROL_ONLY
-var concrete = (global::Zendiator.Generated.App.Zendiator)mediator;
+var concrete = (global::Generated.App.Mediator)mediator;
+var other = scope.ServiceProvider.GetRequiredService<global::Zendiator.IZendiator>();
+foreach (var (number, expected) in new (NumberRequest, int)[] { (new DoubleNumber(21), 42), (new TripleNumber(15), 45) })
+{
+    Check(other.Send(number) == expected && await other.SendAsync(number) == expected, "default sync and async union");
+    var items = new List<int>();
+    await foreach (var item in other.StreamAsync(number))
+        items.Add(item);
+    Check(items.SequenceEqual([expected, expected + 1]), "default stream union");
+}
+var notices = new List<string>();
+Notice notice = new Created(notices);
+other.Publish(in notice);
+notice = new Archived(notices);
+await other.PublishAsync(notice);
+Check(notices.SequenceEqual(["created", "archived"]), "default sync and async notification union");
+var created = new Created(notices);
+other.Publish<Created>(in created);
+Check(notices.SequenceEqual(["created", "archived", "created"]), "generic synchronous value notification");
 #endif
 var routes = new (string Name, Func<bool, string, CancellationToken, ValueTask<Outcome>> Send)[]
 {
@@ -240,7 +258,7 @@ try
     RejectedApp.Register(rejectedServices);
     throw new InvalidOperationException("The invalid union registration was intercepted.");
 }
-catch (InvalidOperationException error) when (error.Message.StartsWith("No registration was generated for this AddZendiator<TComposition> call.", StringComparison.Ordinal)) { }
+catch (InvalidOperationException error) when (error.Message.StartsWith("Call AddZendiator directly with Zendiator source generation enabled.", StringComparison.Ordinal)) { }
 Check(rejectedServices.Count == 0, "invalid union registered services");
 Console.WriteLine("REJECTED UNION REGISTRATION ALL-OK");
 #endif
@@ -269,6 +287,46 @@ public union SourceRequest<T>(ReferenceRequest, T)
 public union ManualRequest(ReferenceRequest, StructRequest) : IRequest<Outcome>;
 
 #if !CONTROL_ONLY
+public readonly record struct DoubleNumber(int Value) : IRequest<int>, ISyncRequest<int>, IStreamRequest<int>;
+public sealed record TripleNumber(int Value) : IRequest<int>, ISyncRequest<int>, IStreamRequest<int>;
+public union NumberRequest(DoubleNumber, TripleNumber);
+
+[Handler]
+public sealed class Numbers : IRequestHandler<DoubleNumber, int>, ISyncRequestHandler<DoubleNumber, int>,
+    IRequestHandler<TripleNumber, int>, ISyncRequestHandler<TripleNumber, int>
+{
+    public int Handle(DoubleNumber request, CancellationToken token) => request.Value * 2;
+    public int Handle(TripleNumber request, CancellationToken token) => request.Value * 3;
+    public ValueTask<int> HandleAsync(DoubleNumber request, CancellationToken token) => new(Handle(request, token));
+    public ValueTask<int> HandleAsync(TripleNumber request, CancellationToken token) => new(Handle(request, token));
+}
+
+[Handler]
+public sealed class NumberStream : IStreamHandler<DoubleNumber, int>, IStreamHandler<TripleNumber, int>
+{
+    public IAsyncEnumerable<int> Handle(DoubleNumber request, CancellationToken token) => Read(request.Value * 2, token);
+    public IAsyncEnumerable<int> Handle(TripleNumber request, CancellationToken token) => Read(request.Value * 3, token);
+
+    private static async IAsyncEnumerable<int> Read(int value, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        yield return value;
+        await Task.Yield();
+        yield return value + 1;
+    }
+}
+
+public readonly record struct Created(List<string> Trace) : INotification;
+public sealed record Archived(List<string> Trace) : INotification;
+public union Notice(Created, Archived);
+
+[Handler]
+public sealed class NoticeObserver : ISyncNotificationHandler<Created>, ISyncNotificationHandler<Archived>
+{
+    public void Handle(in Created notification, CancellationToken token) => notification.Trace.Add("created");
+    public void Handle(in Archived notification, CancellationToken token) => notification.Trace.Add("archived");
+}
+
 public union GeneratedRequest(Box<object>, ZeroStructRequest);
 public readonly struct ZeroStructRequest : IRequest<string>;
 
@@ -359,7 +417,8 @@ public sealed class StructHandler(ProbeState state) : IRequestHandler<StructRequ
     public ValueTask<Outcome> HandleAsync(StructRequest request, CancellationToken token) => state.Handle("struct", request.Name, token);
 }
 
-public sealed class ReferenceHook(ProbeState state) : ISendRequestTransform<ReferenceRequest>
+[Middleware]
+public sealed class ReferenceHook(ProbeState state)
 {
     public ReferenceRequest Before(ReferenceRequest request, CancellationToken token)
     {
@@ -368,7 +427,8 @@ public sealed class ReferenceHook(ProbeState state) : ISendRequestTransform<Refe
     }
 }
 
-public sealed class StructHook(ProbeState state) : ISendRequestTransform<StructRequest>
+[Middleware]
+public sealed class StructHook(ProbeState state)
 {
     public StructRequest Before(StructRequest request, CancellationToken token)
     {

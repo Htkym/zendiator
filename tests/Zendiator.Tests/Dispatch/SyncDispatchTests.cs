@@ -5,19 +5,11 @@ namespace Zendiator.Tests;
 
 public sealed class SyncDispatchTests
 {
-    private static ServiceCollection Services()
-    {
-        var services = new ServiceCollection();
-        services.AddScoped<Trace>();
-        services.AddScoped<AuditLog>();
-        services.AddScoped<Gate>();
-        services.AddZendiator();
-        return services;
-    }
+    private delegate int MeasureRoute<T>(in Box<T> request, CancellationToken token) where T : allows ref struct;
 
-    private static int Measure<T>(IZendiator sender, T value, CancellationToken cancellationToken)
+    private static int Measure<T>(MeasureRoute<T> send, T value, CancellationToken cancellationToken)
         where T : allows ref struct =>
-        sender.SendSync(new Box<T>(value), cancellationToken);
+        send(new Box<T>(value), cancellationToken);
 
     [Fact]
     public void Span_backed_request_returns_synchronously()
@@ -27,7 +19,7 @@ public sealed class SyncDispatchTests
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         Span<byte> buffer = stackalloc byte[8];
-        Assert.Equal(1008, mediator.SendSync(new ParseRequest(buffer)));
+        Assert.Equal(1008, mediator.Send(new ParseRequest(buffer), TestToken));
         Assert.Equal(1, ParseHandler.Calls);
         Assert.Equal(["sync", "tag", "final", "/final", "/tag", "/sync"], scope.ServiceProvider.GetRequiredService<Trace>().Events);
     }
@@ -38,7 +30,7 @@ public sealed class SyncDispatchTests
         ParseHandler.Calls = 0;
         using var provider = Services().BuildServiceProvider();
         using var scope = provider.CreateScope();
-        Assert.Equal(-1, scope.ServiceProvider.GetRequiredService<IZendiator>().SendSync(new ParseRequest(ReadOnlySpan<byte>.Empty)));
+        Assert.Equal(-1, scope.ServiceProvider.GetRequiredService<IZendiator>().Send(new ParseRequest(ReadOnlySpan<byte>.Empty), TestToken));
         Assert.Equal(0, ParseHandler.Calls);
     }
 
@@ -48,7 +40,7 @@ public sealed class SyncDispatchTests
         FlushHandler.Flushed.Clear();
         using var provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         using var scope = provider.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IZendiator>().SendSync(new FlushRequest(3));
+        scope.ServiceProvider.GetRequiredService<IZendiator>().Send(new FlushRequest(3), TestToken);
         Assert.Equal([3], FlushHandler.Flushed);
         Assert.Equal(["sync-void", "/sync-void"], scope.ServiceProvider.GetRequiredService<Trace>().Events);
     }
@@ -58,7 +50,7 @@ public sealed class SyncDispatchTests
     {
         using var provider = Services().BuildServiceProvider();
         using var scope = provider.CreateScope();
-        Assert.Equal("label-5", scope.ServiceProvider.GetRequiredService<IZendiator>().SendSync(new GetLabel(5)));
+        Assert.Equal("label-5", scope.ServiceProvider.GetRequiredService<IZendiator>().Send(new GetLabel(5), TestToken));
     }
 
     [Fact]
@@ -68,7 +60,7 @@ public sealed class SyncDispatchTests
         using var provider = Services().BuildServiceProvider();
         using var scope = provider.CreateScope();
         // Retry(20) outside Replace(21): each attempt sees 1 + 10, then + 1.
-        Assert.Equal(12, scope.ServiceProvider.GetRequiredService<IZendiator>().SendSync(new AddOne(1)));
+        Assert.Equal(12, scope.ServiceProvider.GetRequiredService<IZendiator>().Send(new AddOne(1), TestToken));
         Assert.Equal(2, AddOneHandler.Calls);
     }
 
@@ -78,7 +70,7 @@ public sealed class SyncDispatchTests
         SeenSyncHandler.Seen = default;
         using var provider = Services().BuildServiceProvider();
         using var scope = provider.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IZendiator>().SendSync(new SeenSync());
+        scope.ServiceProvider.GetRequiredService<IZendiator>().Send(new SeenSync(), TestToken);
         Assert.NotEqual(CancellationToken.None, SeenSyncHandler.Seen);
     }
 
@@ -90,7 +82,7 @@ public sealed class SyncDispatchTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var canceled = Assert.ThrowsAny<OperationCanceledException>(() =>
-            scope.ServiceProvider.GetRequiredService<IZendiator>().SendSync(new AddOne(1), cancellation.Token));
+            scope.ServiceProvider.GetRequiredService<IZendiator>().Send(new AddOne(1), cancellation.Token));
         Assert.Equal(cancellation.Token, canceled.CancellationToken);
     }
 
@@ -99,7 +91,7 @@ public sealed class SyncDispatchTests
     {
         using var provider = Services().BuildServiceProvider();
         using var scope = provider.CreateScope();
-        Assert.Equal(7, scope.ServiceProvider.GetRequiredService<IZendiator>().SendSync(new ExplicitSync()));
+        Assert.Equal(7, scope.ServiceProvider.GetRequiredService<IZendiator>().Send(new ExplicitSync(), TestToken));
     }
 
     [Fact]
@@ -108,9 +100,9 @@ public sealed class SyncDispatchTests
         using var provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Equal("Int32".Length, Measure(mediator, 42, CancellationToken.None));
+        Assert.Equal("Int32".Length, Measure<int>(mediator.Send, 42, CancellationToken.None));
         Span<byte> span = stackalloc byte[5];
-        Assert.True(Measure(mediator, span, CancellationToken.None) > 0);
+        Assert.True(Measure<Span<byte>>(mediator.Send, span, CancellationToken.None) > 0);
     }
 
     [Fact]
@@ -119,10 +111,10 @@ public sealed class SyncDispatchTests
         using var provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Equal([6, 7], mediator.SendAllSync(new SumSync(3, 2)));
+        Assert.Equal([6, 7], mediator.SendAll(new SumSync(3, 2), TestToken));
         ResetSyncHandlerA.Got.Clear();
         ResetSyncHandlerB.Got.Clear();
-        mediator.SendAllSync(new ResetSync("db"));
+        mediator.SendAll(new ResetSync("db"), TestToken);
         Assert.Equal(["a:db"], ResetSyncHandlerA.Got);
         Assert.Equal(["b:db"], ResetSyncHandlerB.Got);
     }
@@ -132,27 +124,25 @@ public sealed class SyncDispatchTests
     {
         using var provider = Services().BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var results = scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllSync(new MultiRow<int>(7, 9));
+        var results = scope.ServiceProvider.GetRequiredService<IZendiator>().SendAll(new MultiRow<int>(7, 9), TestToken);
         Assert.Equal(["a:7", "b:7"], results);
     }
 
     [Fact]
-    public void Sync_transient_handlers_are_captured_once_per_mediator()
+    public void Sync_transient_handlers_are_resolved_for_each_attempt()
     {
-        var services = Services();
         var calls = 0;
-        services.AddTransient<AddOneHandler>(_ =>
+        var services = Services(s => s.AddTransient<AddOneHandler>(_ =>
         {
             calls++;
             return new();
-        });
+        }));
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Equal(12, mediator.SendSync(new AddOne(1)));
-        Assert.Equal(12, mediator.SendSync(new AddOne(1)));
-        Assert.Equal(1, calls);
-
+        Assert.Equal(12, mediator.Send(new AddOne(1), TestToken));
+        Assert.Equal(12, mediator.Send(new AddOne(1), TestToken));
+        Assert.Equal(4, calls);
     }
 
     [Fact]
@@ -162,12 +152,12 @@ public sealed class SyncDispatchTests
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         Span<int> buffer = stackalloc int[] { -1, -2, -3 };
-        Assert.Equal(2, mediator.SendAllSync(new SumSync(3, 2), buffer, default));
+        Assert.Equal(2, mediator.SendAll(new SumSync(3, 2), buffer, TestToken));
         Assert.Equal([6, 7, -3], buffer.ToArray());
-        // The existing two-argument default call must remain unambiguous.
-        Assert.Equal([6, 7], mediator.SendAllSync(new SumSync(3, 2), default));
+        Assert.Equal([6, 7], SendWithDefaultToken(mediator));
+        static int[] SendWithDefaultToken(IZendiator sender) => sender.SendAll(new SumSync(3, 2), default);
         string[] references = ["old", "old", "untouched"];
-        Assert.Equal(2, mediator.SendAllSync(new MultiRow<Span<int>>(7, buffer), references, default));
+        Assert.Equal(2, mediator.SendAll(new MultiRow<Span<int>>(7, buffer), references, TestToken));
         Assert.Equal(["a:7", "b:7", "untouched"], references);
     }
 
@@ -175,19 +165,21 @@ public sealed class SyncDispatchTests
     [InlineData(1)]
     public void Short_span_fails_before_resolving_dependencies(int length)
     {
-        var services = Services();
-        services.AddTransient<SumSyncHandlerA>(_ => throw new InvalidOperationException("must not resolve"));
-        services.AddTransient<Trace>(_ => throw new InvalidOperationException("must not resolve behavior dependencies"));
+        var services = Services(s =>
+        {
+            s.AddTransient<SumSyncHandlerA>(_ => throw new InvalidOperationException("must not resolve"));
+            s.AddTransient<Trace>(_ => throw new InvalidOperationException("must not resolve behavior dependencies"));
+        });
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         var buffer = new int[length];
-        var exception = Assert.Throws<ArgumentException>(() => mediator.SendAllSync(new SumSync(3, 2), buffer, default));
+        var exception = Assert.Throws<ArgumentException>(() => mediator.SendAll(new SumSync(3, 2), buffer, TestToken));
         Assert.Equal("destination", exception.ParamName);
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
         Assert.Equal(canceled.Token, Assert.ThrowsAny<OperationCanceledException>(() =>
-            mediator.SendAllSync(new SumSync(3, 2), buffer, canceled.Token)).CancellationToken);
+            mediator.SendAll(new SumSync(3, 2), buffer, canceled.Token)).CancellationToken);
     }
 
     [Fact]
@@ -196,7 +188,7 @@ public sealed class SyncDispatchTests
         using var provider = Services().BuildServiceProvider();
         using var scope = provider.CreateScope();
         Span<int> buffer = stackalloc int[] { 3, -1, -2 };
-        Assert.Equal(2, scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllSync(new SpanMulti(buffer), buffer, default));
+        Assert.Equal(2, scope.ServiceProvider.GetRequiredService<IZendiator>().SendAll(new SpanMulti(buffer), buffer, TestToken));
         Assert.Equal([13, 23, -2], buffer.ToArray());
     }
 
@@ -208,7 +200,7 @@ public sealed class SyncDispatchTests
         var buffer = new[] { 3, -1, -2 };
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         Assert.Equal("second", Assert.Throws<InvalidOperationException>(() =>
-            mediator.SendAllSync(new SpanMulti(buffer, failSecond: true), buffer, default)).Message);
+            mediator.SendAll(new SpanMulti(buffer, failSecond: true), buffer, TestToken)).Message);
         Assert.Equal([3, -1, -2], buffer);
     }
 
@@ -221,7 +213,7 @@ public sealed class SyncDispatchTests
         var buffer = new[] { 3, -1, -2 };
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         Assert.Equal(canceled.Token, Assert.ThrowsAny<OperationCanceledException>(() =>
-            mediator.SendAllSync(new SpanMulti(buffer, afterFirst: canceled.Cancel), buffer, canceled.Token)).CancellationToken);
+            mediator.SendAll(new SpanMulti(buffer, afterFirst: canceled.Cancel), buffer, canceled.Token)).CancellationToken);
         Assert.Equal([3, -1, -2], buffer);
     }
 }

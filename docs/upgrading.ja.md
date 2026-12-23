@@ -1,51 +1,81 @@
-# Zendiator 1.1.0 への更新
+# Zendiator 1.x から 2.0 に更新する
 
-[English](upgrading.md)
+[English](upgrading.md) · [2.0.0 リリースノート](release/2.0.0-release-notes.md) · [新規プロジェクト](getting-started.ja.md)
 
-1.0.1 から更新する場合は、各パッケージのバージョンをそろえて利用側のプロジェクトを再ビルドします。.NET 10 と C# 14 のアプリでは、既存のリクエスト定義をそのまま使えます。[名前付きリクエスト Union](../samples/Zendiator.Sample.RequestUnions/) には .NET 11 と C# 15 が必要です。
+Zendiator 2.0 では公開 API と生成されるインターフェイスが変わります。1.x のランタイム DLL を差し替えるだけでは移行できません。メッセージ定義、ハンドラー、ホストをまとめて再ビルドしてください。
 
-1.0.0から更新する場合は、利用しているZendiatorパッケージのバージョンをそろえて再ビルドしてください。1.0.1で生成されるMediatorでは、依存先のキャッシュの既定値が `ClosedServiceCacheMode.Auto` に変わります。以前の配置を使うには、構成マーカーの `ClosedServiceCache` に `ClosedServiceCacheMode.Inline` を指定します。[キャッシュの設定](release/known-limitations.md#dependency-capture-and-lifetime)
+## パッケージ参照を更新する
 
-0.7.0を使っているアプリでは、既存のリクエストとハンドラーの定義をそのまま使えます。DIのライフタイムも0.7.0と同じです。1.0.0では、本体とAbstractionsのバージョンが異なる場合や、登録メソッドを直接デリゲートに代入した場合にビルド時にエラーが出ます。また、Streamのミドルウェアが上流を包む列挙子を返した場合の処理が修正されています。
+`Zendiator`、直接参照している `Zendiator.Abstractions`、使用中の関連パッケージを 2.0.0 に更新します。ランタイムと型定義のメジャーバージョンとマイナーバージョンを揃えてください。パッチ番号は異なっていても使えます。.NET 10 と C# 14 以降に対応しています。`union` の宣言には .NET 11 と C# 15 が必要です。
 
-## パッケージの更新
+`AddZendiator` を呼ぶプロジェクトには `Zendiator` を追加します。このパッケージにはジェネレーターとインターセプターの設定が含まれます。メッセージやハンドラーを定義するだけのライブラリには `Zendiator.Abstractions` を使えます。[パッケージ一覧](release/2.0.0-release-notes.md#package-selection)を参照してください。
 
-Zendiatorを登録するプロジェクトと、`Zendiator.Abstractions` を明示的に参照しているプロジェクトを更新します。次のパスはアプリのプロジェクトに合わせて置き換えてください。パッケージのバージョンを一元管理している場合は、管理元の両方のバージョンを更新します。
+## 登録とミドルウェアを置き換える
 
-```shell
-dotnet add App/App.csproj package Zendiator --version 1.1.0
-dotnet add Contracts/Contracts.csproj package Zendiator.Abstractions --version 1.1.0
-dotnet build App/App.csproj
-```
+| Zendiator 1.x | Zendiator 2.0 |
+| --- | --- |
+| `using Zendiator.DependencyInjection;` | `using Zendiator;` |
+| `Handlers<TRequest>(DispatchFamily.SendAsync, typeof(THandler))` | `c.AddHandler<THandler>()`。ハンドラーの型から呼び出し方法が決まる |
+| アセンブリの選択 | `c.ScanHandlers<TMarker>()`。呼び出し元だけを対象にする場合は指定を省略できる |
+| 型引数を指定しないジェネリックハンドラーの登録 | `c.AddHandler<LookupHandler<Product>>()` のように使う型ごとに登録する |
+| `Pipeline<T>` と `Stage.Hook<TStage>()` | `c.UseMiddleware<TStage>()`、`[UseMiddleware<TStage>]`、`c.AddOpenMiddleware(typeof(Stage<,>))` |
+| 空のストリーム用パイプライン | ハンドラーだけを登録する |
+| 入力や応答の変換、処理の監視 | `[Middleware]` と `Before`、`After`、`OnError`、`Finally` またはそれぞれの非同期版 |
+| `Stage.Wrapper` やパイプラインの制御 | `IMiddleware<TRequest, TResponse>` と `IContinuation<TRequest, TResponse>` または同期版 |
+| セッションファクトリ | `Before` で状態を返す。終了処理の後でパイプラインが取得済みの状態を破棄する |
 
-`Zendiator` だけを参照するアプリには、依存パッケージとしてAbstractionsが入ります。通常のPackageReferenceを使ったビルドでは、本体とAbstractionsのバージョンが異なるとエラーが出ます。各プロジェクトの参照をそろえて復元し直してください。任意の `Zendiator.CodeFixes` を導入している場合は、同じバージョンに更新し、`PrivateAssets="all"` を維持します。
-
-## DI登録
-
-既存の `services.AddZendiator<App>(...)` は引き続き使えます。`getServices()?.AddZendiator<App>(...)` と書くと、`getServices()` を一度だけ評価し、結果がnullなら登録を省きます。クラス名を指定して静的メソッドとして呼ぶこともできます。
-
-`ZendiatorServiceCollectionExtensions.AddZendiator<App>` を直接デリゲートに代入するコードには、ビルド時に[ZEN0020](diagnostics/configuration.md#zen0020)が出ます。コールバックを渡したい場合は、ラムダかメソッドの中で `AddZendiator` を呼んでください。次の例は[MediatR移行ガイド](migrating-from-mediatr.ja.md)のリクエストとハンドラーを使います。
+次の .NET 10 コンソールアプリでは、入力を変換する名前付きの非同期ルートを 2.0 の書き方で登録します。ハンドラーが受け取る値は 21 で、`42` と表示されます。
 
 ```csharp
-Action<IServiceCollection> register = collection =>
-    collection.AddZendiator<App>(c =>
-        c.Handlers<Greet>(DispatchFamily.SendAsync, typeof(GreetHandler)));
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+using Generated.Billing;
 
-register(services);
+var services = new ServiceCollection();
+services.AddZendiator<Billing>(c =>
+{
+    c.AddHandler<DoubleHandler>();
+    c.UseMiddleware<Increment>();
+});
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+Console.WriteLine(await mediator.SendAsync(new DoubleInput(20)));
+
+public sealed class Billing;
+public sealed record DoubleInput(int Value) : IRequest<int>;
+
+[Handler]
+public sealed class DoubleHandler : IRequestHandler<DoubleInput, int>
+{
+    public ValueTask<int> HandleAsync(DoubleInput request, CancellationToken token)
+        => new(request.Value * 2);
+}
+
+[Middleware]
+public sealed class Increment
+{
+    public DoubleInput Before(DoubleInput request) => request with { Value = request.Value + 1 };
+}
 ```
 
-## Streamの列挙と破棄
+この例の `Billing` はグローバル名前空間にあります。`Orders.Billing` を指定すると `Orders.Generated.Billing.IZendiator` が生成されます。既定の構成では `Zendiator.IZendiator` が生成されます。登録時のラムダ式は共通です。
 
-利用側ではこれまでどおり `mediator.StreamAsync(request, token)` を呼び、`await foreach` で列挙します。ミドルウェアは `next.OpenAsync(request, token)` の結果を直接返しても、ローカル変数に入れてから返しても構いません。Zendiatorは実際に返された列挙子と有効なキャンセルトークンを確認し、上流から直接読み取れるかを判断します。ミドルウェアが上流を別の列挙子で包んで返した場合は、その列挙子を通して要素を読み、破棄します。
+## Roslyn のコード修正を使う
 
-最初の1件で列挙を打ち切る場合も、破棄が終わるまでDIスコープを維持してください。列挙子を手動で扱う場合は、実行中の `MoveNextAsync` をawaitしてから `DisposeAsync` を呼びます。ミドルウェアから上流を再度開けるのは、前の列挙子が末尾まで正常に進み、後始末を終えた後です。[Streamの利用ガイド](streaming.ja.md)
+[Zendiator.CodeFixes](../src/Zendiator.CodeFixes/README.md) を `PrivateAssets="all"` で追加します。`ZEN2002` の **Migrate to Zendiator v2** で変更内容を確認してから、ソリューションに **Fix All** を適用します。変換後は意図したミドルウェアが登録されているかを確かめてください。
 
-## 0.6以前から更新する場合
+1.x の対応するインターフェイスや、同じリクエストとトークンをそのまま転送するストリームのラッパーは自動修正できます。セッションファクトリ、独自のカーソル管理、ストリームの入力を変更する処理は手作業で移行してください。`ZEN0035` では不足する属性を追加し、`ZEN2001` ではハンドラーを生成したり登録したりできます。生成したひな型には処理を実装してください。
 
-| 利用中のバージョン | 確認する箇所 |
-|---|---|
-| 0.6.x以前 | 0.7.0以降、一部の閉じた `SendAsync` 経路では、同期Beforeフックが動く前に必要なハンドラーとフックをすべて構築します。外側のフックが失敗しても、後段のハンドラーのコンストラクターがすでに実行されている場合があります。コンストラクターに副作用がある場合は実行時期を確認してください。別の経路でも同じインスタンスを使う必要があるサービスは、ScopedまたはSingletonで登録します。 |
-| 0.5.x | `[ZendiatorHandler]` を `[Handler]` に変更します。標準の `IStreamMiddleware<TRequest,TItem>` から型付きの `OpenAsync<TNext>` を使えます。上流をインターフェース型で受け取る既存の実装も引き続き使えます。型付きメソッドだけを実装したクラスに、インターフェース型の上流を渡す場合は、`IStreamMiddleware<TRequest,TItem>` 経由で呼んでください。 |
-| 0.4.x以前 | 非同期イテレーターを返すStreamには `IStreamHandler<TRequest,TItem>.Handle`、名前付きの列挙子を開くStreamには `IStreamSourceHandler<TRequest,TItem,TCursor>.OpenAsync` を実装します。名前付き構成ではハンドラーと各段を明示的に登録します。入力を開く前に前処理が必要なら、`IAsyncStreamBefore<TRequest>` を実装して `StreamBefore` で登録します。 |
+## 移行後の動作を確認する
 
-0.4.xで `StreamAsync` を呼んだ時点で行っていた入力検証を `StreamBefore` に移すと、検証のタイミングは最初の `MoveNextAsync` に変わります。列挙中のエラーも捕捉してください。Sendの場合は、`ValueTask` が返る前に依存の解決やコールバックで例外が発生することがあるため、呼び出しとawaitを同じ `try` に置きます。同じMediatorはTransientで登録したハンドラーも再利用します。送るたびに新しいハンドラーを取得すると想定していたアプリでは、繰り返し送信や再試行時の動作を確認してください。[互換性とライフタイム](release/known-limitations.md)
+| 対象 | 確認する内容 |
+| --- | --- |
+| [ライフタイム](dispatch.ja.md) | 状態を持たない型は共有される場合があります。Transient は呼び出しごとに取得します。インスタンスの同一性や生成時点に依存する場合はライフタイムを明示し、独自のサービスは `AddZendiator` より先に登録します。 |
+| [ミドルウェア](pipelines.ja.md) | 各段の順序、リクエストの置き換え、例外処理、成功・失敗・キャンセル時の破棄を確認します。 |
+| [通知](pipelines.ja.md) | 基底型やインターフェイスの購読者、配信順、失敗時の動作を確認します。`PublishAsync` は同期の購読者も呼びます。 |
+| [Union](unions.ja.md) | 入力の型が重ならず、同じ方法で処理できることを確認します。応答には検証で返すエラーをすべて含めます。未初期化の入力は引き続き呼び出し前に拒否されます。 |
+| [ストリーム](streaming.ja.md) | 最初の読み取り、途中終了、キャンセルを試します。列挙子の破棄までスコープを維持します。 |
+| [オブジェクトの送信](aspnetcore.ja.md) | 既知のコマンドを再送し、未登録の型を受け取った場合の動作も確認します。 |
+
+`dotnet restore` と `dotnet build` を実行し、[生成された実行計画](diagnostics/configuration.md#execution-plan)を想定した登録内容と照合します。同一スコープで繰り返し呼ぶ場合と、新しいスコープで初めて呼ぶ場合の両方を試してください。

@@ -5,8 +5,8 @@ param(
     [Parameter(Mandatory)][string] $PackagesDir,
     [string] $WorkingDir,
     [string] $EvidenceDir,
-    [ValidateSet('packages', 'dispatch', 'di', 'stream', 'union', 'codefix')]
-    [string[]] $Cases = @('packages', 'dispatch', 'di', 'stream', 'union', 'codefix'),
+    [ValidateSet('packages', 'dispatch', 'di', 'stream', 'union', 'adapters', 'codefix')]
+    [string[]] $Cases = @('packages', 'dispatch', 'di', 'stream', 'union', 'adapters', 'codefix'),
     [switch] $NativeAot
 )
 
@@ -69,11 +69,11 @@ function Add-PackageReference($Project, $Group, [string] $Id) {
     $reference
 }
 
-function Invoke-Sample([string] $Name, [string] $Project, [string[]] $Patterns) {
+function Invoke-Sample([string] $Name, [string] $Project, [string[]] $Patterns, [string] $Framework = 'net10.0', [string[]] $Options = @()) {
     $null = Invoke-Step "$Name-restore" $dotnet (@('restore', $Project) + $restoreOptions)
     $null = Invoke-Step "$Name-build" $dotnet (@('build', $Project) + $buildOptions)
     $assembly = (Split-Path -LeafBase $Project) + '.dll'
-    $log = Invoke-Step "$Name-run" $dotnet @("$(Split-Path -Parent $Project)/bin/Release/net10.0/$assembly")
+    $log = Invoke-Step "$Name-run" $dotnet (@("$(Split-Path -Parent $Project)/bin/Release/$Framework/$assembly") + $Options)
     Require-Output $log $Patterns
 }
 
@@ -84,6 +84,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot determine the source commit.' }
 $sourceTree = git -C $repo rev-parse 'HEAD:src'
 if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the product source tree.' }
 $PackageManifest = (Resolve-Path -LiteralPath $PackageManifest).Path
+$PackageManifest = (Resolve-Path -LiteralPath $PackageManifest).Path
 $manifest = Get-Content -LiteralPath $PackageManifest -Raw | ConvertFrom-Json -AsHashtable
 $manifestHash = Get-Sha256 $PackageManifest
 $version = $manifest["Version"]
@@ -93,12 +94,14 @@ if ($head -cne $manifest["SourceCommit"] -or $version -cnotmatch '^\d+\.\d+\.\d+
 $packageAssets = [ordered]@{
     Zendiator = @('lib/net10.0/Zendiator.dll', 'analyzers/dotnet/cs/Zendiator.SourceGenerator.dll')
     'Zendiator.Abstractions' = @('lib/net10.0/Zendiator.Abstractions.dll')
+    'Zendiator.Testing' = @('lib/net10.0/Zendiator.Testing.dll')
+    'Zendiator.AspNetCore' = @('lib/net10.0/Zendiator.AspNetCore.dll')
     'Zendiator.CodeFixes' = @('analyzers/dotnet/cs/Zendiator.CodeFixes.dll')
 }
 $packages = [ordered]@{}
 $assets = [ordered]@{}
 $packageRecords = @($manifest["Files"] | Where-Object Name -Like '*.nupkg')
-if ($packageRecords.Count -ne $packageAssets.Count) { throw 'The release manifest must describe the three installable packages.' }
+if ($packageRecords.Count -ne $packageAssets.Count) { throw 'The release manifest must describe the five installable packages.' }
 foreach ($id in $packageAssets.Keys) {
     $name = "$id.$version.nupkg"
     $package = (Resolve-Path -LiteralPath (Join-Path $PackagesDir $name)).Path
@@ -129,13 +132,13 @@ $pwsh = (Get-Process -Id $PID).Path
 Push-Location -LiteralPath $repo
 try {
     $sdk = & $dotnet --version
-    if ($LASTEXITCODE -ne 0 -or $sdk -notmatch '^10\.') { throw 'The checkout requires a .NET 10 SDK.' }
+    if ($LASTEXITCODE -ne 0 -or $sdk -notmatch '^11\.') { throw 'The checkout requires a .NET 11 SDK.' }
     $availableSdks = @(& $dotnet --list-sdks)
     if ($LASTEXITCODE -ne 0) { throw 'Cannot list installed .NET SDKs.' }
 }
 finally { Pop-Location }
-if ('union' -in $Cases -and -not ($availableSdks -match '^11\.0\.100 \[')) {
-    throw 'The request union smoke requires SDK 11.0.100.'
+if ('union' -in $Cases -and -not ($availableSdks -match '^11\.0\.\d+ \[')) {
+    throw 'The request union smoke requires the .NET 11 SDK.'
 }
 $doctor = [ordered]@{
     candidate = $head; sourceTree = $sourceTree; version = $version
@@ -216,14 +219,14 @@ try {
     if ('di' -in $Cases) {
         $log = Invoke-Smoke 'di' 'di-package-smoke-test'
         Require-Output $log 'DI package smoke test passed'
-        foreach ($name in 'Zendiator.Sample.Contracts', 'Zendiator.Sample.Application') {
+        foreach ($name in 'Zendiator.Sample.Contracts', 'Zendiator.Sample.Application', 'Zendiator.Sample.Host') {
             $path = Copy-Sample $name
             [xml] $project = Get-Content -LiteralPath $path -Raw
             $sourceRefs = @($project.SelectNodes('/Project/ItemGroup/ProjectReference') |
-                Where-Object { $_.Include -like '*\src\*' })
+                Where-Object { $_.Include.Replace('\','/') -like '*/src/*' })
             if ($sourceRefs.Count -eq 0) { throw "Missing source references to replace in $path" }
             foreach ($ref in $sourceRefs) {
-                $id = [IO.Path]::GetFileNameWithoutExtension($ref.Include)
+                $id = [IO.Path]::GetFileNameWithoutExtension($ref.Include.Replace('\','/'))
                 if ($id -ne 'Zendiator.SourceGenerator') {
                     $null = Add-PackageReference $project $ref.ParentNode $id
                 }
@@ -234,7 +237,7 @@ try {
             }
             $project.Save($path)
         }
-        Invoke-Sample 'sample-host' (Copy-Sample 'Zendiator.Sample.Host') @(
+        Invoke-Sample 'sample-host' $path @(
             'Created [0-9a-f-]+', 'Failed Name: Name must not be empty\.',
             '(?s)Invalidated purge cache (?<id>[0-9a-f-]+).*Audited purge \k<id>.*Published purge of \k<id>',
             'Parsed 2026', '(?m)^Reset cache\r?$', 'Legacy ping', '(?m)^Streamed '
@@ -245,7 +248,7 @@ try {
         $log = Invoke-Smoke 'pooled' 'pooled-producer-package-smoke-test' (@('-OutDir', "$EvidenceDir/pooled") + $aot)
         Require-Output $log 'Pooled producer package smoke passed'
         $log = Invoke-Smoke 'struct-upstream' 'struct-upstream-package-smoke-test' $aot
-        Require-Output $log @('STRUCT_UPSTREAM_PACKAGE_OK', 'EAGER_DEPENDENCY_PACKAGE_OK', 'CARRIER_DEPENDENCY_PACKAGE_OK')
+        Require-Output $log @('STRUCT_UPSTREAM_PACKAGE_OK', 'SCOPED_DEPENDENCY_PACKAGE_OK', 'CARRIER_DEPENDENCY_PACKAGE_OK')
         $streamProject = "$WorkingDir/stream-before"
         New-Item -ItemType Directory -Path $streamProject | Out-Null
         Copy-Item -LiteralPath "$PSScriptRoot/../fixtures/StreamBefore.cs" -Destination "$streamProject/Program.cs"
@@ -261,6 +264,32 @@ try {
         if ($NativeAot) { $unionOptions += '-PublishAot' }
         $log = Invoke-Smoke 'union' 'request-union-package-smoke-test' $unionOptions
         Require-Output $log @('PASSED global and extern-only', 'REQUEST-UNION DIAGNOSTICS ALL-OK')
+    }
+
+    if ('adapters' -in $Cases) {
+        $testing = New-Item -ItemType Directory -Path "$WorkingDir/testing"
+        Copy-Item -LiteralPath "$PSScriptRoot/../fixtures/Testing.cs" -Destination "$testing/Program.cs"
+        [xml] $project = Get-Content -LiteralPath "$repo/samples/Zendiator.Sample.GettingStarted/Zendiator.Sample.GettingStarted.csproj" -Raw
+        $null = Add-PackageReference $project ($project.SelectSingleNode('/Project/ItemGroup[PackageReference]')) 'Zendiator.Testing'
+        $project.Save("$testing/Testing.csproj")
+        Invoke-Sample 'testing' "$testing/Testing.csproj" @('Invoice 42, one tax replacement')
+        Require-Output "$testing/obj/ZendiatorPlan.md" @('PriceHandler', 'Invoice', 'flowchart LR')
+        Copy-Item "$testing/obj/ZendiatorPlan.md" "$EvidenceDir/ZendiatorPlan.md"
+        $api = Copy-Sample 'Zendiator.Sample.Api'
+        Invoke-Sample 'api' $api @('201/400/403', '1004 activities', '1004 measurements') 'net11.0' @('--verify')
+        foreach ($entry in @(
+            "$testing/bin/Release/net10.0/Zendiator.Testing.dll",
+            "$(Split-Path -Parent $api)/bin/Release/net11.0/Zendiator.AspNetCore.dll"
+        )) {
+            if ((Get-Sha256 $entry) -cne $assets[[IO.Path]::GetFileName($entry)].sha256) { throw "Adapter hash differs in $entry" }
+        }
+        if ($NativeAot) {
+            $log = Invoke-Step 'api-native' $pwsh @(
+                '-NoProfile', '-NonInteractive', '-File', "$repo/scripts/Test-V2Native.ps1",
+                '-PackageVersion', $version, '-PackagesDir', $feed, '-ScratchRoot', $WorkingDir
+            )
+            Require-Output $log @('201/400/403', '1004 activities', '1004 measurements')
+        }
     }
 
     if ('codefix' -in $Cases) {
@@ -305,13 +334,13 @@ try {
         $workspaceHost = "$sdkPath/$sdk/DotnetTools/dotnet-format"
         $report = "$EvidenceDir/codefix-action.json"
         $null = Invoke-Step 'codefix-action' $dotnet @(
-            "$probe/FixHost/bin/Release/net10.0/FixHost.dll", $workspaceHost, $items,
+            "$probe/FixHost/bin/Release/net11.0/FixHost.dll", $workspaceHost, $items,
             "$probe/Consumer/Program.cs", $control, $after, $report
         )
         $action = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
         $codefixEvidence = "$EvidenceDir/codefix-assets"
         New-Item -ItemType Directory -Path $codefixEvidence | Out-Null
-        $restores = foreach ($id in $packages.Keys) {
+        $restores = foreach ($id in 'Zendiator', 'Zendiator.Abstractions', 'Zendiator.CodeFixes') {
             $entry = "$cache/$($id.ToLowerInvariant())/$version"
             $restored = "$entry/$($packages[$id].file.ToLowerInvariant())"
             $metadata = Get-Content -LiteralPath "$entry/.nupkg.metadata" -Raw | ConvertFrom-Json

@@ -3,6 +3,7 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
+[Handler(Lifetime = ServiceLifetime.Scoped)]
 public sealed class Guid0Handler : IRequestHandler<Guid0, Guid>
 {
     public static int FactoryCalls;

@@ -1,9 +1,9 @@
-using Microsoft.Extensions.Logging;
 using Zendiator.Sample.Contracts;
 
 namespace Zendiator.Sample.Application;
 
 /// <summary>Validates the command and returns a failure instead of throwing.</summary>
+[Handler]
 public sealed class RegisterHouseholdHandler : ICommandHandler<RegisterHouseholdCommand, Result<HouseholdId, ValidationError>>
 {
     public ValueTask<Result<HouseholdId, ValidationError>> HandleAsync(

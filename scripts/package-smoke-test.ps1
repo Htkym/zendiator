@@ -1,39 +1,19 @@
-<#
-.SYNOPSIS
-  Verifies packed Zendiator nupkgs through PackageReference-only multi-project consumption.
-
-.DESCRIPTION
-  Builds a temporary 3-project solution (contracts -> Abstractions only,
-  app -> Abstractions only, host -> main package) against a local feed with an
-  isolated global packages folder. No ProjectReference to this repo is used.
-  Asserts the generator runs, the host executes, and no Roslyn/MessagePipe
-  reaches the runtime output.
-
-.PARAMETER PackageVersion
-  Version of Zendiator packages to consume (e.g. 0.1.0-preview.1).
-
-.PARAMETER PackagesDir
-  Directory containing the packed .nupkg files (local feed).
-
-.PARAMETER WorkingDir
-  Scratch directory for the temporary solution. Removed on success.
-
-.PARAMETER Aot
-  Also publish the host as Native AOT (win-x64, self-contained) and run it.
-  Requires the .NET C++ prerequisites (Desktop Development for C++).
-#>
 param(
     [Parameter(Mandatory = $true)][string]$PackageVersion,
     [Parameter(Mandatory = $true)][string]$PackagesDir,
     [string]$WorkingDir = (Join-Path ([IO.Path]::GetTempPath()) ("zendiator-smoke-" + [Guid]::NewGuid().ToString("N"))),
-    [switch]$Aot
+    [switch]$Aot,
+    [string]$DependencySource = 'https://api.nuget.org/v3/index.json'
 )
 
 $ErrorActionPreference = "Stop"
+$PSNativeCommandUseErrorActionPreference = $false
+$version = [System.Security.SecurityElement]::Escape($PackageVersion)
+$WorkingDir = (New-Item -ItemType Directory -Path $WorkingDir).FullName
 
 New-Item -ItemType Directory -Path "$WorkingDir/contracts", "$WorkingDir/app", "$WorkingDir/host" -Force | Out-Null
 
-& "$PSScriptRoot/Write-PackageSmokeConfig.ps1" -Path "$WorkingDir/NuGet.Config" -PackagesDir $PackagesDir
+& "$PSScriptRoot/Write-PackageSmokeConfig.ps1" -Path "$WorkingDir/NuGet.Config" -PackagesDir $PackagesDir -DependencySource $DependencySource
 
 @"
 <Project Sdk="Microsoft.NET.Sdk">
@@ -43,15 +23,13 @@ New-Item -ItemType Directory -Path "$WorkingDir/contracts", "$WorkingDir/app", "
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Zendiator.Abstractions" Version="$PackageVersion" />
+    <PackageReference Include="Zendiator.Abstractions" Version="[$version]" />
   </ItemGroup>
 </Project>
 "@ | Set-Content "$WorkingDir/contracts/contracts.csproj" -Encoding UTF8
 
 @"
 namespace Smoke.Contracts;
-
-public sealed class Marker;
 
 public readonly record struct Ping(int Value) : global::Zendiator.IQuery<int>;
 public readonly record struct Values(int Value) : global::Zendiator.ISyncMultiRequest<int>;
@@ -66,7 +44,7 @@ public readonly record struct Values(int Value) : global::Zendiator.ISyncMultiRe
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\contracts\contracts.csproj" />
-    <PackageReference Include="Zendiator.Abstractions" Version="$PackageVersion" />
+    <PackageReference Include="Zendiator.Abstractions" Version="[$version]" />
   </ItemGroup>
 </Project>
 "@ | Set-Content "$WorkingDir/app/app.csproj" -Encoding UTF8
@@ -78,17 +56,20 @@ namespace Smoke.App;
 
 public sealed class Marker;
 
+[global::Zendiator.Handler]
 public sealed class PingHandler : global::Zendiator.IQueryHandler<Ping, int>
 {
     public ValueTask<int> HandleAsync(Ping request, CancellationToken cancellationToken) => new(request.Value * 2);
 }
 
+[global::Zendiator.Handler]
 [global::Zendiator.HandlerOrder(Order = 0)]
 public sealed class ValuesFirst : global::Zendiator.ISyncRequestHandler<Values, int>
 {
     public int Handle(Values request, CancellationToken cancellationToken) => request.Value;
 }
 
+[global::Zendiator.Handler]
 [global::Zendiator.HandlerOrder(Order = 1)]
 public sealed class ValuesSecond : global::Zendiator.ISyncRequestHandler<Values, int>
 {
@@ -107,41 +88,81 @@ public sealed class ValuesSecond : global::Zendiator.ISyncRequestHandler<Values,
   <ItemGroup>
     <ProjectReference Include="..\contracts\contracts.csproj" />
     <ProjectReference Include="..\app\app.csproj" />
-    <PackageReference Include="Zendiator" Version="$PackageVersion" />
+    <PackageReference Include="Zendiator" Version="[$version]" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
   </ItemGroup>
 </Project>
 "@ | Set-Content "$WorkingDir/host/host.csproj" -Encoding UTF8
 
 @"
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Smoke.Contracts;
 using Smoke.Host;
+using Zendiator;
 
 var services = new ServiceCollection();
-services.AddZendiator();
+services.AddZendiator(static configuration =>
+{
+    configuration.ScanHandlers<Smoke.App.Marker>();
+    configuration.ScanHandlers<Replay>();
+    configuration.AddOpenMiddleware(typeof(Audit<,>));
+});
 await using var provider = services.BuildServiceProvider();
 await using var scope = provider.CreateAsyncScope();
 var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
 var result = await mediator.SendAsync(new Ping(21));
 Span<int> values = stackalloc int[3];
 values[2] = -1;
-var written = mediator.SendAllSync(new Values(20), values, default);
+var written = mediator.SendAll(new Values(20), values, default);
 if (written != 2 || values[0] != 20 || values[1] != 21 || values[2] != -1) return 1;
-var collected = mediator.SendAllSync(new Values(20), default);
-if (collected.Count != 2 || collected[0] != 20 || collected[1] != 21) return 1;
+var collected = mediator.SendAll(new Values(20));
+if (collected is not [20, 21]) return 1;
+
+var options = new JsonSerializerOptions { TypeInfoResolver = SmokeJson.Default.WithAddedModifier(IOutboxJson.Configure) };
+options.MakeReadOnly();
+var contract = (JsonTypeInfo<IOutbox>)options.GetTypeInfo(typeof(IOutbox));
+var stored = JsonSerializer.Serialize<IOutbox>(new Replay(41), contract);
+var replayed = JsonSerializer.Deserialize(stored, contract);
+if (replayed is not Replay { Value: 41 } || await mediator.SendObjectAsync(replayed) is not 42) return 1;
+if (Audit<Replay, int>.Calls != 1 || mediator.TrySendAsync(new object(), out _)) return 1;
+try
+{
+    await mediator.SendObjectAsync(new object());
+    return 1;
+}
+catch (ArgumentException error) when (error.ParamName == "request") { }
 Console.WriteLine($"RESULT {result}");
 return result == 42 ? 0 : 1;
 "@ | Set-Content "$WorkingDir/host/Program.cs" -Encoding UTF8
 
 @"
+using System.Text.Json.Serialization;
+using Zendiator;
+
 namespace Smoke.Host;
 
-[global::Zendiator.GenerateZendiator]
-[global::Zendiator.IncludeAssembly(typeof(Contracts.Marker))]
-[global::Zendiator.IncludeAssembly(typeof(App.Marker))]
-public sealed partial class Zendiator;
-"@ | Set-Content "$WorkingDir/host/Mediator.cs" -Encoding UTF8
+[GenerateRequestJsonPolymorphism]
+public partial interface IOutbox;
+
+public readonly record struct Replay(int Value) : IRequest<int>, IOutbox
+{
+    [Handler]
+    public static ValueTask<int> HandleAsync(Replay request, CancellationToken token) => new(request.Value + 1);
+}
+
+[Middleware]
+public sealed class Audit<TRequest, TResponse> where TRequest : struct, IOutbox
+{
+    public static int Calls { get; private set; }
+    public static void Before(in TRequest request) => Calls++;
+}
+
+[JsonSerializable(typeof(IOutbox), GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSerializable(typeof(Replay))]
+public partial class SmokeJson : JsonSerializerContext;
+"@ | Set-Content "$WorkingDir/host/Outbox.cs" -Encoding UTF8
 
 $previousPackages = $env:NUGET_PACKAGES
 $env:NUGET_PACKAGES = Join-Path $WorkingDir ('pkg-' + [IO.Path]::GetRandomFileName())
@@ -154,58 +175,67 @@ try {
     if ($output -notcontains "RESULT 42") { throw "unexpected smoke output: $output" }
 
     $runtimeFiles = Get-ChildItem "$WorkingDir/host/bin/Release/net10.0/" -Recurse | Select-Object -ExpandProperty Name
-    foreach ($banned in @("Microsoft.CodeAnalysis", "MessagePipe")) {
+    foreach ($banned in @("Microsoft.CodeAnalysis", "MessagePipe", "Zendiator.SourceGenerator", "Zendiator.CodeFixes")) {
         if ($runtimeFiles -like "*$banned*") { throw "banned runtime asset found: $banned" }
     }
     $deps = Get-Content "$WorkingDir/host/bin/Release/net10.0/host.deps.json" -Raw
-    foreach ($banned in @("CodeAnalysis", "MessagePipe")) {
+    foreach ($banned in @("CodeAnalysis", "MessagePipe", "Zendiator.SourceGenerator", "Zendiator.CodeFixes")) {
         if ($deps -match $banned) { throw "banned entry in deps.json: $banned" }
     }
 
-    # The package must load the lifetime analyzer as well as the generator.
-    $misuse = "$WorkingDir/host/LifetimeMisuse.cs"
+    $misuse = "$WorkingDir/host/AnalyzerMisuse.cs"
     @"
-using System;
 using Microsoft.Extensions.DependencyInjection;
-using Smoke.Contracts;
+using Zendiator;
+#if DECLARATIONS
+using Zendiator.DependencyInjection;
+#endif
 
 namespace Smoke.Host;
 
-public static class LifetimeMisuse
+public readonly record struct Missing(int Value) : IRequest<int>;
+
+public sealed class Unmarked : IRequestHandler<Missing, int>
 {
-    public static bool Disposable(IZendiator mediator) => mediator is IDisposable;
+    public ValueTask<int> HandleAsync(Missing request, CancellationToken token) => new(request.Value);
+}
 
-    public static IZendiator Escape(IServiceProvider provider)
-    {
-        using var scope = provider.CreateScope();
-        return scope.ServiceProvider.GetRequiredService<IZendiator>();
-    }
-
-    public static async Task<int> SendAfterDispose(IServiceProvider provider)
-    {
-        var scope = provider.CreateScope();
-        var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        scope.Dispose();
-        return await mediator.SendAsync(new Ping(21));
-    }
+[ZendiatorComposition]
+public sealed class Broken
+{
+#if DECLARATIONS
+    public static void Register(IServiceCollection services) => services.AddZendiator<Broken>(c => c.AddHandler<Unmarked>());
+#else
+    public static ValueTask<int> Send(IZendiator mediator) => mediator.SendAsync(new Missing(0));
+#endif
 }
 "@ | Set-Content $misuse -Encoding UTF8
     try {
-        $diagnostics = dotnet build "$WorkingDir/host/host.csproj" -c Release --no-restore -p:TreatWarningsAsErrors=false -v minimal 2>&1 | Out-String
-        if ($LASTEXITCODE -ne 0) { throw "analyzer smoke build failed: $diagnostics" }
-        foreach ($id in @("ZEN0021", "ZEN0022", "ZEN0023")) {
-            if ($diagnostics -notmatch $id) { throw "package analyzer did not report $id`: $diagnostics" }
+        foreach ($scenario in 'DECLARATIONS', 'CALL') {
+            $diagnostics = dotnet build "$WorkingDir/host/host.csproj" -c Release --no-restore -v minimal "-p:DefineConstants=$scenario" 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0) { throw "Invalid $scenario configuration compiled successfully." }
+            $expected = if ($scenario -eq 'CALL') { 'ZEN2001' } else { 'ZEN0035','ZEN2002' }
+            foreach ($id in $expected) {
+                if ($diagnostics -notmatch "AnalyzerMisuse\.cs.*\b$id\b") { throw "Missing $id in analyzer output. $diagnostics" }
+            }
         }
-        Write-Host "Package analyzer warnings passed (ZEN0021-ZEN0023)."
+        Write-Host "Package analyzer diagnostics passed (ZEN0035, ZEN2001, ZEN2002)."
     }
     finally {
         Remove-Item -LiteralPath $misuse -Force
     }
 
     if ($Aot) {
-        dotnet publish "$WorkingDir/host/host.csproj" -c Release -r win-x64 -p:PublishAot=true --self-contained -v minimal
+        $rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+        $nativeFlags = @()
+        if ($IsWindows) {
+            . "$PSScriptRoot/Initialize-NativeToolchain.ps1"
+            $nativeFlags += '-p:IlcUseEnvironmentalTools=true'
+        }
+        dotnet publish "$WorkingDir/host/host.csproj" -c Release -r $rid -p:PublishAot=true --self-contained --disable-build-servers @nativeFlags `
+            "-p:RestoreConfigFile=$WorkingDir/NuGet.Config" -o "$WorkingDir/native" -v minimal
         if ($LASTEXITCODE -ne 0) { throw "AOT publish failed" }
-        $native = "$WorkingDir/host/bin/Release/net10.0/win-x64/publish/host.exe"
+        $native = if ($IsWindows) { "$WorkingDir/native/host.exe" } else { "$WorkingDir/native/host" }
         $nativeOutput = & $native
         if ($LASTEXITCODE -ne 0) { throw "AOT run failed" }
         if ($nativeOutput -notcontains "RESULT 42") { throw "unexpected AOT output: $nativeOutput" }
@@ -216,7 +246,11 @@ public static class LifetimeMisuse
 }
 finally {
     $env:NUGET_PACKAGES = $previousPackages
-    if (($env:SMOKE_KEEP -ne "1") -and (Test-Path $WorkingDir)) {
-        Remove-Item -Recurse -Force $WorkingDir
+    if ($env:SMOKE_KEEP -ne "1" -and (Test-Path -LiteralPath $WorkingDir)) {
+        $owned = Get-Item -LiteralPath $WorkingDir
+        if ($owned.FullName -cne $WorkingDir -or $owned.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Unexpected scratch path $WorkingDir"
+        }
+        Remove-Item -LiteralPath $owned.FullName -Recurse -Force
     }
 }

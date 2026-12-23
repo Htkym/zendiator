@@ -3,6 +3,8 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
+[Handler(Lifetime = ServiceLifetime.Scoped)]
+[UseMiddleware<TokBehavior>]
 public sealed class TokHandler : IRequestHandler<TokReq, CancellationToken>
 {
     public static int FactoryCalls;

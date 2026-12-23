@@ -17,9 +17,9 @@ public sealed partial class GeneratorTests
     {
         var source = PooledProducerWithPartialHelper(kind, implementation);
         var input = SyncCompilation(source, "UnsafePartialProducer");
-        Assert.Empty(input.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(input.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
 
-        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(input, out _, out var diagnostics);
+        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(input, out _, out var diagnostics, TestContext.Current.CancellationToken);
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("ZEN0040", diagnostic.Id);
@@ -36,16 +36,16 @@ public sealed partial class GeneratorTests
     {
         var source = PooledProducerWithPartialHelper(kind, "return Publish();");
         var input = SyncCompilation(source, "SafePartialProducer");
-        Assert.Empty(input.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(input.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
 
-        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(input, out var output, out var diagnostics);
+        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(input, out var output, out var diagnostics, TestContext.Current.CancellationToken);
 
         Assert.Empty(diagnostics);
-        Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Contains(driver.GetRunResult().GeneratedTrees,
             tree => tree.ToString().Contains("PoolingAsyncValueTaskMethodBuilder", StringComparison.Ordinal));
         using var bytes = new MemoryStream();
-        var emit = output.Emit(bytes);
+        var emit = output.Emit(bytes, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(emit.Success, string.Join("\n", emit.Diagnostics));
         bytes.Position = 0;
         var load = new AssemblyLoadContext("SafePartialProducer", isCollectible: true);
@@ -87,9 +87,9 @@ public sealed partial class GeneratorTests
                 """, StringComparison.Ordinal);
         }
         var input = SyncCompilation(source, "PartialHelperCycle");
-        Assert.Empty(input.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(input.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
 
-        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(input, out _, out var diagnostics);
+        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(input, out _, out var diagnostics, TestContext.Current.CancellationToken);
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("ZEN0040", diagnostic.Id);

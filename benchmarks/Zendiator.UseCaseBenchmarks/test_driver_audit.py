@@ -25,8 +25,11 @@ from interleaved_plan import identity, library, make_plan, normalize_case, verif
 class RuntimeSelectionContracts(unittest.TestCase):
     def test_runtime_selects_pinned_sdk_and_roll_forward_environment(self):
         for flags, runtime, sdk in (
-                ([], "10.0.14", "10.0.404"),
+                ([], "11.0.0", "11.0.100"),
+                (["--runtime", "10.0.14"], "10.0.14", "10.0.404"),
+                (["--runtime", "10.0.16"], "10.0.16", "11.0.100"),
                 (["--runtime", "11.0.0"], "11.0.0", "11.0.100"),
+                (["--runtime", "11.0.1"], "11.0.1", "11.0.101"),
                 (["--runtime", "11.0.0", "--expect-sdk", "11.0.101"], "11.0.0", "11.0.101")):
             with self.subTest(flags=flags), patch.dict(os.environ, RUNTIMEFRAMEWORKVERSION="10.0.15",
                                                        ZENDIATORBENCHMARKRUNTIME="10.0.15",
@@ -39,6 +42,14 @@ class RuntimeSelectionContracts(unittest.TestCase):
                 self.assertNotIn("runtimeframeworkversion", {name.casefold() for name in env})
                 self.assertEqual([name for name in env if name.casefold() == "zendiatorbenchmarkruntime"],
                                  ["ZendiatorBenchmarkRuntime"])
+
+    def test_processor_selection_is_explicit_per_paired_run(self):
+        with patch.dict(os.environ, ZendiatorBenchmarkAffinity="3"):
+            self.assertNotIn("ZendiatorBenchmarkAffinity", driver.measurement_env("11.0.1"))
+        flags = ["--output", "unused", "--affinity", "0xf"]
+        self.assertEqual(15, driver.parse_args([*flags, "--paired"]).affinity)
+        with patch("sys.stderr"), self.assertRaises(SystemExit):
+            driver.parse_args(flags)
 
     def test_net11_suite_binds_the_product_target_resolved_by_restore(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -53,6 +64,25 @@ class RuntimeSelectionContracts(unittest.TestCase):
                     paths = driver.build_paths(project, "net11.0")
                     self.assertEqual(paths["runtimeSha256"], repo / f"src/Zendiator/bin/Release/net{version}/Zendiator.dll")
                     self.assertEqual(paths["benchmarkSha256"].parent, project / "bin/Release/net11.0")
+
+
+class PairedRunContracts(unittest.TestCase):
+    def test_measurements_exclude_warmup_and_require_matching_operation_counts(self):
+        lines = ["// Job: Paired(Server=False, IterationCount=12, IterationTime=125ms, LaunchCount=1, WarmupCount=10)"]
+        for stage, count, total in (("Warmup", 10, 800), ("Actual", 12, 220), ("Result", 11, 140)):
+            lines.extend(f"Workload{stage} {i}: 10 op, {total}.00 ns, {total/10} ns/op" for i in range(1, count + 1))
+        lines.extend(["// GC:  0 0 0 160 10", "// AfterAll"])
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "run.log"
+            log.write_text("\n".join(lines))
+            row = driver.paired_metrics(log, "Typed")
+            self.assertEqual((row["meanNs"], row["allocatedBytes"]), (14, 16))
+            with self.assertRaisesRegex(ValueError, "Fresh scope"):
+                driver.paired_metrics(log, "FirstSend")
+            for edit in (lines[1:], lines[:-1], lines[:11] + lines[12:], [*lines[:-2], "// GC:  0 0 0 160 11", lines[-1]]):
+                log.write_text("\n".join(edit))
+                with self.assertRaises(ValueError):
+                    driver.paired_metrics(log, "Typed")
 
 
 class ProjectPlanContracts(unittest.TestCase):
@@ -193,12 +223,12 @@ class ArtifactContracts(unittest.TestCase):
             original = b"Shared, Version=1.0.0.0; payload=baseline"
             changed = b"Shared, Version=1.0.0.0; payload=changed"
             for suite, project in projects.items():
-                root = project / "bin/Release/net10.0"
+                root = project / "bin/Release/net11.0"
                 root.mkdir(parents=True)
                 common.append(root / "Shared.dll")
                 common[-1].write_bytes(original)
                 (root / (suite + ".dll")).write_bytes(suite.encode())
-                nested = root / "generated/bin/Release/net10.0"
+                nested = root / "generated/bin/Release/net11.0"
                 nested.mkdir(parents=True)
                 (nested / "Shared.dll").write_bytes(suite.encode())
             session = {}

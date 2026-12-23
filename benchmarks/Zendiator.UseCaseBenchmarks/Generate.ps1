@@ -6,7 +6,7 @@ $lines.Add(@'
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Zendiator.DependencyInjection;
+using Zendiator;
 
 using Zendiator.CompetitiveBenchmarks;
 using DispatchR.Extensions;
@@ -20,6 +20,8 @@ using I = Immediate.Handlers.Shared;
 [assembly: I.ImmediateAssemblyIdentifier("Competitive")]
 namespace Competitive;
 '@)
+$streamBody = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Work.cs')), '(?ms)public static async IAsyncEnumerable<int> Stream\([^)]*\)\s*\{\r?\n(.*?)^    \}').Groups[1].Value
+if (!$streamBody) { throw 'Work.Stream body was not found' }
 foreach ($b in 0,1,3,5) {
     $marker = if ($b -eq 0) {'IWork'} else {"ILevel$b"}
     $lines.Add(@"
@@ -29,7 +31,7 @@ public sealed record Stream$b(int Count, bool Asynchronous, Probe? Probe = null)
 public sealed class MPing$b : M.IRequestHandler<Ping$b,int> { public Task<int> Handle(Ping$b r,CancellationToken t) => Task.FromResult(Work.Handle(r.Value,r.Probe,t)); }
 public sealed class GPing$b : G.IRequestHandler<Ping$b,int> { public ValueTask<int> Handle(Ping$b r,CancellationToken t) => new(Work.Handle(r.Value,r.Probe,t)); }
 public sealed class DPing$b : D.IRequestHandler<Ping$b,ValueTask<int>> { public ValueTask<int> Handle(Ping$b r,CancellationToken t) => new(Work.Handle(r.Value,r.Probe,t)); }
-[Z.Handler] public sealed class ZStream$b : Z.IStreamSourceHandler<Stream$b,int,WorkStreamCursor> { public ValueTask<WorkStreamCursor> OpenAsync(Stream$b r,CancellationToken t) => new(new WorkStreamCursor(r.Count,r.Asynchronous,r.Probe,t)); }
+$(Get-StreamHandler "Stream$b")
 public sealed class MStream$b : M.IStreamRequestHandler<Stream$b,int> { public IAsyncEnumerable<int> Handle(Stream$b r,CancellationToken t) => Work.Stream(r.Count,r.Asynchronous,r.Probe,t); }
 public sealed class GStream$b : G.IStreamRequestHandler<Stream$b,int> { public IAsyncEnumerable<int> Handle(Stream$b r,CancellationToken t) => Work.Stream(r.Count,r.Asynchronous,r.Probe,t); }
 public sealed class DStream$b : DS.IStreamRequestHandler<Stream$b,int> { public IAsyncEnumerable<int> Handle(Stream$b r,CancellationToken t) => Work.Stream(r.Count,r.Asynchronous,r.Probe,t); }
@@ -53,10 +55,6 @@ public static partial class IStream$b { private static IAsyncEnumerable<int> Han
 }
 foreach ($i in 1..5) {
     $lines.Add(@"
-public sealed class ZBehavior$i<T,R> : Z.IPipelineBehavior<T,R> where T : Z.IRequest<R>, ILevel$i
-{ public ValueTask<R> HandleAsync<TNext>(T r,TNext next,CancellationToken t) where TNext:struct,Z.IRequestContinuation<T,R> { Work.Enter(r,$i); return next.InvokeAsync(r,t); } }
-public sealed class ZSBehavior$i<T,R> : Z.IStreamMiddleware<T,R> where T : Z.IStreamRequest<R>, ILevel$i
-{ public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r,TNext next,CancellationToken t) where TNext:struct,Z.IStreamUpstream<T,R> { Work.Enter(r,$i); return next.OpenAsync(r,t); } }
 public sealed class MBehavior$i<T,R> : M.IPipelineBehavior<T,R> where T : notnull,IWork
 { public Task<R> Handle(T r,M.RequestHandlerDelegate<R> next,CancellationToken t) { Work.Enter(r,$i); return next(t); } }
 public sealed class MSBehavior$i<T,R> : M.IStreamPipelineBehavior<T,R> where T : notnull,IWork
@@ -90,21 +88,21 @@ public static class Registration
         {
             case "Zendiator":
                 if (lifetime is not ("Default" or "Scoped"))
-                    throw new NotSupportedException("The canonical comparison composition uses a Scoped mediator.");
+                    throw new NotSupportedException("This composition supports automatic and scoped lifetimes.");
                 s.AddZendiator<App>(c => {
+                    c.Lifetime = lifetime == "Scoped" ? ServiceLifetime.Scoped : null;
 '@)
 foreach($family in 'Ping','Void') {
     foreach($b in 0,1,3,5) {
-        $request = "$family$b"
-        $handler = "Z$family$b"
-        $lines.Add("                    c.Handlers<$request>(Z.DispatchFamily.SendAsync,typeof($handler));")
-        $stages = if($b) { ((1..$b | ForEach-Object {"Z.Stage.Hook<CanonicalBefore$_<$request>>()"}) -join ',') } else { '' }
-        $lines.Add("                    c.Pipeline<$request>(Z.DispatchFamily.SendAsync$(if($stages){','+$stages}));")
+        $lines.Add("                    c.AddHandler<Z$family$b>();")
     }
 }
+foreach($i in 1..5) {
+    $lines.Add("                    c.UseMiddleware<CanonicalBefore$i>(when: static r => r.IsAssignableTo<ILevel$i>());")
+}
 $lines.Add(@'
-                    c.Handlers<ClosedGeneric<int>>(Z.DispatchFamily.SendAsync,typeof(ZClosed));
-                    c.Handlers(typeof(OpenGeneric<>),Z.DispatchFamily.SendAsync,typeof(ZOpen<>));
+                    c.AddHandler<ZClosed>();
+                    c.AddHandler<ZOpen<int>>();
                 });
                 break;
             case "MediatRHistorical":
@@ -162,18 +160,42 @@ public static class StreamRegistration
         s.AddZendiator<BenchmarkStreams>(c => {
 '@)
 foreach($b in 0,1,3,5) {
-    $lines.Add("c.Handlers<Stream$b>(Z.DispatchFamily.Stream,typeof(ZStream$b));")
-    $stages=if($b){(($b..1 | ForEach-Object {"Z.Stage.Wrapper<ZSBehavior$_<Stream$b,int>>()"}) -join ',')}else{''}
-    $lines.Add("c.Pipeline<Stream$b>(Z.DispatchFamily.Stream$(if($stages){','+$stages}));")
+    $lines.Add("            c.AddHandler<ZStream$b>();")
 }
 foreach($b in $RelayDepths) {
-    $lines.Add("c.Handlers<Relay$b>(Z.DispatchFamily.Stream,typeof(ZRelay$b));")
-    $stages=(($b..1 | ForEach-Object {"Z.Stage.Wrapper<ZRBehavior$_<Relay$b,int>>()"}) -join ',')
-    $lines.Add("c.Pipeline<Relay$b>(Z.DispatchFamily.Stream,$stages);")
+    $lines.Add("            c.AddHandler<ZRelay$b>();")
+}
+foreach($i in 1..5) {
+    $lines.Add("            c.UseMiddleware<CanonicalBefore$i>(when: static r => r.IsAssignableTo<ILevel$i>());")
+    $lines.Add("            c.UseMiddleware<RelayBefore$i>(when: static r => r.IsAssignableTo<IRelayLevel$i>());")
 }
 $lines.Add(@'
         });
         return s.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+    }
+}
+
+[Z.ZendiatorComposition("notifications")] public sealed class Notifications;
+public static class NotificationRegistration
+{
+    public static ServiceProvider Create()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddZendiator<Notifications>(c =>
+        {
+            c.Lifetime = ServiceLifetime.Scoped;
+            c.AddNotification<Notice0>();
+'@)
+foreach ($n in 1,4,16) {
+    foreach ($i in 1..$n) {
+        $lines.Add("            c.AddHandler<ZNotice${n}_$i>();")
+    }
+}
+$lines.Add(@'
+        });
+        RegistrationAudit.Record(services, "Zendiator", "Default", "before-notification-provider");
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
 }
 '@)
@@ -314,6 +336,21 @@ $(if($lib -eq 'Zendiator'){'        await Correctness.TypedStream("Zendiator",'+
     finally { stream.Cleanup(); }
 }
 "@)
+        if($b -eq 5) {
+            $lines.Add(@"
+foreach (var asynchronous in new[] { false, true })
+{
+    var full = new ${lib}Stream5 { Count = 1024, Asynchronous = asynchronous };
+    full.Setup();
+    try { if (await full.Full() != 523776) throw new InvalidOperationException("$lib full stream sum"); }
+    finally { full.Cleanup(); }
+    var early = new ${lib}Stream5 { Count = 16, Asynchronous = asynchronous };
+    early.Setup();
+    try { if (await early.EarlyBreak() != 0) throw new InvalidOperationException("$lib early stream result"); }
+    finally { early.Cleanup(); }
+}
+"@)
+        }
     }
 }
 Add-ExtraGate

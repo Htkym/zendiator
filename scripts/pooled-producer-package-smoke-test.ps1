@@ -4,10 +4,9 @@
 .DESCRIPTION
   Uses a PackageReference-only C# 14 consumer and the package's interceptor props.
   Checks emitted pooled helper/interceptor source, checksum, cleanup, exception
-  identity and cancellation. The generator tests cover guaranteed-pending and
-  execution-context contracts; this is a package/deployment smoke, not a benchmark.
+  identity and cancellation.
 .PARAMETER Aot
-  Also publish and run win-x64 Native AOT. Requires the Windows C++ toolchain.
+  Also publish and run a Native AOT binary for the current host.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$PackageVersion,
@@ -18,9 +17,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$feed = (Resolve-Path $PackagesDir).Path
+$feed = (Resolve-Path -LiteralPath $PackagesDir).Path
+$rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+$originalPath = $env:Path
 $escapedVersion = [System.Security.SecurityElement]::Escape($PackageVersion)
-New-Item -ItemType Directory -Path $WorkingDir, $OutDir -Force | Out-Null
+if (Test-Path -LiteralPath $WorkingDir) { $WorkingDir = Join-Path $WorkingDir ([Guid]::NewGuid().ToString('N')) }
+$owned = New-Item -ItemType Directory -Path $WorkingDir
+New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 $WorkingDir = (Resolve-Path $WorkingDir).Path
 $project = Join-Path $WorkingDir 'PooledProducerSmoke.csproj'
@@ -44,7 +47,7 @@ $config = Join-Path $WorkingDir 'NuGet.Config'
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Zendiator" Version="$escapedVersion" />
+    <PackageReference Include="Zendiator" Version="[$escapedVersion]" />
   </ItemGroup>
 </Project>
 "@ | Set-Content $project -Encoding UTF8
@@ -123,7 +126,6 @@ if (canceled.Items != 0 || canceled.Disposals != 1)
 
 Console.WriteLine("POOLED-PRODUCER ALL-OK " + (expectNative ? "native" : "managed"));
 
-// Same token/Yield/Publish/Finish shape as the representative WorkStreamCursor.
 public sealed partial class SmokeCursor(int count, bool asynchronous, CancellationToken token, Exception? failure)
     : IAsyncEnumerator<int>
 {
@@ -227,7 +229,7 @@ $env:NUGET_PACKAGES = Join-Path $WorkingDir ('pkg-' + [IO.Path]::GetRandomFileNa
 try {
     $sdk = dotnet --version
     if ($LASTEXITCODE -ne 0) { throw 'Could not determine the .NET SDK version.' }
-    "feed=$feed`nversion=$PackageVersion`nsdk=$sdk`nlang=14.0`naot=$Aot`nrid=win-x64" |
+    "feed=$feed`nversion=$PackageVersion`nsdk=$sdk`nlang=14.0`naot=$Aot`nrid=$rid" |
         Set-Content (Join-Path $OutDir 'env.txt') -Encoding UTF8
 
     dotnet build $project -c Release --configfile $config -p:CompilerGeneratedFilesOutputPath=obj/generated/managed -v minimal 2>&1 |
@@ -241,12 +243,18 @@ try {
     }
 
     if ($Aot) {
-        dotnet publish $project -c Release -r win-x64 -p:PublishAot=true --self-contained --configfile $config `
+        $nativeProperties = @()
+        if ($IsWindows) {
+            . "$PSScriptRoot/Initialize-NativeToolchain.ps1"
+            $nativeProperties += '-p:IlcUseEnvironmentalTools=true'
+        }
+        dotnet publish $project -c Release -r $rid -p:PublishAot=true --self-contained --disable-build-servers --configfile $config @nativeProperties `
             -p:CompilerGeneratedFilesOutputPath=obj/generated/native -o (Join-Path $WorkingDir 'native') -v minimal 2>&1 |
             Tee-Object (Join-Path $OutDir 'native-publish.log')
         if ($LASTEXITCODE -ne 0) { throw 'Pooled producer Native AOT publish failed.' }
         Assert-GeneratedProducer 'native'
-        $nativeOutput = @(& (Join-Path $WorkingDir 'native/PooledProducerSmoke.exe') --expect-native 2>&1 |
+        $executable = if ($IsWindows) { 'PooledProducerSmoke.exe' } else { 'PooledProducerSmoke' }
+        $nativeOutput = @(& (Join-Path $WorkingDir "native/$executable") --expect-native 2>&1 |
             Tee-Object (Join-Path $OutDir 'native-run.log'))
         if ($LASTEXITCODE -ne 0 -or $nativeOutput -notcontains 'POOLED-PRODUCER ALL-OK native') {
             throw 'Pooled producer Native AOT smoke failed.'
@@ -256,7 +264,8 @@ try {
 }
 finally {
     $env:NUGET_PACKAGES = $previousPackages
-    if (($env:SMOKE_KEEP -ne '1') -and (Test-Path $WorkingDir)) {
-        Remove-Item -Recurse -Force $WorkingDir
+    if ($IsWindows) { $env:Path = $originalPath }
+    if ($env:SMOKE_KEEP -ne '1' -and (Test-Path -LiteralPath $WorkingDir) -and (Resolve-Path -LiteralPath $WorkingDir).Path -eq $owned.FullName) {
+        Remove-Item -LiteralPath $owned.FullName -Recurse -Force
     }
 }

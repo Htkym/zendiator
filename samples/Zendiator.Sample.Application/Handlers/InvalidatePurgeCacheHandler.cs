@@ -5,6 +5,7 @@ namespace Zendiator.Sample.Application;
 
 /// <summary>Invalidates caches first when a household is purged.</summary>
 [HandlerOrder(Order = -1)]
+[Handler]
 public sealed class InvalidatePurgeCacheHandler(ILogger<InvalidatePurgeCacheHandler> logger) : INotificationHandler<HouseholdPurged>
 {
     public ValueTask HandleAsync(HouseholdPurged notification, CancellationToken cancellationToken)

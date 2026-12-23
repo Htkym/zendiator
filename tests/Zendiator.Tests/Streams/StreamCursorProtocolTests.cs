@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks.Sources;
 using global::Zendiator;
-using global::Zendiator.DependencyInjection;
+using global::Zendiator.Streaming;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using StreamMediator = global::Zendiator.Tests.NativeStreams.Generated.StreamComposition.IZendiator;
@@ -18,17 +18,17 @@ public sealed class StreamCursorProtocolTests
         probe.Ambient.Value = "http-request";
         await using var provider = Services(probe).BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
-        var stream = scope.ServiceProvider.GetRequiredService<StreamMediator>().StreamAsync(new StreamRequest(3));
+        var stream = scope.ServiceProvider.GetRequiredService<StreamMediator>().StreamAsync(new StreamRequest(3), TestToken);
         Assert.IsAssignableFrom<IAsyncEnumerable<int>>(stream);
         Assert.Equal(0, probe.Opened);
         using var output = new MemoryStream();
         var options = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.WriteAsString };
-        var serialization = JsonSerializer.SerializeAsync<IAsyncEnumerable<int>>(output, stream, options);
-        await probe.OpenStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var serialization = JsonSerializer.SerializeAsync<IAsyncEnumerable<int>>(output, stream, options, TestToken);
+        await probe.OpenStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestToken);
         Assert.False(serialization.IsCompleted);
         Assert.Equal(0, probe.Moves);
         await CompleteOutsideRequestContext(() => probe.Open.Complete(new NativeCursor(probe, 3, probe.Token)));
-        await probe.MiddleStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await probe.MiddleStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestToken);
         Assert.False(serialization.IsCompleted);
         Assert.Equal(2, probe.Moves);
         await CompleteOutsideRequestContext(() => probe.Read.Complete(true));
@@ -51,15 +51,14 @@ public sealed class StreamCursorProtocolTests
         var scope = provider.CreateAsyncScope();
         try
         {
-            var stream = scope.ServiceProvider.GetRequiredService<StreamMediator>().StreamAsync(new StreamRequest(3));
-            var abandoned = stream.GetAsyncEnumerator();
+            var stream = scope.ServiceProvider.GetRequiredService<StreamMediator>().StreamAsync(new StreamRequest(3), TestToken);
+            var abandoned = stream.GetAsyncEnumerator(TestToken);
             await abandoned.DisposeAsync();
             Assert.Equal(0, probe.HandlerConstructions);
             Assert.Equal(0, probe.Opened);
             using var cancellation = new CancellationTokenSource();
             await using var first = stream.GetAsyncEnumerator(cancellation.Token);
-            await using var second = stream.GetAsyncEnumerator();
-            Assert.NotSame(first, second);
+            await using var second = stream.GetAsyncEnumerator(TestToken);
             Assert.True(await first.MoveNextAsync());
             Assert.True(await second.MoveNextAsync());
             Assert.Equal(0, first.Current);
@@ -86,7 +85,7 @@ public sealed class StreamCursorProtocolTests
         await using var provider = Services(probe).BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var cursor = scope.ServiceProvider.GetRequiredService<StreamMediator>()
-            .StreamAsync(new StreamRequest(3)).GetAsyncEnumerator();
+            .StreamAsync(new StreamRequest(3), TestToken).GetAsyncEnumerator(TestToken);
         Assert.Throws<InvalidOperationException>(() => cursor.Current);
         Assert.True(await cursor.MoveNextAsync());
         Assert.Equal(0, cursor.Current);
@@ -105,7 +104,7 @@ public sealed class StreamCursorProtocolTests
         Assert.False(disposal.IsCompleted);
         Assert.Throws<InvalidOperationException>(() => cursor.Current);
         var repeated = cursor.DisposeAsync().AsTask();
-        Assert.Same(disposal, repeated);
+        Assert.False(repeated.IsCompleted);
         probe.Disposal.SetResult();
         await disposal;
         await repeated;
@@ -116,30 +115,33 @@ public sealed class StreamCursorProtocolTests
     }
 
     [Fact]
-    public async Task Completed_move_state_stays_guarded_until_the_whole_returned_operation_completes()
+    public async Task Completed_move_stays_guarded_until_the_result_is_consumed()
     {
         await CheckPublication(true);
         await CheckPublication(false);
 
         static async Task CheckPublication(bool hasValue)
         {
-            var cursor = new DelayedPublicationCursor(hasValue);
+            var source = new OnceSource<bool>();
+            var cursor = new ProtocolCursor(default) { Publication = source };
             var pending = cursor.MoveNextAsync();
-            Assert.True(cursor.CoreCompleted);
             Assert.False(pending.IsCompleted);
-            Assert.False(cursor.CanReopen);
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            pending.GetAwaiter().OnCompleted(ready.SetResult);
+            source.Complete(hasValue);
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(pending.IsCompleted);
             Assert.Throws<InvalidOperationException>(() => cursor.Current);
             Assert.Throws<InvalidOperationException>(() => { _ = cursor.MoveNextAsync(); });
             Assert.Throws<InvalidOperationException>(() => { _ = cursor.DisposeAsync(); });
             Assert.Equal(hasValue ? 0 : 1, cursor.Disposals);
 
-            cursor.Publication.Complete(hasValue);
             Assert.Equal(hasValue, await pending);
-            Assert.Equal(1, cursor.Publication.Consumptions);
+            Assert.Equal(1, source.Consumptions);
             if (hasValue)
                 Assert.Equal(7, cursor.Current);
             else
-                Assert.True(cursor.CanReopen);
+                Assert.False(await cursor.MoveNextAsync());
             await cursor.DisposeAsync();
             Assert.Equal(1, cursor.Disposals);
             Assert.False(await cursor.MoveNextAsync());
@@ -147,34 +149,31 @@ public sealed class StreamCursorProtocolTests
     }
 
     [Fact]
-    public async Task Reserved_owner_binds_one_enumeration_and_cold_disposal_never_acquires()
+    public async Task Retired_leases_cannot_move_dispose_or_cancel_the_next_enumeration()
     {
         using var api = new CancellationTokenSource();
         using var enumeration = new CancellationTokenSource();
         using var other = new CancellationTokenSource();
-        var cursor = new ProtocolCursor(api.Token, reserveFirstEnumeration: true);
-        Assert.Equal(api.Token, cursor.ApiToken);
-        Assert.Equal(default, cursor.CancellationToken);
-        Assert.Throws<InvalidOperationException>(() => { _ = cursor.MoveNextAsync(); });
+        var abandoned = new ProtocolCursor(api.Token, other.Token);
+        await abandoned.DisposeAsync();
+        await abandoned.DisposeAsync();
+        Assert.Equal(0, abandoned.Disposals);
+        Assert.Equal(CancellationToken.None, abandoned.CancellationToken);
+
+        var cursor = new ProtocolCursor(api.Token, enumeration.Token);
+        Assert.Equal(CancellationToken.None, cursor.CancellationToken);
         Assert.Throws<InvalidOperationException>(() => cursor.Current);
-        Assert.True(cursor.Claim(enumeration.Token));
-        Assert.Equal(default, cursor.CancellationToken);
-        Assert.False(cursor.Claim(other.Token));
         Assert.True(await cursor.MoveNextAsync());
         other.Cancel();
+        Assert.False(await abandoned.MoveNextAsync());
+        await abandoned.DisposeAsync();
         Assert.False(cursor.CancellationToken.IsCancellationRequested);
+        Assert.True(await cursor.MoveNextAsync());
         enumeration.Cancel();
         Assert.True(cursor.CancellationToken.IsCancellationRequested);
         await cursor.DisposeAsync();
         Assert.Equal(1, cursor.Disposals);
-
-        var abandoned = new ProtocolCursor(api.Token, reserveFirstEnumeration: true);
-        await abandoned.DisposeAsync();
-        await abandoned.DisposeAsync();
-        Assert.False(abandoned.Claim(enumeration.Token));
-        Assert.False(await abandoned.MoveNextAsync());
-        Assert.Equal(0, abandoned.Disposals);
-        Assert.Equal(default, abandoned.CancellationToken);
+        Assert.False(await cursor.MoveNextAsync());
     }
 
     [Theory]
@@ -264,11 +263,10 @@ public sealed class StreamCursorProtocolTests
         };
         Assert.True(await cursor.MoveNextAsync());
         var disposal = cursor.DisposeAsync().AsTask();
-        Assert.Same(joined, disposal);
+        Assert.NotNull(joined);
         Assert.Same(failure, await Assert.ThrowsAsync<ArithmeticException>(() => disposal));
-        var repeated = cursor.DisposeAsync().AsTask();
-        Assert.Same(disposal, repeated);
-        Assert.Same(failure, await Assert.ThrowsAsync<ArithmeticException>(() => repeated));
+        Assert.Same(failure, await Assert.ThrowsAsync<ArithmeticException>(() => joined));
+        await cursor.DisposeAsync();
         Assert.Equal(1, cursor.Disposals);
         Assert.False(await cursor.MoveNextAsync());
         Assert.Throws<InvalidOperationException>(() => cursor.Current);
@@ -296,12 +294,11 @@ public sealed class StreamCursorProtocolTests
         {
             Assert.True(race.SignalAndWait(timeout));
             await cursor.DisposeAsync();
-            Assert.False(cursor.HasPending);
             Assert.False(await cursor.MoveNextAsync());
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-        var disposals = await Task.WhenAll(closer, joiner).WaitAsync(timeout);
-        await Task.WhenAll(disposals).WaitAsync(timeout);
+        var disposals = await Task.WhenAll(closer, joiner).WaitAsync(timeout, TestToken);
+        await Task.WhenAll(disposals).WaitAsync(timeout, TestToken);
         await cursor.DisposeAsync();
         Assert.Equal(1, cleanup.Consumptions);
         Assert.Equal(1, cursor.Disposals);
@@ -320,13 +317,13 @@ public sealed class StreamCursorProtocolTests
         var linkedToken = cursor.CancellationToken;
         var disposal = cursor.DisposeAsync().AsTask();
         Assert.False(disposal.IsCompleted);
-        Assert.Same(disposal, cursor.DisposeAsync().AsTask());
-        Assert.True(cursor.HasPending);
+        var joined = cursor.DisposeAsync().AsTask();
+        Assert.False(joined.IsCompleted);
         api.Cancel();
         Assert.True(linkedToken.IsCancellationRequested);
         cleanup.Complete();
         await disposal;
-        Assert.False(cursor.HasPending);
+        await joined;
         await cursor.DisposeAsync();
         Assert.Equal(1, cleanup.Consumptions);
         Assert.Equal(1, cursor.Disposals);
@@ -367,7 +364,7 @@ public sealed class StreamCursorProtocolTests
         {
             var stream = scope.ServiceProvider.GetRequiredService<StreamMediator>().StreamAsync(new StreamRequest(5), cancellation.Token);
             var serialization = JsonSerializer.SerializeAsync<IAsyncEnumerable<int>>(output, stream, cancellationToken: cancellation.Token);
-            await cancellationProbe.MiddleStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await cancellationProbe.MiddleStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestToken);
             cancellation.Cancel();
             cancellationProbe.Read.Complete(true);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await serialization);
@@ -383,12 +380,12 @@ public sealed class StreamCursorProtocolTests
         using var failedOutput = new MemoryStream();
         var options = new JsonSerializerOptions();
         options.Converters.Add(new FailingConverter(failure));
-        var failingStream = failureScope.ServiceProvider.GetRequiredService<StreamMediator>().StreamAsync(new StreamRequest(5));
+        var failingStream = failureScope.ServiceProvider.GetRequiredService<StreamMediator>().StreamAsync(new StreamRequest(5), TestToken);
         Assert.Same(failure, await Assert.ThrowsAsync<FormatException>(async () =>
-            await JsonSerializer.SerializeAsync<IAsyncEnumerable<int>>(failedOutput, failingStream, options)));
+            await JsonSerializer.SerializeAsync<IAsyncEnumerable<int>>(failedOutput, failingStream, options, TestToken)));
         Assert.Equal(2, failureProbe.Moves);
         Assert.Equal(1, failureProbe.SourceDisposals);
-        Assert.Equal(0, failureProbe.MiddlewareFailures);
+        Assert.Null(failureProbe.MiddlewareFailure);
     }
 
     [Fact]
@@ -399,8 +396,8 @@ public sealed class StreamCursorProtocolTests
         await using var scope = provider.CreateAsyncScope();
         using var cancellation = new CancellationTokenSource();
         var sink = new StoppingSink(cancellation);
-        var stream = scope.ServiceProvider.GetRequiredService<StreamMediator>().StreamSource(new StreamRequest(8));
-        await stream.ConsumeAsync(sink, cancellation.Token);
+        var stream = scope.ServiceProvider.GetRequiredService<StreamMediator>().StreamSource(new StreamRequest(8), TestToken);
+        await stream.WithCancellation(cancellation.Token).ConsumeAsync(sink);
         Assert.Equal([0], sink.Items);
         Assert.Equal(1, probe.Opened);
         Assert.Equal(1, probe.Moves);
@@ -420,8 +417,8 @@ public sealed class StreamCursorProtocolTests
         using var terminal = new CancellationTokenSource();
         var sink = new PendingSink();
         var stream = scope.ServiceProvider.GetRequiredService<StreamMediator>().StreamSource(new StreamRequest(4), api.Token);
-        var operation = stream.ConsumeAsync(sink, terminal.Token);
-        await sink.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var operation = stream.WithCancellation(terminal.Token).ConsumeAsync(sink);
+        await sink.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestToken);
         Assert.False(operation.IsCompleted);
         Assert.NotEqual(api.Token, sink.Callback.Token);
         Assert.NotEqual(terminal.Token, sink.Callback.Token);
@@ -444,7 +441,7 @@ public sealed class StreamCursorProtocolTests
         var probe = new StreamProbe { DisposalError = cleanupFails ? cleanupError : null };
         await using var provider = Services(probe).BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
-        var stream = scope.ServiceProvider.GetRequiredService<StreamMediator>().StreamSource(new WrappedStreamRequest(3));
+        var stream = scope.ServiceProvider.GetRequiredService<StreamMediator>().StreamSource(new WrappedStreamRequest(3), TestToken);
         Exception? observed = null;
         try
         {
@@ -457,7 +454,7 @@ public sealed class StreamCursorProtocolTests
         Assert.Same(cleanupFails ? cleanupError : sinkError, observed);
         Assert.Equal(1, probe.Moves);
         Assert.Equal(1, probe.SourceDisposals);
-        Assert.Equal(0, probe.MiddlewareFailures);
+        Assert.Same(cleanupFails ? cleanupError : null, probe.MiddlewareFailure);
         Assert.Equal(0, probe.HandlerDisposals);
     }
 
@@ -467,10 +464,8 @@ public sealed class StreamCursorProtocolTests
         services.AddSingleton(probe);
         services.AddZendiator<StreamComposition>(configuration =>
         {
-            configuration.Handlers<StreamRequest>(DispatchFamily.Stream, typeof(StreamHandler));
-            configuration.Pipeline<StreamRequest>(DispatchFamily.Stream);
-            configuration.Handlers<WrappedStreamRequest>(DispatchFamily.Stream, typeof(StreamHandler));
-            configuration.Pipeline<WrappedStreamRequest>(DispatchFamily.Stream, Stage.Wrapper<ProbeMiddleware>());
+            configuration.AddHandler<StreamHandler>();
+            configuration.UseMiddleware<ProbeMiddleware>();
         });
         return services;
     }
@@ -481,10 +476,16 @@ public sealed class StreamCursorProtocolTests
             return Task.Run(complete);
     }
 
-    private sealed class ProtocolCursor(CancellationToken apiToken, CancellationToken enumerationToken = default,
-        bool reserveFirstEnumeration = false)
-        : global::Zendiator.Streaming.StreamCursorState(apiToken, enumerationToken, reserveFirstEnumeration), IAsyncEnumerator<int>
+    private sealed class ProtocolCursor
     {
+        private readonly PooledStream<ProtocolCursor, int>.Enumerator _cursor;
+
+        public ProtocolCursor(CancellationToken apiToken, CancellationToken enumerationToken = default)
+        {
+            var stream = new PooledStream<ProtocolCursor, int>(this, this, apiToken, Cursor.Rent);
+            _cursor = stream.GetAsyncEnumerator(enumerationToken);
+        }
+
         public Func<ValueTask>? Cleanup
         {
             get; init;
@@ -493,45 +494,42 @@ public sealed class StreamCursorProtocolTests
         {
             get; set;
         }
+        public OnceSource<bool>? Publication
+        {
+            get; init;
+        }
         public int Disposals
         {
             get; private set;
         }
-        public CancellationToken ApiToken => OriginalApiToken;
-        public bool HasPending => HasPendingOperation;
-        public bool Claim(CancellationToken token) => TryClaimFirstEnumeration(token);
-        public int Current
+        public CancellationToken CancellationToken
         {
-            get
-            {
-                ValidateCurrent();
-                return 7;
-            }
+            get; private set;
         }
+        public int Current => _cursor.Current;
+        public ValueTask<bool> MoveNextAsync() => _cursor.MoveNextAsync();
+        public ValueTask DisposeAsync() => _cursor.DisposeAsync();
 
-        public ValueTask<bool> MoveNextAsync()
+        private sealed class Cursor : PooledStreamCursor<ProtocolCursor, int, Cursor>
         {
-            if (!TryBeginMove())
-                return new(false);
-            ValueTask<bool> operation;
-            try
+            protected override ValueTask OpenAsync()
             {
-                _ = TryStart();
-                if (MoveError is { } error)
-                    throw error;
-                operation = MoveSucceeded(true);
+                Request.CancellationToken = Token;
+                return default;
             }
-            catch (Exception error)
-            {
-                operation = MoveFailed(error);
-            }
-            return PublishMove(operation);
-        }
 
-        protected override ValueTask DisposeCoreAsync()
-        {
-            Disposals++;
-            return Cleanup?.Invoke() ?? default;
+            protected override int CurrentCore => 7;
+
+            protected override ValueTask<bool> MoveNextCoreAsync() => Request.MoveError is { } error
+                ? throw error : Request.Publication?.Operation ?? new(true);
+
+            protected override ValueTask CloseAsync(Exception? error)
+            {
+                Request.Disposals++;
+                return Request.Cleanup?.Invoke() ?? default;
+            }
+
+            protected override void Clear() => Request.CancellationToken = default;
         }
     }
 
@@ -570,47 +568,6 @@ public sealed class StreamCursorProtocolTests
             StatusError is { } error ? throw error : _source.GetStatus(token);
         public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags) =>
             _source.OnCompleted(continuation, state, token, flags);
-    }
-
-    private sealed class DelayedPublicationCursor(bool hasValue)
-        : global::Zendiator.Streaming.StreamCursorState, IAsyncEnumerator<int>
-    {
-        private bool _normalEnd;
-        public OnceSource<bool> Publication { get; } = new();
-        public bool CoreCompleted
-        {
-            get; private set;
-        }
-        public bool CanReopen => _normalEnd && !HasPendingOperation;
-        public int Disposals
-        {
-            get; private set;
-        }
-        public int Current
-        {
-            get
-            {
-                ValidateCurrent();
-                return 7;
-            }
-        }
-
-        public ValueTask<bool> MoveNextAsync()
-        {
-            if (!TryBeginMove())
-                return new(false);
-            _ = TryStart();
-            _normalEnd = !MoveSucceeded(hasValue).GetAwaiter().GetResult();
-            CoreCompleted = true;
-            // Keep the public completion pending after success state or EOF cleanup is complete.
-            return PublishMove(Publication.Operation);
-        }
-
-        protected override ValueTask DisposeCoreAsync()
-        {
-            Disposals++;
-            return default;
-        }
     }
 
     private sealed class StoppingSink(CancellationTokenSource cancellation) : IStreamSink<int>, IDisposable
@@ -658,7 +615,8 @@ public record StreamRequest(int Count) : IStreamRequest<int>;
 public sealed record WrappedStreamRequest(int Count) : StreamRequest(Count);
 public sealed class StreamProbe
 {
-    public int HandlerConstructions, HandlerDisposals, Opened, Moves, SourceDisposals, MiddlewareFailures;
+    public int HandlerConstructions, HandlerDisposals, Opened, Moves, SourceDisposals;
+    public Exception? MiddlewareFailure;
     public bool WaitForOpen, WaitForSecondMove, WaitForDispose;
     public Exception? DisposalError;
     public CancellationToken Token;
@@ -745,18 +703,8 @@ public sealed class NativeCursor(StreamProbe probe, int count, CancellationToken
     }
 }
 
-public sealed class ProbeMiddleware(StreamProbe probe) : IStreamMiddleware<WrappedStreamRequest, int>
+[Middleware]
+public sealed class ProbeMiddleware(StreamProbe probe)
 {
-    public async ValueTask<IAsyncEnumerator<int>> OpenAsync(WrappedStreamRequest request, IStreamUpstream<WrappedStreamRequest, int> upstream, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await upstream.OpenAsync(request, cancellationToken);
-        }
-        catch
-        {
-            probe.MiddlewareFailures++;
-            throw;
-        }
-    }
+    public void OnError(WrappedStreamRequest request, Exception error) => probe.MiddlewareFailure = error;
 }

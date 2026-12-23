@@ -1,131 +1,81 @@
-# リクエストを登録して送る
+# Zendiator 2.0 でリクエストを処理する
 
-[English](getting-started.md)
+[English](getting-started.md) · [サンプル一覧](../samples/README.md) · [1.x からの更新](upgrading.ja.md)
 
-Zendiatorは.NET 10とC# 14で使えます。[GettingStartedサンプル](../samples/Zendiator.Sample.GettingStarted/Program.cs)では、同期リクエストで足し算をし、非同期リクエストの前後であいさつ文を整え、Streamから数値を受け取ります。リポジトリのルートで次のコマンドを実行してください。
+名前を受け取ってあいさつを返すコンソールアプリを作ります。ハンドラーに名前を渡す前に、ミドルウェアで名前の前後の空白を取り除きます。.NET 10 と C# 14 以降を使ってください。
 
-```shell
-dotnet run --project samples/Zendiator.Sample.GettingStarted -c Release
+## プロジェクトを作る
+
+```sh
+dotnet new console -n Greetings -f net10.0
+cd Greetings
+dotnet add package Zendiator --version 2.0.0
+dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
-```text
-Send: 42
-SendAsync: Hello, Ada!
-StreamAsync: 20, 40
-```
+`Zendiator` を追加すると、ソースジェネレーター、ランタイム、リクエストなどの型定義が使えます。最後のコマンドで DI コンテナーを追加します。ASP.NET Core には DI コンテナーが含まれています。
 
-## リクエストとハンドラーを定義する
+## ハンドラーとミドルウェアを書く
 
-アプリには `Zendiator` と `Microsoft.Extensions.DependencyInjection` を追加します。リクエストの型だけを共有するプロジェクトでは `Zendiator.Abstractions` を使えます。`Zendiator` と `Zendiator.Abstractions` のバージョンは揃えてください。
+`Program.cs` を次のコードに置き換えます。
 
 ```csharp
+using Microsoft.Extensions.DependencyInjection;
 using Zendiator;
 
-namespace GettingStarted;
+var services = new ServiceCollection();
+services.AddZendiator();
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+Console.WriteLine(await mediator.SendAsync(new Greet(" Ada ")));
 
-[ZendiatorComposition("gettingStarted")]
-public sealed class App;
-
+[UseMiddleware<TrimName>]
 public sealed record Greet(string Name) : IRequest<string>;
 
 [Handler]
-public sealed class GreetHandler : IRequestHandler<Greet, string>
+public sealed class Greeting : IRequestHandler<Greet, string>
 {
     public ValueTask<string> HandleAsync(Greet request, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        return new($"Hello, {request.Name}");
-    }
+        => new($"Hello, {request.Name}!");
+}
+
+[Middleware]
+public sealed class TrimName
+{
+    public Greet Before(Greet request) => request with { Name = request.Name.Trim() };
 }
 ```
 
-`App` は登録をまとめる型です。この例では `GettingStarted` 名前空間に置いたので、アプリからは `GettingStarted.Generated.App.IZendiator` を使えます。属性の文字列はこの構成を識別する名前です。
+`Greetings` ディレクトリで `dotnet run` を実行すると、`Hello, Ada!` と表示されます。入力した名前の前後には空白が 1 つずつあります。`TrimName.Before` は空白を取り除いた名前でリクエストを作り直し、生成されたコードがそれを `Greeting.HandleAsync` に渡します。
 
-## ハンドラーを登録して呼び出す
+`AddZendiator()` を呼ぶと、ジェネレーターが同じアセンブリから `[Handler]` を探し、`Zendiator.IZendiator` に `SendAsync(Greet)` を生成します。`[UseMiddleware<TrimName>]` を付けた `Greet` だけに `TrimName` が適用されます。
 
-起動時のコードで `GettingStarted`、`GettingStarted.Generated.App`、`Microsoft.Extensions.DependencyInjection`、`Zendiator`、`Zendiator.DependencyInjection` をインポートします。次の例では `greeting` に `Hello, Ada` が入ります。
+## モジュールで使うハンドラーを 1 つに絞る
+
+請求モジュール専用のインターフェイスを作るには、`services.AddZendiator();` を次のコードに置き換えます。
 
 ```csharp
-var services = new ServiceCollection();
-services.AddZendiator<App>(c =>
-{
-    c.Handlers<Greet>(DispatchFamily.SendAsync, typeof(GreetHandler));
-});
-
-await using var provider = services.BuildServiceProvider(
-    new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
-await using var scope = provider.CreateAsyncScope();
-var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-var greeting = await mediator.SendAsync(new Greet("Ada"));
+services.AddZendiator<Orders.Billing>(c => c.AddHandler<Greeting>());
 ```
 
-設定ラムダは `AddZendiator` の呼び出し箇所に書きます。登録処理をデリゲートで渡すときは、この呼び出しを自分のメソッドやラムダで包んでください。`services?.AddZendiator<App>(...)` と書くと、`services` がnullのときは登録を省きます。[登録に関する診断](diagnostics/configuration.md#zen0020)
-
-## ハンドラーの前後に処理を加える
-
-名前の余分な空白を取り、あいさつの末尾に感嘆符を付けてみます。先ほどの設定ラムダの `Handlers<Greet>` の後に次の行を加え、二つのフックを定義します。
+`var mediator` の行で、請求モジュール用のインターフェイスを指定します。
 
 ```csharp
-c.Pipeline<Greet>(DispatchFamily.SendAsync,
-    Stage.Hook<TrimName>(), Stage.Hook<AddExclamation>());
+var mediator = scope.ServiceProvider.GetRequiredService<Orders.Generated.Billing.IZendiator>();
 ```
 
-```csharp
-public sealed class TrimName : ISendRequestTransform<Greet>
-{
-    public Greet Before(Greet request, CancellationToken token) =>
-        request with { Name = request.Name.Trim() };
-}
+`Program.cs` の末尾に、モジュールの目印になる型を追加します。
 
-public sealed class AddExclamation : ISendResponseTransform<Greet, string>
+```csharp
+namespace Orders
 {
-    public string After(Greet request, string response, CancellationToken token) =>
-        response + "!";
+    public sealed class Billing;
 }
 ```
 
-これで `SendAsync(new Greet(" Ada "))` の結果は `Hello, Ada!` になります。Beforeフックは登録順に、Afterフックは逆順に動きます。キャッシュに値があればそのまま返すなど、次の処理を呼ぶかどうかを決めたいときはラッパーを使います。
+もう一度 `dotnet run` を実行すると、同じく `Hello, Ada!` と表示されます。請求モジュールで呼べるのは明示的に登録したハンドラーだけです。リクエストに指定した `TrimName` も引き続き動作します。
 
-## 呼び出し方を選ぶ
+明示的に登録したクラスに `[Handler]` がない場合は [ZEN0035](diagnostics/ZEN0035.md) が出ます。呼びたいメソッドが見つからない場合は[登録内容と実行計画](diagnostics/configuration.md)を確認してください。
 
-| 用途 | 名前付き構成での登録 | 呼び出し |
-|---|---|---|
-| 結果を同期で返す | `DispatchFamily.SendSync` | `mediator.Send(request)` |
-| 処理の完了や結果を非同期で待つ | `DispatchFamily.SendAsync` | `await mediator.SendAsync(request)` |
-| 複数のハンドラーから結果を受け取る | `SendAllSync` または `SendAllAsync` で、ハンドラーを実行順に指定 | `SendAll` または `await SendAllAsync` |
-| 項目を順次受け取る | `DispatchFamily.Stream` でハンドラーとパイプラインを明示 | `StreamAsync` の結果を `await foreach` で列挙 |
-
-Streamの入力や項目の絞り込み、列挙後の破棄については、[Streamの使い方](streaming.ja.md)を参照してください。
-
-ジェネリックなリクエストは、`Handlers` に `typeof(Lookup<>)` と `typeof(LookupHandler<>)` のように登録します。呼び出すときは `new Lookup<Product>("p-7")` のように具体的な型を指定します。[ジェネリックな問い合わせの例](../samples/Zendiator.Sample.GenericLookup/Program.cs)・[複数ハンドラーとラッパーの例](../samples/Zendiator.Sample.ComposedApp/Program.cs)
-
-## リクエストを送って通知する
-
-型引数のない `AddZendiator` に、メッセージ、ハンドラー、購読者の型を含むアセンブリを登録します。購読者は `INotificationHandler<TNotification>` を実装します。次の例では、[サンプルアプリ](../samples/Zendiator.Sample.Application/DependencyInjection.cs)と、その契約を定義したプロジェクトの型を使います。
-
-```csharp
-services.AddZendiator(configuration =>
-{
-    configuration.Namespace = "Zendiator.Sample.Application.Generated";
-    configuration.RegisterServicesFromAssemblyContaining<ApplicationAssemblyMarker>();
-    configuration.RegisterServicesFromAssemblyContaining<ContractsAssemblyMarker>();
-});
-```
-
-同じスコープからMediatorを取得し、コマンドの処理が終わってから購読者に通知します。
-
-```csharp
-var mediator = scope.ServiceProvider.GetRequiredService<
-    global::Zendiator.Sample.Application.Generated.IZendiator>();
-var id = Guid.NewGuid();
-await mediator.SendAsync(new PurgeHouseholdCommand(id));
-await mediator.PublishAsync(new HouseholdPurged(id));
-```
-
-`PublishAsync` は同じプロセス内の購読者を順に呼び、それぞれの処理が終わるのを待ちます。いずれかが失敗すると、その時点で終了します。`AddZendiator<App>` のような名前付き構成で指定できるのはSendとStreamです。その `Handlers` や `Pipeline` に `DispatchFamily.Notification` を渡すとZEN0029が出ます。
-
-## 処理が終わるまでスコープを保持する
-
-Mediatorは既定でScopedです。同じMediatorは、Transientとして登録したハンドラーも再利用します。リクエストごとに変わる状態はリクエスト自身か、その処理が所有するセッションに持たせます。複数の経路から同じインスタンスを使う場合は、`AddZendiator` を呼ぶ前にScopedまたはSingletonで登録してください。送信やStreamの破棄が完了してからスコープを閉じます。
-
-返された `ValueTask` は1回だけ `await` します。`SendAsync` は依存サービスの取得や同期コールバックで失敗すると、`ValueTask` を返す前に例外を投げる場合があります。例外を扱うときは、呼び出しと `await` を同じ `try` ブロックに書いてください。[依存サービスの寿命と例外](release/known-limitations.md)
+[別のアセンブリからハンドラーを選ぶ](dispatch.ja.md) · [コールバックや再試行を追加する](pipelines.ja.md) · [ストリームを読み取る](streaming.ja.md)

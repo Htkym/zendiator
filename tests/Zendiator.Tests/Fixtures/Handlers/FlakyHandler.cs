@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class FlakyHandler : IRequestHandler<FlakyCommand>
 {
     public static int Calls;

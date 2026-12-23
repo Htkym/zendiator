@@ -2,7 +2,7 @@ using HPeerComparison;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using DispatchR.Extensions;
-using Zendiator.DependencyInjection;
+using Zendiator;
 using Z = Zendiator;
 using M = MediatR;
 using G = Mediator;
@@ -14,7 +14,8 @@ namespace Competitive;
 [Z.ZendiatorComposition("h-peer-comparison")]
 public sealed class HPeerComposition;
 
-public sealed class HZHook1 : Z.IAsyncSendRequestTransform<HRequest>, Z.IAsyncSendResponseTransform<HRequest, int>, Z.IAsyncSendExceptionObserver<HRequest>, Z.IAsyncSendFinallyObserver<HRequest>, IDisposable
+[Z.Middleware(Lifetime = ServiceLifetime.Scoped)]
+public sealed class HZHook1 : IDisposable
 {
     private readonly HWork _work;
     public HZHook1(HWork work)
@@ -24,12 +25,13 @@ public sealed class HZHook1 : Z.IAsyncSendRequestTransform<HRequest>, Z.IAsyncSe
     }
     public ValueTask<HRequest> BeforeAsync(HRequest r, CancellationToken t) => _work.Before(1, this, r, t);
     public ValueTask<int> AfterAsync(HRequest r, int value, CancellationToken t) => _work.After(1, this, r, value, t);
-    public ValueTask OnExceptionAsync(HRequest r, Exception error, CancellationToken t) => _work.Error(1, this, r, error, t);
+    public ValueTask OnErrorAsync(HRequest r, Exception error, CancellationToken t) => _work.Error(1, this, r, error, t);
     public ValueTask FinallyAsync(HRequest r, Z.SendExitInfo exit, CancellationToken t) => _work.Finally(1, this, r, exit, t);
     public void Dispose() => _work.Release("Hook1", this);
 }
 
-public sealed class HZHook2 : Z.IAsyncSendRequestTransform<HRequest>, Z.IAsyncSendResponseTransform<HRequest, int>, Z.IAsyncSendExceptionObserver<HRequest>, Z.IAsyncSendFinallyObserver<HRequest>, IDisposable
+[Z.Middleware(Lifetime = ServiceLifetime.Scoped)]
+public sealed class HZHook2 : IDisposable
 {
     private readonly HWork _work;
     public HZHook2(HWork work)
@@ -39,12 +41,13 @@ public sealed class HZHook2 : Z.IAsyncSendRequestTransform<HRequest>, Z.IAsyncSe
     }
     public ValueTask<HRequest> BeforeAsync(HRequest r, CancellationToken t) => _work.Before(2, this, r, t);
     public ValueTask<int> AfterAsync(HRequest r, int value, CancellationToken t) => _work.After(2, this, r, value, t);
-    public ValueTask OnExceptionAsync(HRequest r, Exception error, CancellationToken t) => _work.Error(2, this, r, error, t);
+    public ValueTask OnErrorAsync(HRequest r, Exception error, CancellationToken t) => _work.Error(2, this, r, error, t);
     public ValueTask FinallyAsync(HRequest r, Z.SendExitInfo exit, CancellationToken t) => _work.Finally(2, this, r, exit, t);
     public void Dispose() => _work.Release("Hook2", this);
 }
 
-public sealed class HZHook3 : Z.IAsyncSendRequestTransform<HRequest>, Z.IAsyncSendResponseTransform<HRequest, int>, Z.IAsyncSendExceptionObserver<HRequest>, Z.IAsyncSendFinallyObserver<HRequest>, IDisposable
+[Z.Middleware(Lifetime = ServiceLifetime.Scoped)]
+public sealed class HZHook3 : IDisposable
 {
     private readonly HWork _work;
     public HZHook3(HWork work)
@@ -54,7 +57,7 @@ public sealed class HZHook3 : Z.IAsyncSendRequestTransform<HRequest>, Z.IAsyncSe
     }
     public ValueTask<HRequest> BeforeAsync(HRequest r, CancellationToken t) => _work.Before(3, this, r, t);
     public ValueTask<int> AfterAsync(HRequest r, int value, CancellationToken t) => _work.After(3, this, r, value, t);
-    public ValueTask OnExceptionAsync(HRequest r, Exception error, CancellationToken t) => _work.Error(3, this, r, error, t);
+    public ValueTask OnErrorAsync(HRequest r, Exception error, CancellationToken t) => _work.Error(3, this, r, error, t);
     public ValueTask FinallyAsync(HRequest r, Z.SendExitInfo exit, CancellationToken t) => _work.Finally(3, this, r, exit, t);
     public void Dispose() => _work.Release("Hook3", this);
 }
@@ -611,7 +614,7 @@ public sealed class HIHook3 : I.Behavior<HRequest, int>, IDisposable
     public void Dispose() => _work.Release("Hook3", this);
 }
 
-[Z.Handler]
+[Z.Handler(Lifetime = ServiceLifetime.Scoped)]
 public sealed class HZHandler : Z.IRequestHandler<HRequest, int>, IDisposable
 {
     private readonly HWork _work;
@@ -707,8 +710,11 @@ public static class HPeerRegistration
             case "Zendiator":
                 services.AddZendiator<HPeerComposition>(c =>
                 {
-                    c.Handlers<HRequest>(Z.DispatchFamily.SendAsync, typeof(HZHandler));
-                    c.Pipeline<HRequest>(Z.DispatchFamily.SendAsync, Z.Stage.Hook<HZHook1>(), Z.Stage.Hook<HZHook2>(), Z.Stage.Hook<HZHook3>());
+                    c.Lifetime = ServiceLifetime.Scoped;
+                    c.AddHandler<HZHandler>();
+                    c.UseMiddleware<HZHook1>();
+                    c.UseMiddleware<HZHook2>();
+                    c.UseMiddleware<HZHook3>();
                 });
                 break;
             case "MediatRHistorical":
@@ -717,17 +723,17 @@ public static class HPeerRegistration
                     c.RegisterServicesFromAssemblyContaining<HRequest>();
                     c.Lifetime = ServiceLifetime.Scoped;
                 });
-                services.Replace(ServiceDescriptor.Transient<M.IRequestHandler<HRequest, int>, HMHandler>());
-                services.AddTransient<M.IPipelineBehavior<HRequest, int>, HMHook1>();
-                services.AddTransient<M.IPipelineBehavior<HRequest, int>, HMHook2>();
-                services.AddTransient<M.IPipelineBehavior<HRequest, int>, HMHook3>();
+                services.Replace(ServiceDescriptor.Scoped<M.IRequestHandler<HRequest, int>, HMHandler>());
+                services.AddScoped<M.IPipelineBehavior<HRequest, int>, HMHook1>();
+                services.AddScoped<M.IPipelineBehavior<HRequest, int>, HMHook2>();
+                services.AddScoped<M.IPipelineBehavior<HRequest, int>, HMHook3>();
                 break;
             case "Mediator":
                 services.AddMediator(c => { c.ServiceLifetime = ServiceLifetime.Scoped; });
-                services.Replace(ServiceDescriptor.Transient<G.IRequestHandler<HRequest, int>, HGHandler>());
-                services.AddTransient<G.IPipelineBehavior<HRequest, int>, HGHook1>();
-                services.AddTransient<G.IPipelineBehavior<HRequest, int>, HGHook2>();
-                services.AddTransient<G.IPipelineBehavior<HRequest, int>, HGHook3>();
+                services.Replace(ServiceDescriptor.Scoped<G.IRequestHandler<HRequest, int>, HGHandler>());
+                services.AddScoped<G.IPipelineBehavior<HRequest, int>, HGHook1>();
+                services.AddScoped<G.IPipelineBehavior<HRequest, int>, HGHook2>();
+                services.AddScoped<G.IPipelineBehavior<HRequest, int>, HGHook3>();
                 break;
             case "DispatchR":
                 services.AddDispatchR(c =>
@@ -737,7 +743,7 @@ public static class HPeerRegistration
                 });
                 break;
             case "Immediate":
-                services.AddTransient<HImmediate>();
+                services.AddScoped<HImmediate>();
                 services.AddHPeerComparisonHandlers(ServiceLifetime.Scoped);
                 break;
             case "Foundatio":
@@ -753,13 +759,13 @@ public static class HPeerRegistration
             if (d.IsKeyedService)
             {
                 if (d.KeyedImplementationType is { } implementation && selected.Contains(implementation))
-                    services[i] = ServiceDescriptor.DescribeKeyed(d.ServiceType, d.ServiceKey, implementation, ServiceLifetime.Transient);
+                    services[i] = ServiceDescriptor.DescribeKeyed(d.ServiceType, d.ServiceKey, implementation, ServiceLifetime.Scoped);
                 continue;
             }
             if (d.ImplementationType is { } type && (selected.Contains(type) || selected.Contains(d.ServiceType)))
-                services[i] = ServiceDescriptor.Describe(d.ServiceType, type, ServiceLifetime.Transient);
+                services[i] = ServiceDescriptor.Describe(d.ServiceType, type, ServiceLifetime.Scoped);
             else if (selected.Contains(d.ServiceType) && d.ImplementationFactory is { } factory)
-                services[i] = ServiceDescriptor.Transient(d.ServiceType, factory);
+                services[i] = ServiceDescriptor.Scoped(d.ServiceType, factory);
             else if (selected.Contains(d.ServiceType) && d.ImplementationInstance is not null)
                 throw new InvalidOperationException("A logical H receiver cannot be a preconstructed singleton");
         }

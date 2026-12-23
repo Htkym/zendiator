@@ -1,5 +1,3 @@
-using Zendiator;
-
 namespace Zendiator.DiConfiguration.Tests;
 
 public sealed record ValidatedStream(int Count) : IStreamRequest<int>;
@@ -18,9 +16,8 @@ public sealed class StreamValidationTrace
     public CancellationToken ObservedToken;
 }
 
-[Handler]
-public sealed class SharedStreamValidator : IStreamMiddleware<ValidatedStream, int>, IStreamMiddleware<OtherValidatedStream, int>,
-    IRequestHandler<ValidationLookup, int>, IDisposable
+[Handler, Middleware]
+public sealed class SharedStreamValidator : IRequestHandler<ValidationLookup, int>, IDisposable
 {
     private readonly StreamValidationTrace _trace;
     public SharedStreamValidator(StreamValidationTrace trace)
@@ -33,19 +30,16 @@ public sealed class SharedStreamValidator : IStreamMiddleware<ValidatedStream, i
     {
         get;
     }
-    public ValueTask<IAsyncEnumerator<int>> OpenAsync(ValidatedStream request, IStreamUpstream<ValidatedStream, int> upstream, CancellationToken cancellationToken)
+    public void Before(ValidatedStream request)
     {
         _trace.FirstValidations++;
         _trace.Events.Add("first:validate");
         if (_trace.FailFirst || request.Count < 0)
             throw _trace.Failure;
-        return upstream.OpenAsync(request, cancellationToken);
     }
-    ValueTask<IAsyncEnumerator<int>> IStreamMiddleware<OtherValidatedStream, int>.OpenAsync(OtherValidatedStream request,
-        IStreamUpstream<OtherValidatedStream, int> upstream, CancellationToken cancellationToken)
+    public void Before(OtherValidatedStream request)
     {
         _trace.OtherValidations++;
-        return upstream.OpenAsync(request, cancellationToken);
     }
     public ValueTask<int> HandleAsync(ValidationLookup request, CancellationToken cancellationToken) => new(Id);
     public void Dispose() => _trace.FirstDisposals++;
@@ -53,7 +47,8 @@ public sealed class SharedStreamValidator : IStreamMiddleware<ValidatedStream, i
 
 public static class EntryValidators<T>
 {
-    public sealed class Middle : IStreamMiddleware<ValidatedStream, int>, IDisposable
+    [Middleware]
+    public sealed class Middle : IDisposable
     {
         private readonly StreamValidationTrace _trace;
         public Middle(StreamValidationTrace trace)
@@ -62,12 +57,11 @@ public static class EntryValidators<T>
             trace.MiddleConstructions++;
             trace.Events.Add("middle:new");
         }
-        public ValueTask<IAsyncEnumerator<int>> OpenAsync(ValidatedStream request, IStreamUpstream<ValidatedStream, int> upstream, CancellationToken cancellationToken)
+        public void Before(ValidatedStream request)
         {
             _trace.Events.Add("middle:validate");
             if (_trace.FailMiddle)
                 throw _trace.Failure;
-            return upstream.OpenAsync(request, cancellationToken);
         }
         public void Dispose() => _trace.MiddleDisposals++;
     }
@@ -94,7 +88,8 @@ public sealed class ValidatedStreamHandler : IStreamSourceHandler<ValidatedStrea
     public void Dispose() => _trace.LastDisposals++;
 }
 
-public sealed class ValidatedStreamBehavior : IStreamMiddleware<ValidatedStream, int>
+[Middleware]
+public sealed class ValidatedStreamBehavior
 {
     private readonly StreamValidationTrace _trace;
     public ValidatedStreamBehavior(StreamValidationTrace trace)
@@ -102,10 +97,9 @@ public sealed class ValidatedStreamBehavior : IStreamMiddleware<ValidatedStream,
         _trace = trace;
         trace.BehaviorConstructions++;
     }
-    public ValueTask<IAsyncEnumerator<int>> OpenAsync(ValidatedStream request, IStreamUpstream<ValidatedStream, int> upstream, CancellationToken cancellationToken)
+    public void Before(ValidatedStream request)
     {
         _trace.BehaviorCalls++;
-        return upstream.OpenAsync(request, cancellationToken);
     }
 }
 

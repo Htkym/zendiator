@@ -2,9 +2,10 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
-public sealed class VersionBumpBehavior : IPipelineBehavior<GetVersion, int>
+[Middleware]
+public sealed class VersionBumpBehavior : IMiddleware<GetVersion, int>
 {
-    public ValueTask<int> HandleAsync<TNext>(GetVersion request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<GetVersion, int> =>
+    public ValueTask<int> InvokeAsync<TNext>(GetVersion request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<GetVersion, int> =>
         next.InvokeAsync(new GetVersion(request.V + 100), cancellationToken);
 }

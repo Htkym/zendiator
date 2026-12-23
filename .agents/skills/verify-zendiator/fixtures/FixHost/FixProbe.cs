@@ -27,7 +27,9 @@ internal static class FixProbe
         generator.AnalyzerLoadFailed += (_, failure) => throw new InvalidOperationException(failure.Message);
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(fixPath);
         using var composition = new ContainerConfiguration().WithAssembly(assembly).CreateContainer();
-        var provider = composition.GetExports<CodeFixProvider>().Single();
+        var providers = composition.GetExports<CodeFixProvider>().ToArray();
+        Check(providers.SelectMany(p => p.FixableDiagnosticIds).Order().SequenceEqual(["ZEN0035", "ZEN2001", "ZEN2002"]), "Missing v2 provider");
+        var provider = providers.Single(p => p.FixableDiagnosticIds.Contains("ZEN0035"));
         Check(provider.GetType().Assembly == assembly, "Wrong code-fix export assembly");
         Check(provider.FixableDiagnosticIds.SequenceEqual(["ZEN0035"]), "Unexpected diagnostic ID contract");
         var scopes = provider.GetFixAllProvider()!.GetSupportedFixAllScopes().ToArray();
@@ -57,9 +59,8 @@ internal static class FixProbe
         var before = await Generate(document, generator, parse);
         var diagnostic = before.Diagnostics.Single(d => d.Id == "ZEN0035");
         Console.WriteLine(JsonSerializer.Serialize(new { step = "before", diagnostic = Describe(diagnostic), before.Errors }));
-        Check(diagnostic.Properties["Zendiator.Reason"] == "MissingHandlerAttribute", "Before route did not produce a real missing marker diagnostic");
-        Check(initial.Substring(diagnostic.AdditionalLocations.Single().SourceSpan.Start, diagnostic.AdditionalLocations[0].SourceSpan.Length)
-              == "AddNumbersHandler", "Diagnostic points to a different class");
+        Check(initial.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length)
+              == "AddNumbersHandler", "Diagnostic points to a different handler");
         var action = (await GetActions(provider, document, diagnostic)).Single();
         Check(action.Title == "Add Handler attribute", "Unexpected code action");
         var operation = (await action.GetOperationsAsync(CancellationToken.None)).OfType<ApplyChangesOperation>().Single();
@@ -79,13 +80,13 @@ internal static class FixProbe
         Check(workspace.TryApplyChanges(document.WithText(SourceText.From(control)).Project.Solution), "Workspace rejected the unsupported control");
         document = workspace.CurrentSolution.GetDocument(documentId)!;
         var negative = await Generate(document, generator, parse);
-        var unsupported = negative.Diagnostics.Single(d => d.Id == "ZEN0035");
+        var unsupported = negative.Diagnostics.Single(d => d.Id == "ZEN2000");
         var negativeActions = await GetActions(provider, document, unsupported);
         Console.WriteLine(JsonSerializer.Serialize(new { step = "control", diagnostic = Describe(unsupported), actions = negativeActions.Count }));
         Check(unsupported.GetMessage().Contains("ClosedServiceCache", StringComparison.Ordinal) &&
-              !unsupported.Properties.ContainsKey("Zendiator.Reason") && negativeActions.Count == 0 &&
+              negativeActions.Count == 0 &&
               (await workspace.CurrentSolution.GetDocument(documentId)!.GetTextAsync()).ToString() == control,
-              "Unexpected action or source change for the unsupported ZEN0035 control");
+              "Unexpected action or source change for the unsupported cache control");
 
         var result = new
         {

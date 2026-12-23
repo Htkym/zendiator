@@ -10,6 +10,7 @@ public readonly ref struct SpanMulti(ReadOnlySpan<int> values, bool failSecond =
 }
 
 [HandlerOrder(Order = 0)]
+[Handler]
 public sealed class SpanMultiFirst : ISyncRequestHandler<SpanMulti, int>
 {
     public int Handle(scoped SpanMulti request, CancellationToken cancellationToken)
@@ -20,6 +21,7 @@ public sealed class SpanMultiFirst : ISyncRequestHandler<SpanMulti, int>
 }
 
 [HandlerOrder(Order = 1)]
+[Handler]
 public sealed class SpanMultiSecond : ISyncRequestHandler<SpanMulti, int>
 {
     public int Handle(scoped SpanMulti request, CancellationToken cancellationToken) =>

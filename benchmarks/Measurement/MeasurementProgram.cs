@@ -9,6 +9,12 @@ using Perfolizer.Horology;
 using System.Text.Json;
 using System.Runtime.InteropServices;
 
+if (args is ["--prepare-paired", var selectionPath, var buildOutput])
+{
+    MeasurementRuntime.BuildPairedMatrix(selectionPath, buildOutput);
+    return;
+}
+
 if (args is ["--artifact-gate", var requestPath])
 {
     await ArtifactGate.Run(Path.GetFullPath(requestPath));
@@ -19,7 +25,7 @@ if (args is ["--list", "flat"] || args.Contains("--help"))
     BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     return;
 }
-MeasurementRuntime.Verify();
+MeasurementRuntime.Verify(validateOnly: args is ["--validate-only"]);
 var assemblyName = typeof(Program).Assembly.GetName().Name!;
 if (!File.Exists(assemblyName + ".csproj"))
     throw new InvalidOperationException("Run from the selected benchmark project directory.");
@@ -27,7 +33,7 @@ var output = Path.GetFullPath(Environment.GetEnvironmentVariable("COLD_RUN")
     ?? throw new InvalidOperationException("COLD_RUN is required for the shared measurement entry."));
 Directory.CreateDirectory(output);
 Environment.SetEnvironmentVariable("COLD_EVIDENCE_DIR", output);
-var runtimeHash = ArtifactEvidence.Hash(typeof(Zendiator.DependencyInjection.ZendiatorServiceResolver).Assembly.Location);
+var runtimeHash = ArtifactEvidence.Hash(typeof(Zendiator.ZendiatorRuntime).Assembly.Location);
 _ = typeof(Zendiator.IRequest<>).Assembly;
 Environment.SetEnvironmentVariable("COLD_EXPECT_Z_SHA", Environment.GetEnvironmentVariable("COLD_EXPECT_CHILD_Z_SHA") ?? "SKIP");
 var skipGate = Environment.GetEnvironmentVariable("COLD_SKIP_GATE") == "1";

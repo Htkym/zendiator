@@ -1,45 +1,62 @@
-# Compatibility, lifetimes and supported deployments
+# Zendiator 2.0 compatibility and runtime limits
 
-`1.1.0` supports .NET 10 and C# 14. Named request union dispatch requires .NET 11 and C# 15. Reference matching versions of `Zendiator` and `Zendiator.Abstractions` and rebuild the consuming projects when you upgrade. [Release notes](1.1.0-release-notes.md) · [Upgrade guide](../upgrading.md)
+[Release notes](2.0.0-release-notes.md) · [Upgrade from 1.x](../upgrading.md) · [Diagnostics](../diagnostics/configuration.md)
 
-## API and compatibility boundaries
+## Build requirements
 
-From 1.0.0 onward, incompatible changes to a documented public API or its documented behavior require a new major version. This covers the request, handler, hook, middleware and configuration contracts, generated DI registration methods, and typed calls on the generated `IZendiator` and `Zendiator` facade. Applications can also rely on dispatch order, dependency reuse, cancellation and ownership as described here.
+| Feature | Minimum or required setup |
+| --- | --- |
+| Requests, middleware, notifications and streams | .NET 10 and C# 14 |
+| C# `union` syntax and the order API sample | .NET 11 and C# 15 |
+| Building this repository | A .NET 11 SDK matching [global.json](../../global.json). Install the .NET 10 runtime for `net10.0` programs. |
+| Generator and interceptors | Reference `Zendiator` in the project with the registration call. Preserve `Zendiator.Generated.Interceptors` in `InterceptorsNamespaces`. |
+| Shared message libraries | `Zendiator.Abstractions` with the same major and minor version as the runtime |
 
-Use the facade to dispatch and the public stage contracts to extend it. Generated type names, base classes, storage layout, call-site interceptors and runtime helpers used by generated code can change when you rebuild. The optional `[GeneratePooledProducer]` feature is experimental. Its accepted method bodies and diagnostics may change within 1.x. [Pooled producer methods](../pooled-producer.md)
+## Registration and lifetime limits
 
-## Dependency capture and lifetime
+Use direct registration calls. Pass an unconditional lambda containing supported configuration methods or property assignments. Runtime choices cannot add new overloads. Give each composition a unique generated namespace and a consistent set of registrations.
 
-By default the mediator is Scoped and its registered dependencies are Transient. The mediator reuses the dependencies it has resolved across calls, including services produced by an implementation factory. Another route, another mediator or a separate resolution from DI may receive a different Transient instance. Register a service as Scoped or Singleton before `AddZendiator` when its identity must be shared. DI owns disposal of borrowed services.
+Scans find accessible attributed types and static methods. Select a constructed generic handler explicitly. The generator needs an accessible constructor for services it creates. Register custom factories before `AddZendiator`. A DI override can change the effective lifetime shown in the execution plan.
 
-On eligible closed `SendAsync` routes, the first dispatch resolves the handler and hooks together after the initial request and cancellation checks and before the first callback. An outer hook can fail after downstream receivers have already been constructed. This behavior includes routes with only synchronous Before hooks when the handler and hooks are borrowed reference types, there are at least two distinct receiver types, and the route has no wrapper or session factory. On these routes, resolution and Before hooks run during the call, which returns the handler's original `ValueTask`.
+The generator checks the structure of local service types. Constructor side effects and mutable static data can make sharing inappropriate. Choose an explicit lifetime in such cases. [Registration and lifetime reference](../dispatch.md)
 
-A receiver used only by such groups is resolved through the original provider when requested via the mediator's explicit `IServiceProvider`. A type also used by a direct route can have a separate instance captured by that route. When first calls run concurrently, DI can construct more than one Transient. Successful callers use the instance retained for the route. Each failing resolution reports its own failure, and a later call can retry after a failure or a null result.
+## Dispatch and unions
 
-For supported closed Send routes, `EagerDependencies` on the composition marker selects services for constructor injection when DI resolves the mediator. Selecting a receiver of a synchronous-Before-only route keeps that route's per-type capture and uses the injected service. Unlisted receivers follow their usual resolution timing. The default `ClosedServiceCacheMode.Auto` stores closed dependencies inline. A composition with open generic services, more than two closed dependency types and no eager dependencies keeps the first captured closed service inline and shares the open-generic cache for other types. You can select `Inline` to keep a field for every closed service, or `LazyBlocks` to allocate groups of fields on demand. All modes preserve service lifetimes.
+- `SendObjectAsync` and `TrySendAsync` match exact, registered, boxable request types. An unregistered derived type cannot use a base entry. Conversion to `object` can box requests and results.
+- Declare the input union and its cases as `public`. Use disjoint, non-nullable classes or non-ref structs with compatible routes and results. An empty input throws `ArgumentException`. Custom union constructors must agree with `Value`. Build-time checks cannot prove arbitrary constructor behavior.
+- A standard C# 15 union can box a struct case. Use inline storage and typed `TryGetValue` access in a custom union for an allocation-sensitive value case. Its object-valued `Value` property may still box. See [C# non-boxing access](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/union#non-boxing-access-pattern) and the [measured types](../../benchmarks/Zendiator.V2Benchmarks/Scenarios.cs).
 
-Use the generated registration even with a custom provider. The provider must be able to resolve registered receiver groups and their constructor dependencies. `ValidateOnBuild` checks the dependency graphs that DI can inspect. Exercise your open generic routes and service factories as well. Use `ValidateScopes` to catch invalid dependencies, such as a Singleton mediator capturing a Scoped service.
+## Streaming and cancellation
 
-Keep the owning scope alive until dispatch, enumeration and awaited cleanup finish. Disposing the scope neither cancels nor waits for pending work. A shared handler, hook or sink must support the concurrency your application allows.
+Only one operation may run at a time per enumerator. Await each `ValueTask` once. Keep the DI scope open through asynchronous disposal. An enumerator copy shares the same cursor. Distinct enumerations are independent. Do not retain the combined cancellation token after enumeration.
 
-## Completion, cancellation and failures
+The steady-state allocation measurements cover warmed typed cursors with compatible producers. Pool misses, overlapping enumerations, cancellation, exceptions, interface conversions and user code may allocate. The [producer attribute](../pooled-producer.md) is experimental in 2.x. [Stream ownership](../streaming.md) · [Allocation evidence](../benchmarks/2.0.0/report.md#how-to-interpret-zero-allocation)
 
-Await each returned `ValueTask` once. A plain `SendAsync` can throw during the call before it returns the operation. Put both the call and the await inside the same `try` block.
+## HTTP and telemetry
 
-Before hooks run in registration order. After hooks unwind in reverse. On asynchronous hook routes, an error callback receives the current exception and can replace it. A failing cleanup takes precedence over a prior failure. A stage must finish using its continuation within the operation and call it sequentially.
+The endpoint adapter maps POST requests to asynchronous handlers. Include each request and successful response type in the JSON context. Configure application authentication and authorization separately. The generated 403 response represents an outcome of dispatch.
 
-Cancellation is cooperative. Pass the caller's token to dispatch and to the I/O your handler starts. Keep operation state needed after an await in the request, cursor or session. Synchronous callbacks can change ambient values such as `AsyncLocal`, culture or synchronization context. Which callbacks observe a change can depend on whether an await suspends.
+Outbox messages use the concrete type name as a discriminator. Names must be unique under the base contract. Register the generated modifier and use [System.Text.Json metadata mode](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/polymorphism#additional-polymorphic-serialization-details). Plan a data migration before changing persisted command names.
 
-## Stream ownership and use
+`UseOpenTelemetry()` requires a listener on the `Zendiator` activity source to activate instrumentation. A meter listener alone leaves it disabled. Exporters, listeners and loggers can allocate. See [the order API guide](../aspnetcore.md).
 
-`StreamAsync` returns an `IAsyncEnumerable<T>`. Each enumeration needs its own cursor, even when the mediator shares handler instances. A flat iterator route with two noncancelable tokens can acquire the cursor at `GetAsyncEnumerator`. Other routes initialize on their first move. Use `await foreach` or await `DisposeAsync` on a manually acquired cursor, including after early exit and on error. [Input contracts and cleanup](../streaming.md#choose-an-input-contract)
+## Native AOT
 
-On guarded routes, `Current` is valid after a successful move until the next accepted operation. Overlapping moves or a disposal during a pending move fail. During disposal, new moves fail and repeated disposal waits for the same result. Owned cursors and sessions are disposed once in reverse order. An upstream can reopen only after normal end of input and successful cleanup. A flat route that exposes the producer's cursor directly follows the producer's rules.
+The generator constructs closed generic middleware for known routes, including value-type requests. Application code, dependencies and serializers must also support trimming and Native AOT.
 
-A sink passed to `StreamSource(...).ConsumeAsync(...)` belongs to the caller. Zendiator awaits each item callback, and a `false` result stops consumption normally. Each operation can hold references to items while it awaits input or a callback. Keep the DI scope alive through HTTP serialization when the result is returned from an endpoint. [Stream guide](../streaming.md)
+Use PowerShell 7 and a staged local feed containing the 2.0.0 archives. Run the commands on the target host, from the repository root. The scripts select the host runtime identifier.
 
-## Native AOT and dispatch boundaries
+| Host | Native prerequisites |
+| --- | --- |
+| Windows x64 | MSVC C++ build tools and Windows SDK |
+| Linux | Clang and the zlib development headers |
+| macOS | Xcode command line tools and a terminal, PowerShell and .NET SDK matching the target architecture |
 
-Windows x64 Native AOT execution has been verified for package consumers using DI registration or assembly attributes, registered reference-type generic closures, typed Stream middleware with a struct cursor and upstream, and typed sink consumption. Coverage also includes explicit eager dependencies, a closed Send route with synchronous Before hooks, and the opt-in pooled producer. Use the RID and route types you deploy for your own Native AOT check. Other RIDs have not been verified here.
+```powershell
+pwsh -NoProfile -File ./scripts/Test-V2Native.ps1 -PackagesDir ./artifacts/packages -PackageVersion 2.0.0
+pwsh -NoProfile -File ./scripts/aot-matrix-test.ps1 -PackagesDir ./artifacts/packages -PackageVersion 2.0.0
+```
 
-Under Native AOT, DI can fail to close open generic Send or Stream handlers over value-type arguments. This limitation is separate from using a struct as a Stream cursor or upstream. For Send and Stream, dispatch a statically typed request. Runtime-object dispatch is unsupported for these families. Notifications can use type erasure for registered closed notification types. `PublishAsync` awaits subscribers sequentially and stops at the first failure. [Request and notification example](../getting-started.md#send-a-request-and-publish-a-notification)
+[The .NET 11 API check](../../scripts/Test-V2Native.ps1) verifies repeated builds and the execution plan. It publishes and runs the native order API and checks outbox replay, value-type middleware, HTTP responses, tracing and metrics. A successful run prints `PASS outbox` followed by its counts.
+
+[The .NET 10 matrix](../../scripts/aot-matrix-test.ps1) exercises DI registration and assembly scanning. Install the .NET 10 runtime for the managed controls. A successful publish alone does not verify a native executable. Run it on each supported host.

@@ -2,7 +2,6 @@ using GettingStarted.Generated.App;
 using Microsoft.Extensions.DependencyInjection;
 using System.Runtime.CompilerServices;
 using Zendiator;
-using Zendiator.DependencyInjection;
 
 namespace GettingStarted;
 
@@ -13,16 +12,9 @@ public static class Program
         var services = new ServiceCollection();
         services.AddZendiator<App>(configuration =>
         {
-            configuration.Handlers<AddNumbers>(DispatchFamily.SendSync, typeof(AddNumbersHandler));
-            configuration.Pipeline<AddNumbers>(DispatchFamily.SendSync);
-
-            configuration.Handlers<Greet>(DispatchFamily.SendAsync, typeof(GreetHandler));
-            configuration.Pipeline<Greet>(DispatchFamily.SendAsync,
-                Stage.Hook<TrimName>(), Stage.Hook<AddExclamation>());
-
-            configuration.Handlers<ReadNumbers>(DispatchFamily.Stream, typeof(ReadNumbersHandler));
-            configuration.Pipeline<ReadNumbers>(DispatchFamily.Stream,
-                Stage.Hook<KeepEven>(), Stage.Hook<TimesTen>(), Stage.Hook<KeepAtMostForty>());
+            configuration.AddHandler<AddNumbersHandler>();
+            configuration.AddHandler<GreetHandler>();
+            configuration.AddHandler<ReadNumbersHandler>();
         });
 
         await using var provider = services.BuildServiceProvider(
@@ -57,6 +49,8 @@ public sealed class AddNumbersHandler : ISyncRequestHandler<AddNumbers, int>
     }
 }
 
+[UseMiddleware<TrimName>]
+[UseMiddleware<AddExclamation>]
 public sealed record Greet(string Name) : IRequest<string>;
 
 [Handler]
@@ -69,16 +63,21 @@ public sealed class GreetHandler : IRequestHandler<Greet, string>
     }
 }
 
-public sealed class TrimName : ISendRequestTransform<Greet>
+[Middleware]
+public sealed class TrimName
 {
     public Greet Before(Greet request, CancellationToken token) => request with { Name = request.Name.Trim() };
 }
 
-public sealed class AddExclamation : ISendResponseTransform<Greet, string>
+[Middleware]
+public sealed class AddExclamation
 {
     public string After(Greet request, string response, CancellationToken token) => response + "!";
 }
 
+[UseMiddleware<KeepAtMostForty>]
+[UseMiddleware<TimesTen>]
+[UseMiddleware<KeepEven>]
 public sealed record ReadNumbers(int Count) : IStreamRequest<int>;
 
 [Handler]
@@ -96,17 +95,20 @@ public sealed class ReadNumbersHandler : IStreamHandler<ReadNumbers, int>
     }
 }
 
-public sealed class KeepEven : IStreamItemFilter<ReadNumbers, int>
+[Middleware]
+public sealed class KeepEven
 {
     public bool Accept(ReadNumbers request, int item, CancellationToken token) => item % 2 == 0;
 }
 
-public sealed class TimesTen : IStreamItemMap<ReadNumbers, int>
+[Middleware]
+public sealed class TimesTen
 {
     public int Map(ReadNumbers request, int item, CancellationToken token) => item * 10;
 }
 
-public sealed class KeepAtMostForty : IStreamItemFilter<ReadNumbers, int>
+[Middleware]
+public sealed class KeepAtMostForty
 {
     public bool Accept(ReadNumbers request, int item, CancellationToken token) => item <= 40;
 }

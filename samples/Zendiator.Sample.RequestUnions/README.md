@@ -1,13 +1,38 @@
-# Named request unions
+# Zendiator 2.0 request and response unions
 
-The .NET 11 and C# 15 sample sends a reference-type request and a struct request through one typed `SendAsync` overload. Each case uses its own handler and returns the same named `RegistrationOutcome` union. `ImportHousehold` also runs the `TrimImportedName` hook before its handler.
+[All samples](../README.md) · [Union guide](../../docs/unions.md) · [日本語](../../docs/unions.ja.md)
 
-Declare `RequestUnion<TUnion>()` in the named `AddZendiator<TComposition>` configuration. Register a typed async route for each public, nonnullable case in that composition. The cases must be disjoint and share a return type. Call `await mediator.SendAsync(request)` with the union value. Sending an empty union throws `ArgumentException`.
+[Program.cs](Program.cs) is a file-based .NET 11 app. It references `Zendiator` 2.0.0 and uses C# 15 unions to send a registration or import through the same `SendAsync` overload.
 
-From this directory, run `dotnet run Program.cs` with the .NET 11 SDK. To try local 1.1.0 packages, restore against an isolated NuGet configuration for `Zendiator` and `Zendiator.Abstractions` and use a fresh packages directory.
+## Run the sample
+
+With the .NET 11 SDK and the packages on your configured feed, run `dotnet run Program.cs` from this directory.
+
+To use the [local feed setup](../README.md#restore-from-a-local-feed), run these commands from the repository root in the same PowerShell session. The configuration path must be absolute.
 
 ```powershell
-dotnet restore Program.cs --configfile <NuGet.Config> --packages <empty-packages-directory>
-dotnet build Program.cs --no-restore
-dotnet run Program.cs --no-restore
+$example = 'samples/Zendiator.Sample.RequestUnions/Program.cs'
+dotnet restore $example --configfile $config
+dotnet build $example -c Release --no-restore
+dotnet run $example -c Release --no-build
 ```
+
+Expect three lines. The household ID changes on each run.
+
+```text
+Registered household <guid>
+Name: Name must not be empty.
+Name: Name must not be empty.
+```
+
+## Follow the three requests
+
+`ScanHandlers<App>()` finds both handler classes. `RequestUnion<RegistrationRequest>()` adds an overload for the two disjoint request types. Each route returns `RegistrationOutcome`.
+
+| Input | Route and result |
+| --- | --- |
+| `RegisterHousehold("Ada")` | `RequireName` accepts the name. The handler creates a `HouseholdId`. |
+| `RegisterHousehold("   ")` | `RequireName` returns `ValidationError` before the handler runs. |
+| `ImportHousehold(" ")` | `TrimImportedName` removes whitespace. `RequireName` rejects the empty string. |
+
+To exercise the second success path, change the import input to `" Ada "`. The import handler receives `"Ada"`. Passing an uninitialized request union throws `ArgumentException` before any stage runs.

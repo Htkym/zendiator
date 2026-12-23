@@ -1,131 +1,81 @@
-# Register and send a request
+# Build a request pipeline with Zendiator 2.0
 
-[日本語](getting-started.ja.md)
+[日本語](getting-started.ja.md) · [Run a larger example](../samples/README.md) · [Upgrade from 1.x](upgrading.md)
 
-Zendiator targets .NET 10 and C# 14. The [GettingStarted sample](../samples/Zendiator.Sample.GettingStarted/Program.cs) includes a synchronous calculation, a greeting with two hooks and a Stream. Run it from the repository root.
+Build a console app that greets a user. A middleware stage removes spaces from the input before the handler sees it. You need .NET 10 and C# 14 or later.
 
-```shell
-dotnet run --project samples/Zendiator.Sample.GettingStarted -c Release
+## Create the application
+
+```sh
+dotnet new console -n Greetings -f net10.0
+cd Greetings
+dotnet add package Zendiator --version 2.0.0
+dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
-```text
-Send: 42
-SendAsync: Hello, Ada!
-StreamAsync: 20, 40
-```
+`Zendiator` supplies the source generator, runtime and contracts. The second package implements the DI container. ASP.NET Core provides a container already.
 
-## Define a request and its handler
+## Write the handler and middleware
 
-In an application, reference `Zendiator` and `Microsoft.Extensions.DependencyInjection`. A project that shares only request types can reference `Zendiator.Abstractions`. Use the same version for both Zendiator packages.
+Replace `Program.cs` with the following code.
 
 ```csharp
+using Microsoft.Extensions.DependencyInjection;
 using Zendiator;
 
-namespace GettingStarted;
+var services = new ServiceCollection();
+services.AddZendiator();
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+Console.WriteLine(await mediator.SendAsync(new Greet(" Ada ")));
 
-[ZendiatorComposition("gettingStarted")]
-public sealed class App;
-
+[UseMiddleware<TrimName>]
 public sealed record Greet(string Name) : IRequest<string>;
 
 [Handler]
-public sealed class GreetHandler : IRequestHandler<Greet, string>
+public sealed class Greeting : IRequestHandler<Greet, string>
 {
     public ValueTask<string> HandleAsync(Greet request, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        return new($"Hello, {request.Name}");
-    }
+        => new($"Hello, {request.Name}!");
+}
+
+[Middleware]
+public sealed class TrimName
+{
+    public Greet Before(Greet request) => request with { Name = request.Name.Trim() };
 }
 ```
 
-The `App` marker names this group of registrations. In the `GettingStarted` namespace it gives you the `GettingStarted.Generated.App.IZendiator` interface. The string in the attribute identifies the composition.
+Run `dotnet run` from the `Greetings` directory. Expect `Hello, Ada!`. The input contains two spaces around the name. `TrimName.Before` creates a copy without those spaces. The generator passes the copy to `Greeting.HandleAsync`.
 
-## Register the handler and call it
+`AddZendiator()` scans the calling assembly for `[Handler]` and generates the `SendAsync(Greet)` overload on `Zendiator.IZendiator`. The middleware applies only to `Greet` because the message carries `[UseMiddleware<TrimName>]`.
 
-In your application startup, import `GettingStarted`, `GettingStarted.Generated.App`, `Microsoft.Extensions.DependencyInjection`, `Zendiator` and `Zendiator.DependencyInjection`. The following code returns `Hello, Ada`.
+## Restrict the module to one handler
+
+To give the billing module its own interface, replace `services.AddZendiator();` with this registration.
 
 ```csharp
-var services = new ServiceCollection();
-services.AddZendiator<App>(c =>
-{
-    c.Handlers<Greet>(DispatchFamily.SendAsync, typeof(GreetHandler));
-});
-
-await using var provider = services.BuildServiceProvider(
-    new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
-await using var scope = provider.CreateAsyncScope();
-var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-var greeting = await mediator.SendAsync(new Greet("Ada"));
+services.AddZendiator<Orders.Billing>(c => c.AddHandler<Greeting>());
 ```
 
-Call `AddZendiator` with the configuration lambda at the registration site. If a host expects a delegate, wrap that direct call in your own method or lambda. A conditional call such as `services?.AddZendiator<App>(...)` skips registration when the receiver is null. [Configuration diagnostics](diagnostics/configuration.md#zen0020)
-
-## Add work before or after the handler
-
-To trim the incoming name and append an exclamation mark to the result, add this line inside the registration lambda after `Handlers<Greet>` and use the hooks below.
+Resolve the generated billing interface in place of the original `var mediator` line.
 
 ```csharp
-c.Pipeline<Greet>(DispatchFamily.SendAsync,
-    Stage.Hook<TrimName>(), Stage.Hook<AddExclamation>());
+var mediator = scope.ServiceProvider.GetRequiredService<Orders.Generated.Billing.IZendiator>();
 ```
 
-```csharp
-public sealed class TrimName : ISendRequestTransform<Greet>
-{
-    public Greet Before(Greet request, CancellationToken token) =>
-        request with { Name = request.Name.Trim() };
-}
+Add the marker at the end of `Program.cs`.
 
-public sealed class AddExclamation : ISendResponseTransform<Greet, string>
+```csharp
+namespace Orders
 {
-    public string After(Greet request, string response, CancellationToken token) =>
-        response + "!";
+    public sealed class Billing;
 }
 ```
 
-`SendAsync(new Greet(" Ada "))` now returns `Hello, Ada!`. Before hooks run in registration order. After hooks run in reverse order. Use a wrapper when the stage needs to decide whether to call the next stage, for example to return a cached response.
+Run `dotnet run` again. The output stays `Hello, Ada!`. Only the selected handler contributes routes to the billing interface. The request still selects `TrimName`.
 
-## Choose how to dispatch
+A missing handler attribute produces [ZEN0035](diagnostics/ZEN0035.md) on an explicit registration. For a missing typed overload, check the [selected routes and execution plan](diagnostics/configuration.md).
 
-| What the caller needs | Registration in a named composition | Call |
-|---|---|---|
-| A synchronous result | `DispatchFamily.SendSync` | `mediator.Send(request)` |
-| An asynchronous result or completion | `DispatchFamily.SendAsync` | `await mediator.SendAsync(request)` |
-| Results from several handlers | `SendAllSync` or `SendAllAsync`, with the handlers listed in order | `SendAll` or `await SendAllAsync` |
-| Items as they become available | `DispatchFamily.Stream`, with a handler and an explicit pipeline | `await foreach` over `StreamAsync` |
-
-For Stream input, filtering and cleanup, see [Stream handlers](streaming.md).
-
-For open generic requests, use `typeof(Lookup<>)` and `typeof(LookupHandler<>)` in the `Handlers` call. Call the mediator with a concrete request such as `new Lookup<Product>("p-7")`. [Generic query sample](../samples/Zendiator.Sample.GenericLookup/Program.cs) · [Multiple handlers and wrappers](../samples/Zendiator.Sample.ComposedApp/Program.cs)
-
-## Send a request and publish a notification
-
-Use the non-generic `AddZendiator` to register the assemblies that contain your message types, handlers and subscribers. Each subscriber implements `INotificationHandler<TNotification>`. These types come from the [sample application](../samples/Zendiator.Sample.Application/DependencyInjection.cs) and its contracts project.
-
-```csharp
-services.AddZendiator(configuration =>
-{
-    configuration.Namespace = "Zendiator.Sample.Application.Generated";
-    configuration.RegisterServicesFromAssemblyContaining<ApplicationAssemblyMarker>();
-    configuration.RegisterServicesFromAssemblyContaining<ContractsAssemblyMarker>();
-});
-```
-
-Resolve the mediator from the scope. After the command completes, send the notification to its subscribers.
-
-```csharp
-var mediator = scope.ServiceProvider.GetRequiredService<
-    global::Zendiator.Sample.Application.Generated.IZendiator>();
-var id = Guid.NewGuid();
-await mediator.SendAsync(new PurgeHouseholdCommand(id));
-await mediator.PublishAsync(new HouseholdPurged(id));
-```
-
-`PublishAsync` calls subscribers in the same process, waits for each to finish, and stops at the first failure. Named compositions such as `AddZendiator<App>` support Send and Stream. Passing `DispatchFamily.Notification` to their `Handlers` or `Pipeline` methods reports ZEN0029.
-
-## Keep the scope alive
-
-The default mediator is scoped. A mediator can reuse the handler it resolved on an earlier call, including a Transient handler. Keep per-request mutable state in the request or an operation-owned session. Use a Scoped or Singleton registration before `AddZendiator` if several routes must share the same receiver. Await dispatch and Stream disposal before releasing the scope.
-
-Await each returned `ValueTask` once. A plain `SendAsync` can throw during dependency resolution or a synchronous callback, before returning the operation. Put the call and its `await` in the same `try` block. [Dependency lifetime and failure handling](release/known-limitations.md)
+[Select handlers in other assemblies](dispatch.md) · [Add callbacks or a retry policy](pipelines.md) · [Stream results](streaming.md)

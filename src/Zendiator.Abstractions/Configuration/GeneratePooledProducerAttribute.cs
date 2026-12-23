@@ -5,8 +5,8 @@ namespace Zendiator;
 /// generated pooled execution at its explicit source call sites.
 /// </summary>
 /// <remarks>
-/// Supported method bodies and diagnostics may change in 1.x.
-/// The initial supported shape is a parameterless instance async ValueTask&lt;bool&gt;
+/// Supported method bodies and diagnostics may change in 2.x.
+/// Use a parameterless instance async ValueTask&lt;bool&gt;
 /// method in a top-level non-generic partial class. Unsupported source forms are
 /// reported as generator diagnostics. Each returned ValueTask must be consumed
 /// exactly once. Generated implementation names and exception stack traces can differ.

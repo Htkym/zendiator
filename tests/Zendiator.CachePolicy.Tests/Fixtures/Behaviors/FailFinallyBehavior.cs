@@ -3,13 +3,14 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
-public sealed class FailFinallyBehavior : IPipelineBehavior<FailReq, int>
+[Middleware]
+public sealed class FailFinallyBehavior : IMiddleware<FailReq, int>
 {
     public static int HandleCalls;
     public static int FinallyCalls;
 
-    public async ValueTask<int> HandleAsync<TNext>(FailReq request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<FailReq, int>
+    public async ValueTask<int> InvokeAsync<TNext>(FailReq request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<FailReq, int>
     {
         Interlocked.Increment(ref HandleCalls);
         try

@@ -6,7 +6,7 @@ namespace Zendiator.Tests;
 public sealed class GenericDispatchTests
 {
     [Fact]
-    public async Task Open_route_checks_arguments_before_resolving_the_pipeline()
+    public async Task Closed_generic_route_checks_arguments_before_resolving_the_pipeline()
     {
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -19,43 +19,29 @@ public sealed class GenericDispatchTests
         Assert.Empty(scope.ServiceProvider.GetRequiredService<Trace>().Events);
     }
 
-    private static ServiceCollection Services()
-    {
-        var services = new ServiceCollection();
-        services.AddScoped<Trace>();
-        services.AddScoped<AuditLog>();
-        services.AddScoped<Gate>();
-        services.AddScoped<IRepository<User>, UserRepository>();
-        services.AddScoped<IRepository<Product>, ProductRepository>();
-        services.AddScoped<GetByIdHandler<User>>();
-        services.AddScoped<GetByIdHandler<Product>>();
-        services.AddZendiator();
-        return services;
-    }
-
-    private static ValueTask<T> Load<T>(IZendiator sender, int id, CancellationToken cancellationToken)
+    private static async ValueTask<T> Load<T>(IZendiator sender, int id, CancellationToken cancellationToken)
         where T : class =>
-        sender.SendAsync(new GetById<T>(id), cancellationToken);
+        (T)(await sender.SendObjectAsync(new GetById<T>(id), cancellationToken))!;
 
     [Fact]
     public void Generated_registration_can_restore_scoped_dependencies()
     {
         var services = new ServiceCollection();
-        services.AddZendiator(ServiceLifetime.Scoped, ServiceLifetime.Scoped);
+        services.AddTestRoutes();
         Assert.Equal(ServiceLifetime.Scoped,
             Assert.Single(services, d => d.ServiceType == typeof(BoomHandler)).Lifetime);
     }
 
     [Fact]
-    public async Task Closed_constructions_resolve_through_the_open_route()
+    public async Task Closed_constructions_resolve_their_own_dependencies()
     {
         UserRepository.Calls = 0;
         ProductRepository.Calls = 0;
         await using var provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        var user = await mediator.SendAsync(new GetById<User>(1));
-        var product = await mediator.SendAsync(new GetById<Product>(2));
+        var user = await mediator.SendAsync(new GetById<User>(1), TestToken);
+        var product = await mediator.SendAsync(new GetById<Product>(2), TestToken);
         Assert.Equal(new User(1, "user-1"), user);
         Assert.Equal(new Product(2, "code-2"), product);
         Assert.Equal(1, UserRepository.Calls);
@@ -66,7 +52,7 @@ public sealed class GenericDispatchTests
     }
 
     [Fact]
-    public async Task Unbound_type_arguments_flow_from_the_caller()
+    public async Task Generic_callers_use_registered_closed_routes()
     {
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -78,14 +64,13 @@ public sealed class GenericDispatchTests
     [Fact]
     public async Task Closed_factory_overrides_win_for_their_construction()
     {
-        var services = Services();
         var fixedUser = new User(9, "fixed");
-        services.AddScoped<GetByIdHandler<User>>(_ => new GetByIdHandler<User>(new FixedUserRepository(fixedUser)));
+        var services = Services(s => s.AddScoped<GetByIdHandler<User>>(_ => new GetByIdHandler<User>(new FixedUserRepository(fixedUser))));
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Equal(fixedUser, await mediator.SendAsync(new GetById<User>(9)));
-        Assert.Equal(new Product(9, "code-9"), await mediator.SendAsync(new GetById<Product>(9)));
+        Assert.Equal(fixedUser, await mediator.SendAsync(new GetById<User>(9), TestToken));
+        Assert.Equal(new Product(9, "code-9"), await mediator.SendAsync(new GetById<Product>(9), TestToken));
     }
 
     [Fact]
@@ -95,7 +80,7 @@ public sealed class GenericDispatchTests
         await using var provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        await mediator.SendAsync(new DeleteEntities<User>([1, 2]));
+        await mediator.SendAsync(new DeleteEntities<User>([1, 2]), TestToken);
         Assert.Equal(["User:1", "User:2"], DeleteEntitiesHandler<User>.Deleted);
         Assert.Equal(["cmd", "/cmd"], scope.ServiceProvider.GetRequiredService<Trace>().Events);
     }

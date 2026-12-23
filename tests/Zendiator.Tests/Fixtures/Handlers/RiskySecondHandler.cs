@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class RiskySecondHandler : IRequestHandler<GetRisky, int>
 {
     public static int Calls;

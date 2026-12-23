@@ -1,18 +1,33 @@
-# Return items as a Stream
+# Stream results with Zendiator 2.0
 
-[日本語](streaming.ja.md)
+[日本語](streaming.ja.md) · [Setup](getting-started.md) · [Filter and map example](../samples/Zendiator.Sample.GettingStarted/Program.cs)
 
-Use `StreamAsync` when a handler can return items before all the results are ready. The caller can process each item with `await foreach` and stop early with `break`.
+## Read the first four items
 
-## Define a handler
-
-In the [GettingStarted sample](../samples/Zendiator.Sample.GettingStarted/Program.cs), the handler yields the numbers from 1 through the requested count. Apply `[EnumeratorCancellation]` so an async iterator receives cancellation from the caller.
+Use `IStreamRequest<TItem>` for the message and `IStreamHandler<TRequest, TItem>` for the producer. Use the packages from the [console tutorial](getting-started.md) and replace `Program.cs`. This example starts a 16-item stream, prints the numbers 0 through 3 and exits early.
 
 ```csharp
 using System.Runtime.CompilerServices;
+using Microsoft.Extensions.DependencyInjection;
 using Zendiator;
 
-public sealed record ReadNumbers(int Count) : IStreamRequest<int>;
+var services = new ServiceCollection();
+services.AddZendiator();
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+using var request = new CancellationTokenSource();
+using var reader = new CancellationTokenSource();
+
+await foreach (var item in mediator.StreamAsync(new ReadNumbers(16), request.Token)
+    .WithCancellation(reader.Token).ConfigureAwait(false))
+{
+    Console.WriteLine(item);
+    if (item == 3)
+        break;
+}
+
+public readonly record struct ReadNumbers(int Count) : IStreamRequest<int>;
 
 [Handler]
 public sealed class ReadNumbersHandler : IStreamHandler<ReadNumbers, int>
@@ -20,65 +35,42 @@ public sealed class ReadNumbersHandler : IStreamHandler<ReadNumbers, int>
     public async IAsyncEnumerable<int> Handle(ReadNumbers request,
         [EnumeratorCancellation] CancellationToken token)
     {
-        await Task.Yield();
-        for (var index = 0; index < request.Count; index++)
+        for (int i = 0; i < request.Count; i++)
         {
             token.ThrowIfCancellationRequested();
-            yield return index + 1;
+            await Task.Yield();
+            yield return i;
         }
     }
 }
 ```
 
-Register the handler inside the composition's `AddZendiator<App>` lambda. Declare an empty pipeline with `c.Pipeline<ReadNumbers>(DispatchFamily.Stream)` to yield the original numbers. The sample registers three stages to keep even numbers, multiply each by ten and discard results above forty.
+The concrete `StreamAsync` overload returns a `PooledStream<TRequest, TItem>` struct. Keep the concrete type to avoid boxing. It supports `await foreach`, `WithCancellation` and `ConfigureAwait`. The [stream union overload](unions.md#choose-the-input-family) exposes `IAsyncEnumerable<TItem>`.
 
-```csharp
-c.Handlers<ReadNumbers>(DispatchFamily.Stream, typeof(ReadNumbersHandler));
-c.Pipeline<ReadNumbers>(DispatchFamily.Stream,
-    Stage.Hook<KeepEven>(), Stage.Hook<TimesTen>(), Stage.Hook<KeepAtMostForty>());
-```
+## Cancellation and disposal
 
-This loop prints `20` and `40`. The sample defines the three hooks with `IStreamItemFilter` and `IStreamItemMap`. If a map changes the item type, register the final type with `StreamPipeline<TRequest, TFinal>`. For example, the [ComposedApp sample](../samples/Zendiator.Sample.ComposedApp/Program.cs) adds a map from `int` to `string` and registers `StreamPipeline<ReadNumbers, string>`.
+| Operation | Ownership and timing |
+| --- | --- |
+| `StreamAsync` | Captures the request and API token. A null reference request fails at this call. |
+| `GetAsyncEnumerator` | Rents an independent cursor. Copies of that enumerator share the same cursor. |
+| First `MoveNextAsync` | Combines the tokens, checks cancellation and opens the producer. |
+| Next move | Await the preceding move once. Read `Current` only when `MoveNextAsync` returns `true`. Overlapping moves fail. |
+| `DisposeAsync` | Closes the source and unwinds entered stages. Keep the DI scope alive until disposal completes. |
 
-```csharp
-await foreach (var number in mediator.StreamAsync(new ReadNumbers(6), token))
-{
-    Console.WriteLine(number);
-}
-```
+Either token can cancel the operation. With two distinct cancellable tokens the cursor registers both against a reusable source. Discard the effective token when enumeration ends.
 
-## Choose an input contract
+`await foreach` disposes the enumerator on exhaustion, `break` and exceptions. For manual enumeration, await `DisposeAsync` in a `finally` block. Wait for an outstanding move before disposing.
 
-Use `IStreamHandler<TRequest, TItem>.Handle` to return an `IAsyncEnumerable<TItem>`. If your input already has a cursor with its own state, implement `IStreamSourceHandler<TRequest, TItem, TCursor>.OpenAsync`. The cursor can be a class or a struct. Select one input contract per request and provide a fresh cursor on each enumeration. DI may reuse the handler.
+## Filter, transform or consume items
 
-If a custom cursor calls a `private async ValueTask<bool>` helper for each item, each call that suspends allocates a state machine. A partial cursor class can apply `[GeneratePooledProducer]` to a supported helper to reuse that state. Await each returned `ValueTask<bool>` once. [Supported methods and example](pooled-producer.md)
+Use `Accept(request, item)` to keep an item and `Map(request, item)` to transform it. `AcceptAsync` and `MapAsync` can return `ValueTask<T>`. Each item passes through the innermost stage first. In [GettingStarted](../samples/Zendiator.Sample.GettingStarted/Program.cs), the producer yields 1 through 6. The stages keep even numbers, multiply them by ten and keep values up to 40. The output is `20, 40`.
 
-Creating the enumerable does not open the input. The point at which the input opens depends on the route and the cancellation tokens.
+Exit callbacks run in reverse order after the source closes. Each callback sees the request its own stage forwarded. If `After` fails, the same stage still runs `OnError` and `Finally`. The pipeline disposes acquired state after `Finally`. A cleanup failure can replace an earlier exception.
 
-| Route | When the input opens | Who handles cleanup |
-|---|---|---|
-| An `IStreamHandler` with an empty pipeline, no Before callback or owned session, and neither the API nor enumeration token can be canceled | `GetAsyncEnumerator` resolves the handler, calls `Handle` and acquires the cursor. The first move reads the first item. | The consumer must await disposal even after end of input or failure. The returned cursor follows the producer's rules for moves, exceptions and disposal. |
-| Other `StreamAsync` routes | The first move starts the route and any Before callbacks. Middleware decides whether and when to open its upstream. | Zendiator closes acquired cursors and owned sessions before reporting end of input or failure. Early exit from `await foreach` also awaits disposal. |
-| `StreamSource(request, token).ConsumeAsync(sink)` | Each call starts a separate guarded consumption. | Zendiator closes acquired cursors and owned sessions when consumption ends. The caller owns the sink. |
+For explicit source ownership, implement `IStreamSourceHandler<TRequest, TItem, TCursor>` and return an independent cursor from `OpenAsync`. To push items to a sink, call `await mediator.StreamSource(request, token).ConsumeAsync(sink)`. An `IStreamSink<TItem>` returns `false` to stop normally. The caller owns the sink.
 
-Pass the actual cancellation token to `StreamAsync`. An enumeration token from `WithCancellation` also participates. On guarded routes, Zendiator combines the two and checks cancellation before pulling input. Await each move before another move or disposal. Read `Current` after a successful move and before starting the next operation. Guarded routes dispose owned resources once in reverse order. If cleanup throws, the last cleanup exception takes precedence.
+## When streams allocate
 
-## Run a check before reading items
+The generator can move a supported iterator body into its reusable cursor, including simple yield points and a single final `for` loop. It uses the original enumerator for unsupported bodies or unavailable source, including handlers in referenced assemblies. No opt-in attribute is required for automatic conversion.
 
-Implement `IAsyncStreamBefore<TRequest>.BeforeAsync` to validate the request once per enumeration. Register the type with `c.StreamBefore<ReadNumbers>(typeof(ValidateReadNumbers))`. The callbacks run in registration order on the first move, before the input opens. Reopening an upstream cursor does not repeat them. Use middleware if you need to change the request, return an empty stream or pair setup with cleanup.
-
-## Forwarding or decorating a cursor
-
-Implement `IStreamMiddleware<TRequest, TItem>` and register it with `Stage.Wrapper<T>()`. In the typed overload, `OpenAsync<TNext>` accepts `TNext next` with the constraint `where TNext : struct, IStreamUpstream<TRequest, TItem>`. The overload accepting an `IStreamUpstream<TRequest, TItem>` also works.
-
-Return the cursor from `next.OpenAsync(request, token)` to pass its items and disposal through. Zendiator recognizes forwarded cursors from their identity and cancellation token at enumeration time, including those returned through a local variable or an async helper. Return your own cursor to change how items are read or resources are released. A decorator owns the cleanup of the upstream cursor it wraps. [Logging middleware example](../samples/Zendiator.Sample.Application/Behaviors/StreamLoggingBehavior.cs)
-
-A middleware can have one upstream cursor open at a time. It may reopen the input only after normal end of input and completed cleanup. Reopening can repeat items that the caller has already received. An early exit or a failure prevents reopening, and Zendiator does not retry automatically.
-
-## Send items to a sink
-
-If another component processes items one at a time, it can implement `IStreamSink<TItem>` and call `await mediator.StreamSource(request, token).ConsumeAsync(sink)`. Zendiator awaits each `OnNextAsync(item, token)` before continuing. Return `true` for another item or `false` to finish normally. A struct sink is passed by value. Store results in a shared object if the caller needs them after consumption.
-
-## Return a Stream from an HTTP endpoint
-
-Return the `IAsyncEnumerable<TItem>` from `StreamAsync` and pass the request cancellation token. Keep the DI scope alive until serialization and cursor disposal finish. ASP.NET Core writes the response with the configured serializer. A failure after the response has started may leave an incomplete response. [Scope and lifetime](release/known-limitations.md#dependency-capture-and-lifetime)
+The pool keeps one idle cursor per generated cursor type. Cold starts, simultaneous enumeration, cancellation, interface conversions, fallback iterators and producer code can allocate. [Allocation measurements](benchmarks/2.0.0/report.md#how-to-interpret-zero-allocation) separate controlled runs from thread-pool measurements. For private asynchronous helpers on a custom cursor, see [pooled producers](pooled-producer.md).

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Generate ASP.NET Core Minimal API POST endpoints for Zendiator requests. Map typed results to HTTP responses and Problem Details with System.Text.Json and Native AOT.</Description>
+    <PackageTags>$(PackageTags);aspnetcore;minimal-apis;http;problem-details</PackageTags>
+    <PackageIcon>icon.png</PackageIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Zendiator/Zendiator.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../docs/icon/icon.png" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

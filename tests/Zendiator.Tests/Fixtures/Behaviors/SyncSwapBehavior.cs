@@ -2,9 +2,13 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
-public sealed class SyncSwapBehavior : ISyncPipelineBehavior<SeenSync>
+[Middleware]
+public sealed class SyncSwapBehavior : ISyncMiddleware<SeenSync, Unit>
 {
-    public void Handle<TNext>(SeenSync request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, ISyncRequestContinuation<SeenSync> =>
+    public Unit Invoke<TNext>(SeenSync request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, ISyncContinuation<SeenSync, Unit>
+    {
         next.Invoke(request, new CancellationTokenSource().Token);
+        return default;
+    }
 }

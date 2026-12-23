@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using DispatchR.Extensions;
-using Zendiator.DependencyInjection;
+using Zendiator;
 using Z = Zendiator;
 using M = MediatR;
 using G = Mediator;
@@ -11,7 +11,7 @@ using F = Foundatio.Mediator;
 
 [assembly: I.ImmediateAssemblyIdentifier("ShortCircuit")]
 [assembly: F.MediatorConfiguration(HandlerDiscovery = F.HandlerDiscovery.Explicit,
-    HandlerLifetime = F.MediatorLifetime.Transient, MiddlewareLifetime = F.MediatorLifetime.Transient,
+    HandlerLifetime = F.MediatorLifetime.Scoped, MiddlewareLifetime = F.MediatorLifetime.Scoped,
     EndpointDiscovery = F.EndpointDiscovery.None)]
 
 namespace Competitive.ShortCircuit;
@@ -19,39 +19,42 @@ namespace Competitive.ShortCircuit;
 [Z.ZendiatorComposition("short-circuit-comparison")]
 public sealed class ShortCircuitApp;
 
-[Z.Handler]
+[Z.Handler(Lifetime = ServiceLifetime.Scoped)]
 public sealed class ZShortHandler : Z.IRequestHandler<ShortRequest, int>
 {
     public ZShortHandler(ConstructionLog log) => log.Construct("handler", this);
     public ValueTask<int> HandleAsync(ShortRequest request, CancellationToken token) => new(ShortWork.Handle(request, token));
 }
 
-public sealed class ZShort1 : Z.IAsyncSendWrapper<ShortRequest, int>
+[Z.Middleware(Lifetime = ServiceLifetime.Scoped)]
+public sealed class ZShort1 : Z.IMiddleware<ShortRequest, int>
 {
     public ZShort1(ConstructionLog log) => log.Construct("stage1", this);
     public ValueTask<int> InvokeAsync<TNext>(ShortRequest request, TNext next, CancellationToken token)
-        where TNext : Z.IAsyncSendContinuation<ShortRequest, int>
+        where TNext : struct, Z.IContinuation<ShortRequest, int>
     {
         return new(ShortWork.Short(request, token));
     }
 }
 
-public sealed class ZShort2 : Z.IAsyncSendWrapper<ShortRequest, int>
+[Z.Middleware(Lifetime = ServiceLifetime.Scoped)]
+public sealed class ZShort2 : Z.IMiddleware<ShortRequest, int>
 {
     public ZShort2(ConstructionLog log) => log.Construct("stage2", this);
     public ValueTask<int> InvokeAsync<TNext>(ShortRequest request, TNext next, CancellationToken token)
-        where TNext : Z.IAsyncSendContinuation<ShortRequest, int>
+        where TNext : struct, Z.IContinuation<ShortRequest, int>
     {
         ShortWork.Enter(request, 2, token);
         return next.InvokeAsync(request, token);
     }
 }
 
-public sealed class ZShort3 : Z.IAsyncSendWrapper<ShortRequest, int>
+[Z.Middleware(Lifetime = ServiceLifetime.Scoped)]
+public sealed class ZShort3 : Z.IMiddleware<ShortRequest, int>
 {
     public ZShort3(ConstructionLog log) => log.Construct("stage3", this);
     public ValueTask<int> InvokeAsync<TNext>(ShortRequest request, TNext next, CancellationToken token)
-        where TNext : Z.IAsyncSendContinuation<ShortRequest, int>
+        where TNext : struct, Z.IContinuation<ShortRequest, int>
     {
         ShortWork.Enter(request, 3, token);
         return next.InvokeAsync(request, token);
@@ -212,7 +215,7 @@ public sealed class IShort3 : I.Behavior<ShortRequest, int>
     }
 }
 
-[F.Handler(Lifetime = F.MediatorLifetime.Transient)]
+[F.Handler(Lifetime = F.MediatorLifetime.Scoped)]
 [F.UseMiddleware(typeof(FShort1))]
 [F.UseMiddleware(typeof(FShort2))]
 [F.UseMiddleware(typeof(FShort3))]
@@ -222,7 +225,7 @@ public sealed class FShortHandler
     public ValueTask<int> HandleAsync(ShortRequest request, CancellationToken token) => new(ShortWork.Handle(request, token));
 }
 
-[F.Middleware(1, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Transient)]
+[F.Middleware(1, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Scoped)]
 public sealed class FShort1
 {
     public FShort1(ConstructionLog log) => log.Construct("stage1", this);
@@ -232,7 +235,7 @@ public sealed class FShort1
     }
 }
 
-[F.Middleware(2, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Transient)]
+[F.Middleware(2, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Scoped)]
 public sealed class FShort2
 {
     public FShort2(ConstructionLog log) => log.Construct("stage2", this);
@@ -243,7 +246,7 @@ public sealed class FShort2
     }
 }
 
-[F.Middleware(3, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Transient)]
+[F.Middleware(3, ExplicitOnly = true, Lifetime = F.MediatorLifetime.Scoped)]
 public sealed class FShort3
 {
     public FShort3(ConstructionLog log) => log.Construct("stage3", this);
@@ -289,9 +292,11 @@ public static class ShortRegistration
             case "Zendiator":
                 services.AddZendiator<ShortCircuitApp>(c =>
                 {
-                    c.Handlers<ShortRequest>(Z.DispatchFamily.SendAsync, typeof(ZShortHandler));
-                    c.Pipeline<ShortRequest>(Z.DispatchFamily.SendAsync,
-                        Z.Stage.Wrapper<ZShort1>(), Z.Stage.Wrapper<ZShort2>(), Z.Stage.Wrapper<ZShort3>());
+                    c.Lifetime = ServiceLifetime.Scoped;
+                    c.AddHandler<ZShortHandler>();
+                    c.UseMiddleware<ZShort1>();
+                    c.UseMiddleware<ZShort2>();
+                    c.UseMiddleware<ZShort3>();
                 });
                 break;
             case "MediatR":
@@ -300,17 +305,17 @@ public static class ShortRegistration
                     c.RegisterServicesFromAssemblyContaining<ShortRequest>();
                     c.Lifetime = ServiceLifetime.Scoped;
                 });
-                services.Replace(ServiceDescriptor.Transient<M.IRequestHandler<ShortRequest, int>, MShortHandler>());
-                services.AddTransient<M.IPipelineBehavior<ShortRequest, int>, MShort1>();
-                services.AddTransient<M.IPipelineBehavior<ShortRequest, int>, MShort2>();
-                services.AddTransient<M.IPipelineBehavior<ShortRequest, int>, MShort3>();
+                services.Replace(ServiceDescriptor.Scoped<M.IRequestHandler<ShortRequest, int>, MShortHandler>());
+                services.AddScoped<M.IPipelineBehavior<ShortRequest, int>, MShort1>();
+                services.AddScoped<M.IPipelineBehavior<ShortRequest, int>, MShort2>();
+                services.AddScoped<M.IPipelineBehavior<ShortRequest, int>, MShort3>();
                 break;
             case "Mediator":
                 services.AddMediator(c => { c.ServiceLifetime = ServiceLifetime.Scoped; });
-                services.Replace(ServiceDescriptor.Transient<G.IRequestHandler<ShortRequest, int>, GShortHandler>());
-                services.AddTransient<G.IPipelineBehavior<ShortRequest, int>, GShort1>();
-                services.AddTransient<G.IPipelineBehavior<ShortRequest, int>, GShort2>();
-                services.AddTransient<G.IPipelineBehavior<ShortRequest, int>, GShort3>();
+                services.Replace(ServiceDescriptor.Scoped<G.IRequestHandler<ShortRequest, int>, GShortHandler>());
+                services.AddScoped<G.IPipelineBehavior<ShortRequest, int>, GShort1>();
+                services.AddScoped<G.IPipelineBehavior<ShortRequest, int>, GShort2>();
+                services.AddScoped<G.IPipelineBehavior<ShortRequest, int>, GShort3>();
                 break;
             case "DispatchR":
                 services.AddDispatchR(c =>
@@ -320,7 +325,7 @@ public static class ShortRegistration
                 });
                 break;
             case "Immediate":
-                services.AddTransient<IShortHandler>();
+                services.AddScoped<IShortHandler>();
                 services.AddShortCircuitHandlers(ServiceLifetime.Scoped);
                 break;
             case "Foundatio":
@@ -345,13 +350,13 @@ public static class ShortRegistration
             if (d.IsKeyedService)
             {
                 if (d.KeyedImplementationType is { } keyed && selected.Contains(keyed))
-                    services[i] = ServiceDescriptor.DescribeKeyed(d.ServiceType, d.ServiceKey, keyed, ServiceLifetime.Transient);
+                    services[i] = ServiceDescriptor.DescribeKeyed(d.ServiceType, d.ServiceKey, keyed, ServiceLifetime.Scoped);
                 continue;
             }
             if (d.ImplementationType is { } type && (selected.Contains(type) || selected.Contains(d.ServiceType)))
-                services[i] = ServiceDescriptor.Describe(d.ServiceType, type, ServiceLifetime.Transient);
+                services[i] = ServiceDescriptor.Describe(d.ServiceType, type, ServiceLifetime.Scoped);
             else if (selected.Contains(d.ServiceType) && d.ImplementationFactory is { } factory)
-                services[i] = ServiceDescriptor.Transient(d.ServiceType, factory);
+                services[i] = ServiceDescriptor.Scoped(d.ServiceType, factory);
             else if (selected.Contains(d.ServiceType) && d.ImplementationInstance is not null)
                 throw new InvalidOperationException("A selected short-circuit receiver cannot be a singleton instance");
         }

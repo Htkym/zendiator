@@ -13,24 +13,15 @@ public sealed class MultiDispatchTests
         var first = new TaskCompletionSource<int>();
         var second = new TaskCompletionSource<int>();
         var request = new PendingMulti(first.Task, second.Task);
-        var pending = scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(request);
+        var pending = scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(request, TestToken);
         Assert.False(pending.IsCompleted);
         Assert.Equal([1], request.Started);
         first.SetResult(10);
         Assert.False(pending.IsCompleted);
         second.SetResult(20);
-        Assert.Equal([10, 20], await pending);
+        var completed = await pending;
+        Assert.Equal([10, 20], completed);
         Assert.Equal([1, 2], request.Started);
-    }
-
-    private static ServiceCollection Services()
-    {
-        var services = new ServiceCollection();
-        services.AddScoped<Trace>();
-        services.AddScoped<AuditLog>();
-        services.AddScoped<Gate>();
-        services.AddZendiator();
-        return services;
     }
 
     [Fact]
@@ -39,8 +30,8 @@ public sealed class MultiDispatchTests
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        var first = await mediator.SendAllAsync(new GetSolo(21));
-        var second = await mediator.SendAllAsync(new GetSolo(21));
+        var first = await mediator.SendAllAsync(new GetSolo(21), TestToken);
+        var second = await mediator.SendAllAsync(new GetSolo(21), TestToken);
         Assert.Equal([42], first);
         Assert.Equal([42], second);
         Assert.NotSame(first, second);
@@ -54,7 +45,7 @@ public sealed class MultiDispatchTests
         VendorCQuotesHandler.Calls = 0;
         await using var provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         await using var scope = provider.CreateAsyncScope();
-        var quotes = await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new GetQuotes("P1"));
+        var quotes = await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new GetQuotes("P1"), TestToken);
         Assert.Equal([new Quote("A", 110m), new Quote("C", 165m), new Quote("B", 220m)], quotes);
         Assert.Equal(1, VendorAQuotesHandler.Calls);
         Assert.Equal(1, VendorBQuotesHandler.Calls);
@@ -67,7 +58,7 @@ public sealed class MultiDispatchTests
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var log = new TraceLog();
-        var results = await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new GetTrace(log));
+        var results = await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new GetTrace(log), TestToken);
         Assert.Equal(["r1", "r2"], results);
         Assert.Equal(["first", "second"], log.Entries);
     }
@@ -79,7 +70,7 @@ public sealed class MultiDispatchTests
         VersionHandlerB.SeenB = -1;
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
-        var results = await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new GetVersion(1));
+        var results = await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new GetVersion(1), TestToken);
         Assert.Equal([101, 101], results);
         Assert.Equal(101, VersionHandlerA.SeenA);
         Assert.Equal(101, VersionHandlerB.SeenB);
@@ -93,10 +84,12 @@ public sealed class MultiDispatchTests
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Equal([0, 0], await mediator.SendAllAsync(new GetMaybe(false)));
+        var closed = await mediator.SendAllAsync(new GetMaybe(false), TestToken);
+        Assert.Equal([0, 0], closed);
         Assert.Equal(0, MaybeHandlerA.Calls);
         Assert.Equal(0, MaybeHandlerB.Calls);
-        Assert.Equal([1, 2], await mediator.SendAllAsync(new GetMaybe(true)));
+        var open = await mediator.SendAllAsync(new GetMaybe(true), TestToken);
+        Assert.Equal([1, 2], open);
         Assert.Equal(1, MaybeHandlerA.Calls);
         Assert.Equal(1, MaybeHandlerB.Calls);
     }
@@ -105,12 +98,11 @@ public sealed class MultiDispatchTests
     public async Task First_failure_stops_without_partial_results()
     {
         RiskySecondHandler.Calls = 0;
-        var services = Services();
-        services.AddScoped<RiskySecondHandler>(_ => throw new InvalidOperationException("must not construct"));
+        var services = Services(s => s.AddScoped<RiskySecondHandler>(_ => throw new InvalidOperationException("must not construct")));
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         Assert.Same(RiskyFirstHandler.Failure, await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new GetRisky())));
+            await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new GetRisky(), TestToken)));
         Assert.Equal(0, RiskySecondHandler.Calls);
     }
 
@@ -122,30 +114,30 @@ public sealed class MultiDispatchTests
         BroadcastBehavior.Calls = 0;
         await using var provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         await using var scope = provider.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new Broadcast("hi"));
+        await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new Broadcast("hi"), TestToken);
         Assert.Equal(["a:hi"], BroadcastHandlerA.Got);
         Assert.Equal(["b:hi"], BroadcastHandlerB.Got);
         Assert.Equal(2, BroadcastBehavior.Calls);
     }
 
     [Fact]
-    public async Task Open_multi_fans_out_by_type_argument()
+    public async Task Generic_multi_fans_out_by_type_argument()
     {
         await using var provider = Services().BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Equal(["a:1", "b:1"], await mediator.SendAllAsync(new FanOut<int>(1)));
-        Assert.Equal(["a:2", "b:2"], await mediator.SendAllAsync(new FanOut<string>(2)));
+        Assert.Equal(["a:1", "b:1"], await mediator.SendAllAsync(new FanOut<int>(1), TestToken));
+        Assert.Equal(["a:2", "b:2"], await mediator.SendAllAsync(new FanOut<string>(2), TestToken));
     }
 
     [Fact]
-    public async Task Open_void_multi_completes_without_unit()
+    public async Task Generic_void_multi_completes_without_unit()
     {
         WipeHandlerA<int>.Got.Clear();
         WipeHandlerB<int>.Got.Clear();
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new Wipe<int>([1, 2]));
+        await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAllAsync(new Wipe<int>([1, 2]), TestToken);
         Assert.Equal([1, 2], WipeHandlerA<int>.Got);
         Assert.Equal([1, 2], WipeHandlerB<int>.Got);
     }

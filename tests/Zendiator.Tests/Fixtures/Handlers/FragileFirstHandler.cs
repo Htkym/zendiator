@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class FragileFirstHandler : INotificationHandler<Fragile>
 {
     public static readonly InvalidOperationException Failure = new("fragile boom");

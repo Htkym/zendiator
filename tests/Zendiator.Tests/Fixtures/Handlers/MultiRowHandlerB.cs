@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class MultiRowHandlerB<T> : ISyncRequestHandler<MultiRow<T>, string>
     where T : allows ref struct
 {

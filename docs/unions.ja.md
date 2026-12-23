@@ -1,0 +1,83 @@
+# Zendiator 2.0 で C# 15 の Union を使う
+
+[English](unions.md) · [登録と呼び出し](dispatch.ja.md) · [登録処理のサンプル](../samples/Zendiator.Sample.RequestUnions/README.md)
+
+リクエストの Union を使うと、決められた複数の型を同じメソッドに渡せます。応答の Union にはハンドラーやミドルウェアが返す結果の型を列挙します。通知の Union では、渡されたイベントの型に応じて購読者が決まります。
+
+## ハンドラーを呼ぶ前に入力を検証する
+
+`net11.0` と C# 15 のコンソールアプリに `Zendiator` 2.0.0 と `Microsoft.Extensions.DependencyInjection` 10.0.0 を追加します。`Program.cs` を次の内容に置き換えて、入金と出金を 1 件ずつ処理します。
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+
+var services = new ServiceCollection();
+services.AddZendiator(c => c.RequestUnion<Change>());
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+
+Change[] changes = [new Credit(10), new Debit(0)];
+foreach (var change in changes)
+{
+    var outcome = await mediator.SendAsync(change);
+    Console.WriteLine(outcome switch
+    {
+        Accepted ok => $"Accepted {ok.Amount}",
+        InvalidAmount => "Invalid amount",
+        _ => throw new InvalidOperationException()
+    });
+}
+
+public union Change(Credit, Debit);
+public union Outcome(Accepted, InvalidAmount);
+public sealed record Accepted(int Amount);
+public sealed record InvalidAmount;
+
+public sealed record Credit(int Amount) : IRequest<Outcome>
+{
+    [Handler]
+    public static ValueTask<Outcome> HandleAsync(Credit request, CancellationToken token)
+        => new(new Outcome(new Accepted(request.Amount)));
+}
+
+[UseMiddleware<CheckDebit>]
+public sealed record Debit(int Amount) : IRequest<Outcome>
+{
+    [Handler]
+    public static ValueTask<Outcome> HandleAsync(Debit request, CancellationToken token)
+        => new(new Outcome(new Accepted(-request.Amount)));
+}
+
+[Middleware]
+public sealed class CheckDebit
+{
+    private static readonly InvalidAmount Invalid = new();
+    public InvalidAmount? Before(Debit request) => request.Amount <= 0 ? Invalid : null;
+}
+```
+
+実行すると `Accepted 10` と `Invalid amount` が表示されます。`RequestUnion<Change>()` は入力用のメソッドを追加します。応答の `Outcome` は登録不要です。出金額が 0 のときは `CheckDebit` がエラーを返すため、出金ハンドラーは呼ばれません。
+
+`Before` の戻り値を null 許容のエラー型にすると、`null` のときだけ処理が続きます。`UnionOutcome<InvalidAmount>` を使う場合は、処理を続けるときに `default`、止めるときにエラーを格納した値を返します。応答の Union に同じエラー型がないと [ZEN2010](diagnostics/configuration.md#zen2010) が出ます。
+
+## 入力を登録する
+
+| 登録方法 | 各ルートの条件 | 生成されるメソッド |
+| --- | --- | --- |
+| リクエストに `RequestUnion<T>()` | 呼び出し方法が同じで結果の型に互換性がある | 単一ハンドラーでは `Send` または `SendAsync` |
+| ストリームに `RequestUnion<T>()` | 要素の型に互換性がある | `IAsyncEnumerable<TItem>` を返す `StreamAsync` |
+| 通知に `NotificationUnion<T>()` | 同じ方法で通知できる | `PublishAsync`。すべてのケースを同期的に通知できる場合は `Publish` も生成 |
+
+入力用の Union と各ケースの型は `public` で宣言します。ケースには互いに重ならない null 非許容のクラスまたは構造体を 2 つ以上指定してください。`ref struct` は使えません。Union 自体を個別のメッセージ型と兼用することもできません。
+
+メディエーターは選択したルートにトークンを渡し、そのルートの処理を実行します。未初期化の入力や定義にないケースは呼び出し前に `ArgumentException` で拒否します。
+
+[ストリームのテスト](../tests/Zendiator.V2.Tests/StreamUnionTests.cs)で 2 種類の入力を確認できます。Union での通知にも[購読者の呼び出し方法](pipelines.ja.md)を指定できます。
+
+## 値型を使うときの割り当て量を確認する
+
+参照型のエラーを再利用すれば、入力を拒否するたびにインスタンスを生成せずに済みます。C# 15 の標準の Union で値型を格納するとボックス化が生じる場合があります。毎回値が異なる構造体は、独自の `[Union]` 型のフィールドに直接格納し、型を指定した `TryGetValue` で取り出せます。`Value` を `object` として読むとボックス化することがあります。
+
+独自の型ではコンストラクターに渡した値と `Value` で取得する値を一致させてください。ジェネレーターは任意のコンストラクターの動作までは検証できません。[測定に使った型](../benchmarks/Zendiator.V2Benchmarks/Scenarios.cs)と[割り当て量の測定結果](benchmarks/2.0.0/report.md)を参照してください。

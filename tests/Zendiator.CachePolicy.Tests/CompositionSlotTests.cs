@@ -1,159 +1,94 @@
-using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using Zendiator.DependencyInjection;
 
 namespace Zendiator.CachePolicy.Tests;
 
+[ZendiatorComposition(ClosedServiceCache = ClosedServiceCacheMode.Inline)]
+public sealed class Inline;
+
+[ZendiatorComposition(ClosedServiceCache = ClosedServiceCacheMode.LazyBlocks)]
+public sealed class Blocks;
+
 public sealed class CompositionSlotTests
 {
-    [Fact]
-    public void Unrelated_composition_does_not_expand_target_pages_or_split_its_capture()
-    {
-        var services = new ServiceCollection();
-        services.AddTransient(typeof(SlotFiller<>), typeof(SlotFiller<>));
-        services.AddTransient<SlotFirst>();
-        services.AddTransient<SlotSecond>();
-        using var provider = services.BuildServiceProvider();
-        using var scope = provider.CreateScope();
-        var filler = new ZendiatorServiceResolver<FillerComposition>(scope.ServiceProvider);
-        var prime = typeof(CompositionSlotTests).GetMethod(nameof(Prime), BindingFlags.Static | BindingFlags.NonPublic)!;
-        for (var first = 1; first <= 8; first++)
-        {
-            for (var second = 1; second <= 8; second++)
-            {
-                var type = typeof(Tuple<,>).MakeGenericType(
-                    typeof(int).MakeArrayType(first), typeof(string).MakeArrayType(second));
-                prime.MakeGenericMethod(type).Invoke(null, [filler]);
-            }
-        }
-
-        var target = new ZendiatorServiceResolver<TargetComposition>(scope.ServiceProvider);
-        ZendiatorServiceResolver asBase = target;
-        var firstValue = target.GetRequiredService<SlotFirst>();
-        Assert.Same(firstValue, asBase.GetRequiredService<SlotFirst>());
-        var secondValue = asBase.GetRequiredService<SlotSecond>();
-        Assert.Same(secondValue, target.GetRequiredService<SlotSecond>());
-
-        static int PageLength(ZendiatorServiceResolver resolver)
-        {
-            var storage = typeof(ZendiatorServiceResolver)
-                .GetField("_storage", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(resolver);
-            return storage switch
-            {
-                object?[]?[] pages => pages.Length,
-                object?[] => 1,
-                _ => 0
-            };
-        }
-
-        Assert.True(PageLength(filler) >= 2);
-        Assert.Equal(1, PageLength(target));
-    }
-
-    private static void Prime<T>(ZendiatorServiceResolver<FillerComposition> resolver) =>
-        _ = resolver.GetRequiredService<SlotFiller<T>>();
-
     [Theory]
-    [InlineData(false, 1)]
-    [InlineData(false, 2)]
-    [InlineData(true, 32)]
-    public async Task Captures_survive_page_growth_and_high_slot_first_use(bool reverse, int capacity)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Composition_caches_isolate_scopes_when_routes_are_warmed_in_opposite_orders(bool reverse)
     {
+        var token = TestContext.Current.CancellationToken;
         var services = new ServiceCollection();
-        var types = new List<Type>();
-        for (var first = 1; first <= 8; first++)
-            for (var second = 1; second <= 8; second++)
-            {
-                var argument = typeof(Tuple<,>).MakeGenericType(typeof(int).MakeArrayType(first), typeof(string).MakeArrayType(second));
-                var type = typeof(SlotFiller<>).MakeGenericType(argument);
-                services.AddTransient(type);
-                types.Add(type);
-            }
-        using var provider = services.BuildServiceProvider();
-        var method = typeof(ZendiatorServiceResolver<PromotionComposition>).GetMethod("GetRequiredService")!;
-        var calls = types.Select(type => method.MakeGenericMethod(type)).ToArray();
-        var primer = new ZendiatorServiceResolver<PromotionComposition>(provider);
-        foreach (var call in calls)
-            call.Invoke(primer, null);
-        if (reverse)
-            Array.Reverse(calls);
-        var resolver = new ZendiatorServiceResolver<PromotionComposition>(provider, capacity);
-        var captured = new object?[calls.Length];
-        captured[0] = calls[0].Invoke(resolver, null);
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var finished = new ManualResetEventSlim();
-        var reader = Task.Factory.StartNew(() =>
-        {
-            started.SetResult();
-            do
-            {
-                Assert.Same(captured[0], calls[0].Invoke(resolver, null));
-            } while (!finished.IsSet);
-        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        try
-        {
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            for (var index = 1; index < calls.Length; index++)
-                captured[index] = calls[index].Invoke(resolver, null);
-        }
-        finally
-        {
-            finished.Set();
-            await reader;
-        }
-        for (var index = 0; index < calls.Length; index++)
-            Assert.Same(captured[index], calls[index].Invoke(resolver, null));
-    }
+        services.AddZendiator();
+        services.AddZendiator<Inline>();
+        services.AddZendiator<Blocks>();
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        await using var first = provider.CreateAsyncScope();
+        await using var second = provider.CreateAsyncScope();
 
-    private sealed class FillerComposition;
-    [Theory]
-    [InlineData(0)]
-    [InlineData(33)]
-    public void Invalid_initial_capacity_is_rejected(int capacity)
-    {
-        using var provider = new ServiceCollection().BuildServiceProvider();
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ZendiatorServiceResolver(provider, capacity));
+        async Task<Guid> Dispatch(IServiceProvider sp, bool primeFirst)
+        {
+            var automatic = sp.GetRequiredService<IZendiator>();
+            var inline = sp.GetRequiredService<Generated.Inline.IZendiator>();
+            var blocks = sp.GetRequiredService<Generated.Blocks.IZendiator>();
+            if (primeFirst)
+            {
+                Assert.Equal(42, await inline.SendAsync(new Val0(41), token));
+                Assert.Equal(1001, await blocks.SendAsync(new PipeReq(1), token));
+            }
+            var id = await automatic.SendAsync(new Guid0(), token);
+            Assert.Equal(id, await blocks.SendAsync(new Guid0(), token));
+            Assert.Equal(id, await inline.SendAsync(new Guid0(), token));
+            Assert.Equal(1002, await automatic.SendAsync(new PipeReq(2), token));
+            Assert.Equal(43, await blocks.SendAsync(new Val0(42), token));
+            Assert.Equal(1003, await inline.SendAsync(new PipeReq(3), token));
+            Assert.Equal(id, await automatic.SendAsync(new Guid0(), token));
+            Assert.Equal(id, await blocks.SendAsync(new Guid0(), token));
+            return id;
+        }
+
+        var firstId = await Dispatch(first.ServiceProvider, reverse);
+        Assert.NotEqual(firstId, await Dispatch(second.ServiceProvider, !reverse));
+        Assert.Equal(firstId, await Dispatch(first.ServiceProvider, !reverse));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Array_services_are_not_mistaken_for_page_storage(bool arrayFirst)
+    public void Array_services_are_not_mistaken_for_block_storage(bool arrayFirst)
     {
         var array = new object[] { "value" };
         var pages = new object[][] { array };
-        using var provider = new ServiceCollection().AddSingleton(array).AddSingleton(pages).AddTransient<SlotFirst>().BuildServiceProvider();
-        var resolver = new ZendiatorServiceResolver<ArrayComposition>(provider);
-        var first = arrayFirst ? null : resolver.GetRequiredService<SlotFirst>();
-        Assert.Same(array, resolver.GetRequiredService<object[]>());
-        Assert.Same(pages, resolver.GetRequiredService<object[][]>());
-        first ??= resolver.GetRequiredService<SlotFirst>();
-        Assert.Same(array, resolver.GetRequiredService<object[]>());
-        Assert.Same(pages, resolver.GetRequiredService<object[][]>());
-        Assert.Same(first, resolver.GetRequiredService<SlotFirst>());
+        using var provider = new ServiceCollection().AddSingleton(array).AddSingleton(pages).AddScoped<SlotFirst>().BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var block = new ZendiatorRuntime.ServiceCache(scope.ServiceProvider, null, 3);
+        T Get<T>(int index) where T : class => block.GetOrResolve<T>(index, TestContext.Current.CancellationToken);
+        var first = arrayFirst ? null : Get<SlotFirst>(0);
+        Assert.Same(array, Get<object[]>(1));
+        Assert.Same(pages, Get<object[][]>(2));
+        first ??= Get<SlotFirst>(0);
+        Assert.Same(array, Get<object[]>(1));
+        Assert.Same(pages, Get<object[][]>(2));
+        Assert.Same(first, Get<SlotFirst>(0));
     }
 
-    private sealed class ArrayComposition;
-
     [Fact]
-    public void Reentrant_factory_can_populate_a_bounded_page_before_the_outer_capture()
+    public void Reentrant_factory_can_fill_the_same_lazy_block_before_the_outer_resolution()
     {
-        ZendiatorServiceResolver<BoundedReentrantComposition> resolver = null!;
+        ZendiatorRuntime.ServiceCache block = default;
         SlotSecond? second = null;
         SlotThird? third = null;
-        using var provider = new ServiceCollection().AddTransient<SlotFirst>(_ =>
+        using var provider = new ServiceCollection().AddScoped(sp =>
         {
-            second = resolver.GetRequiredService<SlotSecond>();
-            third = resolver.GetRequiredService<SlotThird>();
+            second = block.GetOrResolve<SlotSecond>(1, TestContext.Current.CancellationToken);
+            third = block.GetOrResolve<SlotThird>(2, TestContext.Current.CancellationToken);
             return new SlotFirst();
-        }).AddTransient<SlotSecond>().AddTransient<SlotThird>().BuildServiceProvider();
-        resolver = new(provider, 2);
-        var first = resolver.GetRequiredService<SlotFirst>();
-        Assert.Same(first, resolver.GetRequiredService<SlotFirst>());
-        Assert.Same(second, resolver.GetRequiredService<SlotSecond>());
-        Assert.Same(third, resolver.GetRequiredService<SlotThird>());
+        }).AddScoped<SlotSecond>().AddScoped<SlotThird>().BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        block = new(scope.ServiceProvider, null, 3);
+        var first = block.GetOrResolve<SlotFirst>(0, TestContext.Current.CancellationToken);
+        Assert.Same(first, block.GetOrResolve<SlotFirst>(0, TestContext.Current.CancellationToken));
+        Assert.Same(second, block.GetOrResolve<SlotSecond>(1, TestContext.Current.CancellationToken));
+        Assert.Same(third, block.GetOrResolve<SlotThird>(2, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -165,19 +100,20 @@ public sealed class CompositionSlotTests
             calls++;
             return null!;
         }).BuildServiceProvider();
-        var resolver = new ZendiatorServiceResolver<MissingComposition>(provider);
-        Assert.Throws<InvalidOperationException>(resolver.GetRequiredService<SlotFirst>);
-        Assert.Throws<InvalidOperationException>(resolver.GetRequiredService<SlotSecond>);
+        var block = new ZendiatorRuntime.ServiceCache(provider, null, 2);
+        Assert.Throws<InvalidOperationException>(() => block.GetOrResolve<SlotFirst>(0, TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => block.GetOrResolve<SlotSecond>(1, TestContext.Current.CancellationToken));
         Assert.Equal(1, calls);
+        Assert.True(block.IsEmpty);
     }
 
     [Fact]
     public void Provider_that_resolves_required_services_itself_is_used()
     {
         var provider = new RequiredOnlyProvider();
-        var resolver = new ZendiatorServiceResolver<RequiredComposition>(provider);
-        Assert.Same(provider.Value, resolver.GetRequiredService<SlotFirst>());
-        Assert.Same(provider.Value, resolver.GetRequiredService<SlotFirst>());
+        SlotFirst? slot = null;
+        Assert.Same(provider.Value, ZendiatorRuntime.GetOrResolve(provider, ref slot, null));
+        Assert.Same(provider.Value, ZendiatorRuntime.GetOrResolve(provider, ref slot, null));
         Assert.Equal(1, provider.RequiredCalls);
     }
 
@@ -193,33 +129,7 @@ public sealed class CompositionSlotTests
         }
     }
 
-    private sealed class MissingComposition;
-    private sealed class RequiredComposition;
-    private sealed class BoundedReentrantComposition;
-    private sealed class TargetComposition;
-    private sealed class PromotionComposition;
-    private sealed class SlotFiller<T>
-    {
-        public SlotFiller()
-        {
-        }
-    }
-    private sealed class SlotFirst
-    {
-        public SlotFirst()
-        {
-        }
-    }
-    private sealed class SlotSecond
-    {
-        public SlotSecond()
-        {
-        }
-    }
-    private sealed class SlotThird
-    {
-        public SlotThird()
-        {
-        }
-    }
+    private sealed class SlotFirst;
+    private sealed class SlotSecond;
+    private sealed class SlotThird;
 }

@@ -2,11 +2,12 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
-public abstract class Traced<TRequest, TResponse>(Trace trace, string name) : IPipelineBehavior<TRequest, TResponse>
+[Middleware]
+public abstract class Traced<TRequest, TResponse>(Trace trace, string name) : IMiddleware<TRequest, TResponse>
     where TRequest : IRequest<TResponse>
 {
-    public async ValueTask<TResponse> HandleAsync<TNext>(TRequest request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<TRequest, TResponse>
+    public async ValueTask<TResponse> InvokeAsync<TNext>(TRequest request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<TRequest, TResponse>
     {
         trace.Add(name);
         try

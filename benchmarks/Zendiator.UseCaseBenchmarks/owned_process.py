@@ -341,4 +341,9 @@ if __name__ == "__main__":
         raise SystemExit("This launcher is private to OwnedCommand")
     if sys.stdin.buffer.read(1) != b"1":
         raise SystemExit("Command was not released into its owned scope")
+    if os.environ.get("COLD_CAPTURE_CHILD") == "1":
+        with subprocess.Popen(sys.argv[2:]) as child:
+            print("Measured process " + json.dumps({"launcher": process_identity(os.getpid()),
+                                                   "child": process_identity(child.pid)}), flush=True)
+            raise SystemExit(child.wait())
     raise SystemExit(subprocess.call(sys.argv[2:]))

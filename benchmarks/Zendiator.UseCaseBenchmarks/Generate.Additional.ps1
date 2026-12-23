@@ -1,7 +1,22 @@
 # Stream depths whose Behaviors only pre-process and return next's sequence without an async iterator.
 $RelayDepths = 1,5
 
+function Get-StreamHandler([string]$request) {
+    @"
+[Z.Handler] public sealed class Z$request : Z.IStreamHandler<$request,int>
+{
+    public async IAsyncEnumerable<int> Handle($request request, [EnumeratorCancellation] CancellationToken token)
+    {
+        var count = request.Count;
+        var asynchronous = request.Asynchronous;
+        var probe = request.Probe;
+${streamBody}    }
+}
+"@
+}
+
 function Add-StreamBenchmark([string]$lib, [string]$name, [string]$request, [string]$entry, [string]$resolve, [string]$stream, [string]$providerFactory = "") {
+    $returnType = if($lib -eq 'Zendiator') {"Z.Streaming.PooledStream<$request,int>"} else {'IAsyncEnumerable<int>'}
     $createProvider = if($providerFactory) {$providerFactory} elseif($lib -eq 'Zendiator') {'StreamRegistration.Create()'} else {'Registration.Create("'+$lib+'")'}
     $typedField = if($lib -eq 'Zendiator') {"    private readonly StreamBenchmarkSink typedSink = new();`n"} else {''}
     $typedMethods = if($lib -eq 'Zendiator') {
@@ -23,11 +38,11 @@ ${typedField}    [Params(0,1,16,1024)] public int Count {get;set;}
     [Params(false,true)] public bool Asynchronous {get;set;}
     [GlobalSetup] public void Setup() { provider=$createProvider; scope=provider.CreateScope(); entry=$resolve; request=new(Count,Asynchronous); ChildEvidence.Record("$name", "Default"); }
     [GlobalCleanup] public void Cleanup() { scope.Dispose(); provider.Dispose(); }
-    public IAsyncEnumerable<int> Invoke($request r,CancellationToken t=default) => $stream;
-$(if($typedMethods){$typedMethods+"`n"})    [Benchmark] public IAsyncEnumerable<int> Creation() => Invoke(request);
-    [Benchmark] public async ValueTask<int> Full() { int sum=0; await foreach(var item in Invoke(request).ConfigureAwait(false)) sum+=item; return sum; }
+    public $returnType Invoke($request r,CancellationToken t=default) => $stream;
+$(if($typedMethods){$typedMethods+"`n"})    [Benchmark] public $returnType Creation() => Invoke(request);
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))] public async ValueTask<int> Full() { int sum=0; await foreach(var item in Invoke(request).ConfigureAwait(false)) sum+=item; return sum; }
     [Benchmark] public async ValueTask<bool> First() { await using var e=Invoke(request).GetAsyncEnumerator(); return await e.MoveNextAsync(); }
-    [Benchmark] public async ValueTask<int> EarlyBreak() { await foreach(var item in Invoke(request).ConfigureAwait(false)) return item; return -1; }
+    [Benchmark, AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))] public async ValueTask<int> EarlyBreak() { await foreach(var item in Invoke(request).ConfigureAwait(false)) return item; return -1; }
     [Benchmark] public async ValueTask<bool> Cancellation()
     {
         using var cts=new CancellationTokenSource();
@@ -46,7 +61,7 @@ function Add-ExtraDefinitions {
         $iattrs='[I.Behaviors(' + ((1..$b | ForEach-Object {"typeof(IRBehavior$_<,>)"}) -join ',') + ')]'
         $lines.Add(@"
 public sealed record Relay$b(int Count, bool Asynchronous, Probe? Probe = null) : IRelayLevel$b, Z.IStreamRequest<int>, M.IStreamRequest<int>, G.IStreamRequest<int>, DS.IStreamRequest<Relay$b, int>;
-[Z.Handler] public sealed class ZRelay$b : Z.IStreamSourceHandler<Relay$b,int,WorkStreamCursor> { public ValueTask<WorkStreamCursor> OpenAsync(Relay$b r,CancellationToken t) => new(new WorkStreamCursor(r.Count,r.Asynchronous,r.Probe,t)); }
+$(Get-StreamHandler "Relay$b")
 public sealed class MRelay$b : M.IStreamRequestHandler<Relay$b,int> { public IAsyncEnumerable<int> Handle(Relay$b r,CancellationToken t) => Work.Stream(r.Count,r.Asynchronous,r.Probe,t); }
 public sealed class GRelay$b : G.IStreamRequestHandler<Relay$b,int> { public IAsyncEnumerable<int> Handle(Relay$b r,CancellationToken t) => Work.Stream(r.Count,r.Asynchronous,r.Probe,t); }
 public sealed class DRelay$b : DS.IStreamRequestHandler<Relay$b,int> { public IAsyncEnumerable<int> Handle(Relay$b r,CancellationToken t) => Work.Stream(r.Count,r.Asynchronous,r.Probe,t); }
@@ -62,8 +77,7 @@ public sealed class DRBehavior${b}_$i : DS.IStreamPipelineBehavior<Relay$b,int>
     }
     foreach($i in 1..5) {
         $lines.Add(@"
-public sealed class ZRBehavior$i<T,R> : Z.IStreamMiddleware<T,R> where T : Z.IStreamRequest<R>, IRelayLevel$i
-{ public ValueTask<IAsyncEnumerator<R>> OpenAsync<TNext>(T r,TNext next,CancellationToken t) where TNext:struct,Z.IStreamUpstream<T,R> { Work.Relay(r,$i); return next.OpenAsync(r,t); } }
+[Z.Middleware] public sealed class RelayBefore$i { public void Before<T>(in T request) where T : IWork => Work.Relay(request, $i); }
 public sealed class MRBehavior$i<T,R> : M.IStreamPipelineBehavior<T,R> where T : notnull,IWork
 { public IAsyncEnumerable<R> Handle(T r,M.StreamHandlerDelegate<R> next,CancellationToken t) { Work.Relay(r,$i); return next(); } }
 public sealed class GRBehavior$i<T,R> : G.IStreamPipelineBehavior<T,R> where T : G.IStreamMessage,IWork
@@ -90,12 +104,6 @@ public sealed class DVBehavior${b}_$i : D.IPipelineBehavior<Void$b,ValueTask<Val
 "@)
         } }
     }
-    foreach($i in 1..5) {
-        $lines.Add(@"
-public sealed class ZVBehavior$i<T> : Z.IPipelineBehavior<T> where T:Z.IRequest,ILevel$i
-{ public ValueTask HandleAsync<TNext>(T r,TNext next,CancellationToken t) where TNext:struct,Z.IRequestContinuation<T> { Work.Enter(r,$i); return next.InvokeAsync(r,t); } }
-"@)
-    }
     $lines.Add(@'
 public sealed record ClosedGeneric<T>(int Value=41, Probe? Probe=null) : IWork,Z.IRequest<int>,M.IRequest<int>,D.IRequest<ClosedGeneric<T>,ValueTask<int>>;
 public sealed record OpenGeneric<T>(int Value=41, Probe? Probe=null) : IWork,Z.IRequest<int>,M.IRequest<int>,D.IRequest<OpenGeneric<T>,ValueTask<int>>;
@@ -114,7 +122,7 @@ public sealed class DOpen<T> : D.IRequestHandler<OpenGeneric<T>,ValueTask<int>> 
         $lines.Add("public sealed record Notice$n(Counter Counter, Probe? Probe=null, bool Asynchronous=false) : Z.INotification,M.INotification,G.INotification,DispatchR.Abstractions.Notification.INotification;")
         if($n) { foreach($i in 1..$n) {
             $lines.Add(@"
-public sealed class ZNotice${n}_$i : Z.INotificationHandler<Notice$n> { public ValueTask HandleAsync(Notice$n r,CancellationToken t)=>Work.Notify(r.Counter,r.Probe,r.Asynchronous,$i,t); }
+[Z.Handler, Z.HandlerOrder($i)] public sealed class ZNotice${n}_$i : Z.INotificationHandler<Notice$n> { public ValueTask HandleAsync(Notice$n r,CancellationToken t)=>Work.Notify(r.Counter,r.Probe,r.Asynchronous,$i,t); }
 public sealed class MNotice${n}_$i : M.INotificationHandler<Notice$n> { public Task Handle(Notice$n r,CancellationToken t)=>Work.Notify(r.Counter,r.Probe,r.Asynchronous,$i,t).AsTask(); }
 public sealed class GNotice${n}_$i : G.INotificationHandler<Notice$n> { public ValueTask Handle(Notice$n r,CancellationToken t)=>Work.Notify(r.Counter,r.Probe,r.Asynchronous,$i,t); }
 public sealed class DNotice${n}_$i : DispatchR.Abstractions.Notification.INotificationHandler<Notice$n> { public ValueTask Handle(Notice$n r,CancellationToken t)=>Work.Notify(r.Counter,r.Probe,r.Asynchronous,$i,t); }
@@ -180,7 +188,7 @@ $asyncField    private ServiceProvider provider=null!; private IServiceScope sco
     [GlobalSetup] public void Setup() { provider=$createProvider; scope=provider.CreateScope(); entry=$resolve; request=$request; ChildEvidence.Record("${lib}$case", "Default"); }
     [GlobalCleanup] public void Cleanup() { scope.Dispose(); provider.Dispose(); }
     public async $result Invoke($type r,CancellationToken t=default) { $call }
-    [Benchmark] public $result Dispatch() => Invoke(request);
+$(if($isnotice){'    internal int Handled => counter.Value;'+[Environment]::NewLine})    [Benchmark] public $result Dispatch() => Invoke(request);
 $asyncBenchmark}
 "@)
         }
@@ -207,7 +215,7 @@ function Add-ExtraGate {
         }
         if($lib -ne 'Immediate') {
             foreach($n in 0,1,4,16) {
-                $lines.Add("{ var x=new ${lib}Notification$n(); x.Setup(); try { await Correctness.Notification(`"$lib`",$n,(c,p,a,t)=>x.Invoke(new Notice$n(c,p,a),t)); } finally {x.Cleanup();} }")
+                $lines.Add("{ var x=new ${lib}Notification$n(); x.Setup(); try { await Correctness.Notification(`"$lib`",$n,(c,p,a,t)=>x.Invoke(new Notice$n(c,p,a),t)); await x.Dispatch(); if(x.Handled!=$n) throw new InvalidOperationException(`"Notification dispatch count`"); } finally {x.Cleanup();} }")
             }
         }
         foreach($life in 'Scoped','Singleton') {
@@ -216,12 +224,12 @@ function Add-ExtraGate {
             if($lib -eq 'DispatchR' -and $life -eq 'Singleton'){continue}
             if($lib -eq 'Mediator') {$lines.Add("if(Registration.MediatorLifetime == `"$life`") {")}
             foreach($b in 0,1,3,5) {
-                $lines.Add("{ var x=new ${lib}Send$b {Lifetime=`"$life`"}; x.Setup(); try { await Correctness.Send(`"$lib-Matched$life`",$b,async(p,t)=>await x.Invoke(new Ping$b(41,p),t)); if(await x.ScopeK1()!=42 || await x.ResolveSend()!=42) throw new InvalidOperationException(`"Scope result`"); } finally {x.Cleanup();} }")
+                $lines.Add("{ var x=new ${lib}Send$b {Lifetime=`"$life`"}; x.Setup(); try { await Correctness.Send(`"$lib-Matched$life`",$b,async(p,t)=>await x.Invoke(new Ping$b(41,p),t)); if(await x.Typed()!=42 || await x.ScopeK1()!=42 || await x.ResolveSend()!=42) throw new InvalidOperationException(`"Scope result`"); } finally {x.Cleanup();} }")
             }
             if($lib -eq 'Mediator') {$lines.Add("}")}
         }
         if($lib -ne 'Direct') {
-            $handler=@{Zendiator='ZPing0';MediatRHistorical='M.IRequestHandler<Ping0,int>';Mediator='G.IRequestHandler<Ping0,int>';DispatchR='D.IRequestHandler<Ping0,ValueTask<int>>';Immediate='IPing0.Handler'}[$lib]
+            $handler=@{Zendiator='Competitive.Generated.App.IZendiator';MediatRHistorical='M.IRequestHandler<Ping0,int>';Mediator='G.IRequestHandler<Ping0,int>';DispatchR='D.IRequestHandler<Ping0,ValueTask<int>>';Immediate='IPing0.Handler'}[$lib]
             foreach($life in 'Default','Scoped','Singleton') {
                 if($lib -eq 'Zendiator' -and $life -eq 'Singleton'){continue}
                 if($lib -eq 'DispatchR' -and $life -eq 'Singleton'){continue}

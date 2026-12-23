@@ -19,20 +19,18 @@ using A = Shared.A;
 #endif
 using Microsoft.Extensions.DependencyInjection;
 using Zendiator;
-using Zendiator.DependencyInjection;
 
 var services = new ServiceCollection();
 services.AddZendiator<IdentityApp>(static configuration =>
 {
-    configuration.Handlers<A>(DispatchFamily.SendAsync, typeof(CollisionHandler));
-    configuration.Handlers<B>(DispatchFamily.SendAsync, typeof(CollisionHandler));
+    configuration.AddHandler<CollisionHandler>();
     configuration.RequestUnion<Choice>();
 });
 
 #if ALIASED_CASE || ALIASED_ARGUMENT_EXCEPTION || SHADOWED_ARGUMENT_EXCEPTION
 await using var provider = services.BuildServiceProvider();
 await using var scope = provider.CreateAsyncScope();
-var mediator = scope.ServiceProvider.GetRequiredService<global::Zendiator.Generated.IdentityApp.IZendiator>();
+var mediator = scope.ServiceProvider.GetRequiredService<global::Generated.IdentityApp.IZendiator>();
 Choice choice = new A();
 if (await mediator.SendAsync(choice) != 1)
     throw new InvalidOperationException("The first case did not use the producer handler route.");
@@ -65,7 +63,7 @@ public sealed class CollisionHandler : IRequestHandler<A, int>, IRequestHandler<
     public ValueTask<int> HandleAsync(B request, CancellationToken token) => new(2);
 }
 
-#if ALIASED_CASE || REJECT_WRONG_CASE || REJECT_SHADOWED_CASE
+#if REJECT_WRONG_CASE || REJECT_SHADOWED_CASE
 namespace Shared
 {
     public sealed class A : IRequest<int>;

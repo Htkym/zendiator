@@ -3,8 +3,10 @@
     <PropertyGroup>
       <_ZendiatorRuntimeVersion>@(ReferencePath->WithMetadataValue('NuGetPackageId', 'Zendiator')->Metadata('NuGetPackageVersion')->Distinct())</_ZendiatorRuntimeVersion>
       <_ZendiatorContractVersion>@(ReferencePath->WithMetadataValue('NuGetPackageId', 'Zendiator.Abstractions')->Metadata('NuGetPackageVersion')->Distinct())</_ZendiatorContractVersion>
+      <_ZendiatorRuntimeLine>$([System.Text.RegularExpressions.Regex]::Match('$(_ZendiatorRuntimeVersion)', '^\d+\.\d+').Value)</_ZendiatorRuntimeLine>
+      <_ZendiatorContractLine>$([System.Text.RegularExpressions.Regex]::Match('$(_ZendiatorContractVersion)', '^\d+\.\d+').Value)</_ZendiatorContractLine>
     </PropertyGroup>
-    <Error Condition="'$(_ZendiatorRuntimeVersion)' != '' and '$(_ZendiatorContractVersion)' != '' and '$(_ZendiatorRuntimeVersion)' != '$(_ZendiatorContractVersion)'"
-           Text="Zendiator $(_ZendiatorRuntimeVersion) and Zendiator.Abstractions $(_ZendiatorContractVersion) were resolved. Reference the same package version in all projects and restore again." />
+    <Error Condition="'$(_ZendiatorRuntimeVersion)' != '' and '$(_ZendiatorContractVersion)' != '' and '$(_ZendiatorRuntimeLine)' != '$(_ZendiatorContractLine)'"
+           Text="Zendiator $(_ZendiatorRuntimeVersion) and Zendiator.Abstractions $(_ZendiatorContractVersion) require matching major and minor versions." />
   </Target>
 </Project>

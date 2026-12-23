@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class CancelSecondHandler : INotificationHandler<CancelMid>
 {
     public static int Calls;

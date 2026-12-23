@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using ComposedApp.Generated.App;
 using Microsoft.Extensions.DependencyInjection;
 using Zendiator;
-using Zendiator.DependencyInjection;
 
 namespace ComposedApp;
 
@@ -54,18 +53,23 @@ public static class AppServices
 {
     public static IServiceCollection Add(IServiceCollection services) => services.AddZendiator<App>(configuration =>
     {
-        configuration.Handlers(typeof(Lookup<>), DispatchFamily.SendAsync, typeof(LookupHandler<>));
-        configuration.Handlers<RefreshInventory>(DispatchFamily.SendAsync, typeof(RefreshInventoryHandler));
-        configuration.Handlers(typeof(Sum<>), DispatchFamily.SendSync, typeof(SumHandler<>));
-        configuration.Pipeline(typeof(Sum<>), DispatchFamily.SendSync, Stage.Hook(typeof(SumHook<>)));
-        configuration.Handlers(typeof(CachedCount<>), DispatchFamily.SendAsync, typeof(CachedCountHandler<>));
-        configuration.Pipeline(typeof(CachedCount<>), DispatchFamily.SendAsync, Stage.Wrapper(typeof(CountCache<>)));
-        configuration.Handlers(typeof(CollectCounts<>), DispatchFamily.SendAllSync, typeof(CachedCollector<>), typeof(WarehouseCollector<>));
-        configuration.Pipeline(typeof(CollectCounts<>), DispatchFamily.SendAllSync, Stage.Hook(typeof(CollectHook<>)));
-        configuration.Handlers(typeof(ReadCounts<>), DispatchFamily.SendAllAsync, typeof(PrimaryReader<>), typeof(ReplicaReader<>));
-        configuration.Pipeline(typeof(ReadCounts<>), DispatchFamily.SendAllAsync, Stage.Hook(typeof(ReadHook<>)));
-        configuration.Handlers<ReadNumbers>(DispatchFamily.Stream, typeof(ReadNumbersHandler));
-        configuration.StreamPipeline<ReadNumbers, string>(Stage.Hook<KeepEven>(), Stage.Hook<TimesTen>(), Stage.Hook<KeepAtMostForty>(), Stage.Hook<AsText>());
+        configuration.AddHandler<LookupHandler<Product>>();
+        configuration.AddHandler<RefreshInventoryHandler>();
+        configuration.AddHandler<SumHandler<Product>>();
+        configuration.AddHandler<CachedCountHandler<Product>>();
+        configuration.AddHandler<CachedCollector<Product>>();
+        configuration.AddHandler<WarehouseCollector<Product>>();
+        configuration.AddHandler<PrimaryReader<Product>>();
+        configuration.AddHandler<ReplicaReader<Product>>();
+        configuration.AddHandler<ReadNumbersHandler>();
+        configuration.UseMiddleware<SumHook<Product>>();
+        configuration.UseMiddleware<CountCache<Product>>();
+        configuration.UseMiddleware<CollectHook<Product>>();
+        configuration.UseMiddleware<ReadHook<Product>>();
+        configuration.UseMiddleware<AsText>();
+        configuration.UseMiddleware<KeepAtMostForty>();
+        configuration.UseMiddleware<TimesTen>();
+        configuration.UseMiddleware<KeepEven>();
     });
 }
 
@@ -158,16 +162,10 @@ public sealed class SumHandler<TMarker> : ISyncRequestHandler<Sum<TMarker>, int>
         return request.Left + request.Right;
     }
 }
-public sealed class SumHook<TMarker> : ISendRequestTransform<Sum<TMarker>>, ISendResponseTransform<Sum<TMarker>, int>, ISendExceptionObserver<Sum<TMarker>>, ISendFinallyObserver<Sum<TMarker>> where TMarker : class
+[Middleware]
+public sealed class SumHook<TMarker> where TMarker : class
 {
     public Sum<TMarker> Before(Sum<TMarker> request, CancellationToken token) => request with { Right = request.Right + 1 };
-    public int After(Sum<TMarker> request, int response, CancellationToken token) => response;
-    public void OnException(Sum<TMarker> request, Exception error, CancellationToken token)
-    {
-    }
-    public void Finally(Sum<TMarker> request, SendExitInfo exit, CancellationToken token)
-    {
-    }
 }
 
 public sealed record CachedCount<TMarker>(string Key) : IRequest<int> where TMarker : class;
@@ -179,7 +177,6 @@ public sealed class CachedCountHandler<TMarker>(IInventory inventory) : IRequest
     public async ValueTask<int> HandleAsync(CachedCount<TMarker> request, CancellationToken token)
     {
         var count = await inventory.ReadPrimaryAsync(token).ConfigureAwait(false);
-        // Simulate one transient handler failure without changing other inventory readers.
         if (_failFirstRead)
         {
             _failFirstRead = false;
@@ -188,11 +185,12 @@ public sealed class CachedCountHandler<TMarker>(IInventory inventory) : IRequest
         return count;
     }
 }
-public sealed class CountCache<TMarker> : IAsyncSendWrapper<CachedCount<TMarker>, int> where TMarker : class
+[Middleware(Lifetime = ServiceLifetime.Scoped)]
+public sealed class CountCache<TMarker> : IMiddleware<CachedCount<TMarker>, int> where TMarker : class
 {
     private readonly Dictionary<string, int> _values = new();
     public async ValueTask<int> InvokeAsync<TNext>(CachedCount<TMarker> request, TNext next, CancellationToken token)
-        where TNext : IAsyncSendContinuation<CachedCount<TMarker>, int>
+        where TNext : struct, IContinuation<CachedCount<TMarker>, int>
     {
         if (_values.TryGetValue(request.Key, out var cached))
             return cached;
@@ -229,19 +227,14 @@ public sealed class WarehouseCollector<TMarker>(IInventory inventory) : ISyncReq
         return inventory.WarehouseCount + request.Offset;
     }
 }
-public sealed class CollectHook<TMarker> : ISendRequestTransform<CollectCounts<TMarker>>, ISendResponseTransform<CollectCounts<TMarker>, int>, ISendExceptionObserver<CollectCounts<TMarker>>, ISendFinallyObserver<CollectCounts<TMarker>> where TMarker : class
+[Middleware]
+public sealed class CollectHook<TMarker> where TMarker : class
 {
     public CollectCounts<TMarker> Before(CollectCounts<TMarker> request, CancellationToken token) => request with { Offset = request.Offset + 1 };
     public int After(CollectCounts<TMarker> request, int response, CancellationToken token) => response + 10;
-    public void OnException(CollectCounts<TMarker> request, Exception error, CancellationToken token)
-    {
-    }
-    public void Finally(CollectCounts<TMarker> request, SendExitInfo exit, CancellationToken token)
-    {
-    }
 }
 
-public sealed record ReadCounts<TMarker>(int Offset) : IRequest<int> where TMarker : class;
+public sealed record ReadCounts<TMarker>(int Offset) : IMultiRequest<int> where TMarker : class;
 [Handler]
 public sealed class PrimaryReader<TMarker>(IInventory inventory) : IRequestHandler<ReadCounts<TMarker>, int> where TMarker : class
 {
@@ -252,12 +245,11 @@ public sealed class ReplicaReader<TMarker>(IInventory inventory) : IRequestHandl
 {
     public async ValueTask<int> HandleAsync(ReadCounts<TMarker> request, CancellationToken token) => await inventory.ReadReplicaAsync(token).ConfigureAwait(false) + request.Offset;
 }
-public sealed class ReadHook<TMarker> : IAsyncSendRequestTransform<ReadCounts<TMarker>>, IAsyncSendResponseTransform<ReadCounts<TMarker>, int>, IAsyncSendExceptionObserver<ReadCounts<TMarker>>, IAsyncSendFinallyObserver<ReadCounts<TMarker>> where TMarker : class
+[Middleware]
+public sealed class ReadHook<TMarker> where TMarker : class
 {
     public ValueTask<ReadCounts<TMarker>> BeforeAsync(ReadCounts<TMarker> request, CancellationToken token) => new(request with { Offset = request.Offset + 1 });
     public ValueTask<int> AfterAsync(ReadCounts<TMarker> request, int response, CancellationToken token) => new(response + 20);
-    public ValueTask OnExceptionAsync(ReadCounts<TMarker> request, Exception error, CancellationToken token) => ValueTask.CompletedTask;
-    public ValueTask FinallyAsync(ReadCounts<TMarker> request, SendExitInfo exit, CancellationToken token) => ValueTask.CompletedTask;
 }
 
 public sealed record ReadNumbers(int Count) : IStreamRequest<int>;
@@ -302,19 +294,23 @@ public sealed class NumberCursor(IInventory inventory, int count, CancellationTo
         return default;
     }
 }
-public sealed class KeepEven : IStreamItemFilter<ReadNumbers, int>
+[Middleware]
+public sealed class KeepEven
 {
     public bool Accept(ReadNumbers request, int item, CancellationToken token) => item % 2 == 0;
 }
-public sealed class TimesTen : IStreamItemMap<ReadNumbers, int>
+[Middleware]
+public sealed class TimesTen
 {
     public int Map(ReadNumbers request, int item, CancellationToken token) => item * 10;
 }
-public sealed class KeepAtMostForty : IStreamItemFilter<ReadNumbers, int>
+[Middleware]
+public sealed class KeepAtMostForty
 {
     public bool Accept(ReadNumbers request, int item, CancellationToken token) => item <= 40;
 }
-public sealed class AsText : IStreamItemMap<ReadNumbers, int, string>
+[Middleware]
+public sealed class AsText
 {
     public string Map(ReadNumbers request, int item, CancellationToken token) => $"number={item}";
 }

@@ -1,6 +1,18 @@
-using Zendiator;
-using Zendiator.AssemblyGen.Tests;
+using Microsoft.Extensions.DependencyInjection;
 
-[assembly: GenerateZendiator(Namespace = "AsmGen.Generated")]
-[assembly: IncludeAssembly(typeof(AssemblyMarker))]
-[assembly: PipelineBehavior(typeof(TracingBehavior<,>), Order = 0)]
+namespace Zendiator.AssemblyGen.Tests;
+
+internal static class AssemblyConfig
+{
+    public static ServiceCollection Services()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<Trace>();
+        services.AddZendiator(c =>
+        {
+            c.ScanHandlers<AssemblyMarker>();
+            c.AddOpenMiddleware(typeof(TracingBehavior<,>));
+        });
+        return services;
+    }
+}

@@ -3,6 +3,7 @@ using global::Zendiator;
 namespace Zendiator.Tests;
 
 [HandlerOrder(Order = 1)]
+[Handler]
 public sealed class VendorBQuotesHandler : IRequestHandler<GetQuotes, Quote>
 {
     public static int Calls;

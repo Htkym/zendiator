@@ -1,9 +1,6 @@
-using Di.Generated;
-using Microsoft.Extensions.DependencyInjection;
-using Xunit;
-
 namespace Zendiator.DiConfiguration.Tests;
 
+[Handler]
 public sealed class GenericResetAllHandler<T> : ISyncRequestHandler<GenericResetAll<T>>
 {
     public int Calls;

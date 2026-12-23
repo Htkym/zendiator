@@ -2,9 +2,10 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
-public sealed class Validation : IPipelineBehavior<Validate, Outcome>
+[Middleware]
+public sealed class Validation : IMiddleware<Validate, Outcome>
 {
-    public ValueTask<Outcome> HandleAsync<TNext>(Validate request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<Validate, Outcome> => request.Valid
+    public ValueTask<Outcome> InvokeAsync<TNext>(Validate request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<Validate, Outcome> => request.Valid
             ? next.InvokeAsync(request, cancellationToken) : new(new Outcome(false));
 }

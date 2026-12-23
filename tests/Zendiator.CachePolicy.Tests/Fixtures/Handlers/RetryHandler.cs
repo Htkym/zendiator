@@ -3,6 +3,8 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
+[Handler(Lifetime = ServiceLifetime.Scoped)]
+[UseMiddleware<RetryTwiceBehavior>]
 public sealed class RetryHandler : IRequestHandler<RetryReq, int>
 {
     public static int FactoryCalls;

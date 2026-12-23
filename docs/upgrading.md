@@ -1,51 +1,81 @@
-# Upgrading Zendiator to 1.1.0
+# Upgrade from Zendiator 1.x to 2.0
 
-[日本語](upgrading.ja.md)
+[日本語](upgrading.ja.md) · [2.0.0 release notes](release/2.0.0-release-notes.md) · [New project](getting-started.md)
 
-From 1.0.1, update the packages together and rebuild the consuming projects. Existing .NET 10 and C# 14 applications can keep their request definitions. [Named request union dispatch](../samples/Zendiator.Sample.RequestUnions/) uses .NET 11 and C# 15.
+Zendiator 2.0 changes the public contracts and generated interfaces. Rebuild the contracts, handlers and hosts together. Replacing a runtime DLL in an existing 1.x application is insufficient.
 
-If you use 1.0.0, update your Zendiator packages together and rebuild. The generated mediator now defaults to `ClosedServiceCacheMode.Auto`. Set `ClosedServiceCache` to `ClosedServiceCacheMode.Inline` on the composition marker if you need the previous cache layout. [Cache modes](release/known-limitations.md#dependency-capture-and-lifetime)
+## Update package references
 
-If you use 0.7.0, keep your request and handler definitions. The DI lifetime rules are the same in 0.7.0 and 1.0.0. The changes you may see when upgrading are a build error for mismatched packages, a diagnostic for registration delegates, and a fix for Stream middleware that returns a decorated cursor.
+Set `Zendiator`, direct references to `Zendiator.Abstractions` and any optional Zendiator packages to 2.0.0. The runtime and contracts must match in major and minor version. Patches can differ. Use .NET 10 and C# 14 or later, or .NET 11 and C# 15 for `union` declarations.
 
-## Update the packages together
+Keep `Zendiator` in the project containing `AddZendiator`. The package includes the generator and its interceptor configuration. Libraries that only define contracts or handlers can reference `Zendiator.Abstractions`. See [package selection](release/2.0.0-release-notes.md#package-selection).
 
-Update the project that registers Zendiator, then update any project that explicitly references `Zendiator.Abstractions`. Replace the paths below with your project paths. If you manage versions centrally, update both entries there.
+## Replace registration and middleware
 
-```shell
-dotnet add App/App.csproj package Zendiator --version 1.1.0
-dotnet add Contracts/Contracts.csproj package Zendiator.Abstractions --version 1.1.0
-dotnet build App/App.csproj
-```
+| Zendiator 1.x | Zendiator 2.0 |
+| --- | --- |
+| `using Zendiator.DependencyInjection;` | `using Zendiator;` |
+| `Handlers<TRequest>(DispatchFamily.SendAsync, typeof(THandler))` | `c.AddHandler<THandler>()`. The handler contract determines the method. |
+| Assembly selection | `c.ScanHandlers<TMarker>()` or omit selections to scan the calling assembly. |
+| Open handler registration | Select each required constructed handler with `c.AddHandler<LookupHandler<Product>>()`. |
+| `Pipeline<T>` and `Stage.Hook<TStage>()` | `c.UseMiddleware<TStage>()`, `[UseMiddleware<TStage>]` or `c.AddOpenMiddleware(typeof(Stage<,>))` |
+| Empty stream pipeline | Register the stream handler alone. |
+| Request and response transforms, observers | `[Middleware]` with `Before`, `After`, `OnError` or `Finally` and their asynchronous variants |
+| `Stage.Wrapper` or a pipeline behavior | `IMiddleware<TRequest, TResponse>` and `IContinuation<TRequest, TResponse>`, or their synchronous equivalents |
+| Session factory | Return state from `Before`. The pipeline disposes acquired state after the exit callbacks. |
 
-An application referencing only `Zendiator` receives Abstractions as a dependency. In an ordinary PackageReference build, resolving different versions of the two packages reports an error. Align the references across the solution and restore again. If you installed the optional `Zendiator.CodeFixes` package, update it to the matching version and keep `PrivateAssets="all"`.
-
-## DI registration
-
-Existing calls to `services.AddZendiator<App>(...)` continue to work. A conditional call such as `getServices()?.AddZendiator<App>(...)` evaluates the receiver once and skips registration when it returns null. The fully qualified static call is also supported.
-
-If you assigned `ZendiatorServiceCollectionExtensions.AddZendiator<App>` directly to a delegate, [ZEN0020](diagnostics/configuration.md#zen0020) now points to that assignment at build time. Pass a lambda or a helper method that makes the direct registration call. This example uses the request and handler from the [MediatR migration example](migrating-from-mediatr.md).
+The following .NET 10 console example replaces a named asynchronous route with one input transform. The handler receives 21 and the program prints `42`.
 
 ```csharp
-Action<IServiceCollection> register = collection =>
-    collection.AddZendiator<App>(c =>
-        c.Handlers<Greet>(DispatchFamily.SendAsync, typeof(GreetHandler)));
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+using Generated.Billing;
 
-register(services);
+var services = new ServiceCollection();
+services.AddZendiator<Billing>(c =>
+{
+    c.AddHandler<DoubleHandler>();
+    c.UseMiddleware<Increment>();
+});
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+Console.WriteLine(await mediator.SendAsync(new DoubleInput(20)));
+
+public sealed class Billing;
+public sealed record DoubleInput(int Value) : IRequest<int>;
+
+[Handler]
+public sealed class DoubleHandler : IRequestHandler<DoubleInput, int>
+{
+    public ValueTask<int> HandleAsync(DoubleInput request, CancellationToken token)
+        => new(request.Value * 2);
+}
+
+[Middleware]
+public sealed class Increment
+{
+    public DoubleInput Before(DoubleInput request) => request with { Value = request.Value + 1 };
+}
 ```
 
-## Streams and disposal
+`Billing` is in the global namespace. A marker named `Orders.Billing` instead generates `Orders.Generated.Billing.IZendiator`. The default registration generates `Zendiator.IZendiator`. Both accept the same lambda.
 
-Keep calling `mediator.StreamAsync(request, token)` and consuming the result with `await foreach`. Your middleware can return `next.OpenAsync(request, token)` directly, store the operation in a local variable before returning, or return a different cursor. Zendiator checks the actual cursor and effective token to decide whether it can read directly from upstream. When a middleware returns a decorator, the consumer observes its item handling and disposal.
+## Apply Roslyn code fixes
 
-Keep the DI scope alive until enumeration and disposal finish, including when you stop after the first item. When operating an enumerator manually, await a pending `MoveNextAsync` before calling `DisposeAsync`. If middleware reopens an upstream, the previous cursor must first reach normal end of stream and finish cleanup. [Streams](streaming.md)
+Install [Zendiator.CodeFixes](../src/Zendiator.CodeFixes/README.md) with `PrivateAssets="all"`. Preview **Migrate to Zendiator v2** on `ZEN2002` before applying **Fix All** to the solution. Review the resulting registrations.
 
-## When updating from an earlier 0.x release
+The action recognizes supported 1.x contracts and simple stream wrappers that forward the same request and token. Migrate session factories, custom cursor ownership and changes to stream input manually. Use `ZEN0035` to add a missing attribute and `ZEN2001` to generate or register a handler. Implement any generated skeleton.
 
-| Version you use | What to check |
-|---|---|
-| 0.6.x or earlier | Since 0.7.0, eligible closed `SendAsync` routes with synchronous Before hooks construct all their receivers before the first hook runs. A failing outer hook can leave a downstream handler constructed but unused. Check constructors with side effects. Different routes can capture different Transients. Register a service as Scoped or Singleton if it needs a shared identity. |
-| 0.5.x | Replace `[ZendiatorHandler]` with `[Handler]`. Standard `IStreamMiddleware<TRequest,TItem>` now exposes typed `OpenAsync<TNext>`. Existing implementations of the interface-upstream overload still work. If you call a typed-only implementation directly with an interface-typed upstream, call it through `IStreamMiddleware<TRequest,TItem>` to use the adapter. |
-| 0.4.x or earlier | For Streams, implement `IStreamHandler<TRequest,TItem>.Handle` to return an async enumerable, or `IStreamSourceHandler<TRequest,TItem,TCursor>.OpenAsync` for a named cursor. Declare your handler and stages explicitly for a named composition. To run preprocessing before the source opens, use `IAsyncStreamBefore<TRequest>` and register it with `StreamBefore`. |
+## Verify the migration
 
-Validation that used to run synchronously when calling `StreamAsync` in 0.4.x can now run on the first `MoveNextAsync` when using `StreamBefore`. Put error handling around enumeration as well as the call. Send handlers that return `ValueTask` can fail synchronously during resolution or a callback, so keep the call and its `await` together inside `try`. A mediator reuses captured receivers, including Transients. Check repeated sends and retries if an older application expects a new handler for every call. [Compatibility and lifetimes](release/known-limitations.md)
+| Check | What to verify |
+| --- | --- |
+| [Lifetimes](dispatch.md#service-lifetimes) | Stateless types can share instances. Transients resolve per invocation. Declare the lifetime when identity or constructor timing matters. Register custom services before `AddZendiator`. |
+| [Middleware](pipelines.md#callback-order-and-state) | Confirm stage order, request replacements, exception handling and disposal on success, failure and cancellation. |
+| [Notifications](pipelines.md#publish-an-event) | Check base and interface subscriptions, ordering, and the failure strategy. `PublishAsync` includes synchronous subscribers. |
+| [Unions](unions.md) | Use disjoint input cases with compatible routes. Include every validation error in the response. An empty input still fails before dispatch. |
+| [Streams](streaming.md) | Verify first movement, early exit and cancellation. Keep the scope open through disposal. |
+| [Object dispatch](aspnetcore.md#replay-an-outbox-message) | Replay a known command. Check the unknown-type branch before accepting stored data. |
+
+Run `dotnet restore` and `dotnet build`. Compare the [generated plan](diagnostics/configuration.md#execution-plan) with the intended registrations. Test both repeated calls in the same scope and the first call in a new scope.

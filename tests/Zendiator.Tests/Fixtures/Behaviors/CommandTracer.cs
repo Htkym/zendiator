@@ -2,11 +2,12 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
-public sealed class CommandTracer<TRequest>(Trace trace) : IPipelineBehavior<TRequest>
+[Middleware]
+public sealed class CommandTracer<TRequest>(Trace trace) : IMiddleware<TRequest, Unit>
     where TRequest : IRequest
 {
-    public async ValueTask HandleAsync<TNext>(TRequest request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<TRequest>
+    public async ValueTask<Unit> InvokeAsync<TNext>(TRequest request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<TRequest, Unit>
     {
         trace.Add("cmd");
         try
@@ -17,5 +18,7 @@ public sealed class CommandTracer<TRequest>(Trace trace) : IPipelineBehavior<TRe
         {
             trace.Add("/cmd");
         }
+
+        return default;
     }
 }

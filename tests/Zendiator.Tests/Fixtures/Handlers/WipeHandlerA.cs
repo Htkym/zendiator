@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class WipeHandlerA<T> : IRequestHandler<Wipe<T>>
 {
     public static List<int> Got { get; } = [];

@@ -5,14 +5,14 @@ namespace Competitive;
 
 public static class Correctness
 {
-    public const string StreamProtocol = "native-typed-pull-v1";
+    public const string StreamProtocol = "pooled-iterator-v2";
     public static void Lifetime(string library, string lifetime, Type handlerType)
     {
         string expected = library switch
         {
             "MediatRHistorical" => "Transient",
             "DispatchR" => "Scoped",
-            "Zendiator" => lifetime == "Singleton" ? "Singleton" : "Transient",
+            "Zendiator" => lifetime == "Default" ? "Singleton" : lifetime,
             "Mediator" => Registration.MediatorLifetime,
             "Immediate" => lifetime == "Default" ? "Scoped" : lifetime,
             _ => throw new ArgumentOutOfRangeException(nameof(library))

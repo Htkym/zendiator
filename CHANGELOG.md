@@ -1,11 +1,30 @@
-# Changelog
+# Zendiator changelog
+
+## 2.0.0
+
+[Release notes](docs/release/2.0.0-release-notes.md) · [Upgrade from 1.x](docs/upgrading.md) · [日本語の更新ガイド](docs/upgrading.ja.md) · [Performance comparison](benchmarks/README.md)
+
+### Breaking changes
+
+- Default and named compositions share one [registration API](docs/dispatch.md). The generator infers dispatch methods from handler contracts.
+- [Middleware callbacks and typed continuations](docs/pipelines.md) replace the 1.x hooks, wrappers and sessions. Recompile all consumers. [Roslyn code actions](src/Zendiator.CodeFixes/README.md) migrate supported declarations.
+- Eligible stateless receivers can share instances. Scoped services resolve on demand and transient services resolve per invocation.
+- Concrete [stream routes](docs/streaming.md) return typed streams. Each enumeration rents an independent cursor and honors both cancellation tokens.
+
+### New capabilities
+
+- [C# 15 unions](docs/unions.md) cover request, response, stream and notification cases. Validation middleware can return an error before dispatch.
+- Synchronous publication, base and interface subscribers, and three [publish strategies](docs/pipelines.md#publish-an-event) support ordered and concurrent processing.
+- [Zendiator.AspNetCore](src/Zendiator.AspNetCore/README.md) generates POST endpoints. [Zendiator.Testing](src/Zendiator.Testing/README.md) runs handlers with selected subrequest replacements.
+- The runtime supports [object dispatch, outbox JSON metadata and telemetry](docs/aspnetcore.md). The generator can write [execution plans](docs/diagnostics/configuration.md#execution-plan).
+- The generator closes generic middleware for value types and converts supported iterators into reusable cursors. The [measurement report](docs/benchmarks/2.0.0/report.md) covers allocations and dispatch latency.
 
 ## 1.1.0
 
 - Named compositions can register a C# 15 request union on .NET 11 and dispatch each case through its existing typed asynchronous route.
 - .NET 10 and C# 14 remain supported for ordinary requests, notifications and streams.
 
-[Release notes](docs/release/1.1.0-release-notes.md) · [Upgrade guide](docs/upgrading.md)
+[Archived release notes](docs/release/1.1.0-release-notes.md) · [1.1.0 measurements](docs/benchmarks/1.1.0/comparison.json)
 
 ## 1.0.1
 
@@ -13,7 +32,7 @@
 - `ClosedServiceCacheMode.Auto` is the default for named compositions. In the five-stage Send benchmark, creating a scope, sending once and disposing the scope now allocates 560 B, down from 624 B in 1.0.0.
 - The optional `Zendiator.CodeFixes` package now includes the Zendiator NuGet icon.
 
-[Release notes](docs/release/1.0.1-release-notes.md) · [Benchmark results](benchmarks/README.md)
+[Archived release notes](docs/release/1.0.1-release-notes.md) · [1.0.1 measurements](benchmarks/results/f2973af-representative-summary.csv)
 
 ## 1.0.0
 
@@ -21,7 +40,7 @@
 - Stream middleware can forward or decorate a cursor. The mediator selects the forwarding path using the cursor actually returned and its cancellation token.
 - PackageReference builds report a version mismatch between Zendiator and Zendiator.Abstractions.
 
-See the [release notes](docs/release/1.0.0-release-notes.md) and the [upgrade guide](docs/upgrading.md).
+See the [archived release notes](docs/release/1.0.0-release-notes.md).
 
 ## 0.7.0
 

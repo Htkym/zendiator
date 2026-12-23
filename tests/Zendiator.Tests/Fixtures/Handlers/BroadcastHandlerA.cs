@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class BroadcastHandlerA : IRequestHandler<Broadcast>
 {
     public static List<string> Got { get; } = [];

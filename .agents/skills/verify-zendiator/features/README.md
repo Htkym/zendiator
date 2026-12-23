@@ -9,6 +9,7 @@ The package feed, SDK and scratch prerequisites are in [Verify Zendiator](../SKI
 | [`di`](di.md) | Explicit and discovered registrations, notifications and scoped lifetime |
 | [`stream`](stream.md) | Typed Stream, middleware, sink, callbacks, ownership and pooled producer |
 | [`union`](union.md) | C# 15 named request Union and response Union consumption |
+| [`adapters`](adapters.md) | Test mediator, subrequest spy, execution plan, outbox, HTTP, telemetry and Native AOT |
 | [`codefix`](codefix.md) | Generated diagnostics and the optional Roslyn code action |
 
 Each recipe records the command and the observable result. Report package restore, build, user behavior, and any delimited path separately. A successful build alone does not establish dispatch, execution order, ownership or an applied edit.

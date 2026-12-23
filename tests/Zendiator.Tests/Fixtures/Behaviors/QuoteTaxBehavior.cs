@@ -2,10 +2,11 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
-public sealed class QuoteTaxBehavior : IPipelineBehavior<GetQuotes, Quote>
+[Middleware]
+public sealed class QuoteTaxBehavior : IMiddleware<GetQuotes, Quote>
 {
-    public async ValueTask<Quote> HandleAsync<TNext>(GetQuotes request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<GetQuotes, Quote>
+    public async ValueTask<Quote> InvokeAsync<TNext>(GetQuotes request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<GetQuotes, Quote>
     {
         var quote = await next.InvokeAsync(request, cancellationToken).ConfigureAwait(false);
         return quote with

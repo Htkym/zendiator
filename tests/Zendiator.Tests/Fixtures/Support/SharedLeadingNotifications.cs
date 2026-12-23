@@ -4,6 +4,7 @@ public sealed record SharedLeadingNote(NotificationCompletion Completion, short 
 public sealed record SharedLeadingOtherNote : INotification;
 
 [HandlerOrder(Order = -1)]
+[Handler]
 public sealed class SharedLeadingSubscriber : INotificationHandler<SharedLeadingNote>, INotificationHandler<SharedLeadingOtherNote>
 {
     public ValueTask HandleAsync(SharedLeadingNote notification, CancellationToken cancellationToken)
@@ -11,12 +12,14 @@ public sealed class SharedLeadingSubscriber : INotificationHandler<SharedLeading
     public ValueTask HandleAsync(SharedLeadingOtherNote notification, CancellationToken cancellationToken) => default;
 }
 
+[Handler]
 public sealed class SharedLeadingLaterA : INotificationHandler<SharedLeadingNote>
 {
     public ValueTask HandleAsync(SharedLeadingNote notification, CancellationToken cancellationToken) => default;
 }
 
 [HandlerOrder(Order = 1)]
+[Handler]
 public sealed class SharedLeadingLaterB : INotificationHandler<SharedLeadingNote>
 {
     public ValueTask HandleAsync(SharedLeadingNote notification, CancellationToken cancellationToken) => default;

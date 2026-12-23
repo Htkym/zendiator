@@ -2,6 +2,7 @@ using global::Zendiator;
 
 namespace Zendiator.Tests;
 
+[Handler]
 public sealed class ResetSyncHandlerB : ISyncRequestHandler<ResetSync>
 {
     public static List<string> Got { get; } = [];

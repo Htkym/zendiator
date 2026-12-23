@@ -2,7 +2,6 @@ using BenchmarkDotNet.Attributes;
 using Microsoft.Extensions.DependencyInjection;
 using UnionComparison.Generated.App;
 using Zendiator;
-using Zendiator.DependencyInjection;
 
 namespace UnionComparison;
 
@@ -42,9 +41,9 @@ public class UnionBenchmarks
         services.AddSingleton<ResponseHandler>();
         services.AddZendiator<App>(static configuration =>
         {
-            configuration.Handlers<SuccessRequest>(DispatchFamily.SendAsync, typeof(SuccessHandler));
-            configuration.Handlers<FailureRequest>(DispatchFamily.SendAsync, typeof(FailureHandler));
-            configuration.Handlers<ResponseRequest>(DispatchFamily.SendAsync, typeof(ResponseHandler));
+            configuration.AddHandler<SuccessHandler>();
+            configuration.AddHandler<FailureHandler>();
+            configuration.AddHandler<ResponseHandler>();
             configuration.RequestUnion<RequestChoice>();
         });
 

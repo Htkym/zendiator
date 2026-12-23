@@ -46,9 +46,9 @@
       },
       "Immediate.Handlers": {
         "type": "Direct",
-        "requested": "[4.3.0, 4.3.0]",
-        "resolved": "4.3.0",
-        "contentHash": "mKJbnyJE1e0H2eHd6MWESwV/o0cgC0nKHRzYBPukyPppGUK6a1ZboqK9Qq0RVaSQTHedfpbGRi8O3zI99CQFAw=="
+        "requested": "[4.4.0, 4.4.0]",
+        "resolved": "4.4.0",
+        "contentHash": "K+eIUQsTARn7JQxWhYCaRd1S/O03moB+0ThxlpEUKICn9Q8vpkksFZeN1XvuxT+tdupR4yYgPmCgwwz5aOp7Uw=="
       },
       "Mediator.Abstractions": {
         "type": "Direct",
@@ -245,7 +245,7 @@
       "zendiator": {
         "type": "Project",
         "dependencies": {
-          "Zendiator.Abstractions": "[1.0.1, )"
+          "Zendiator.Abstractions": "[2.0.0, )"
         }
       },
       "zendiator.abstractions": {

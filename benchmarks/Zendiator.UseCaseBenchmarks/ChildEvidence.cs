@@ -1,12 +1,29 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using Zendiator.DependencyInjection;
+using Zendiator;
 
 namespace Competitive;
 
 internal static class ChildEvidence
 {
     private static int registered;
+
+    private static long? Affinity(bool apply)
+    {
+        if (Environment.GetEnvironmentVariable("ZendiatorBenchmarkAffinity") is not { } mask)
+            return null;
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+        {
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            if (apply)
+            {
+                process.ProcessorAffinity = checked((nint)long.Parse(mask, System.Globalization.CultureInfo.InvariantCulture));
+                process.Refresh();
+            }
+            return process.ProcessorAffinity.ToInt64();
+        }
+        throw new PlatformNotSupportedException("Benchmark affinity requires Windows or Linux.");
+    }
 
     public static void Record(object benchmark, string scenario, string lifetime) => Record(benchmark);
 
@@ -28,7 +45,7 @@ internal static class ChildEvidence
         var directory = Environment.GetEnvironmentVariable("COLD_EVIDENCE_DIR")
             ?? throw new InvalidOperationException("COLD_EVIDENCE_DIR is required for child evidence");
         Directory.CreateDirectory(directory);
-        var runtimeHash = ArtifactEvidence.Hash(typeof(ZendiatorServiceResolver).Assembly.Location);
+        var runtimeHash = ArtifactEvidence.Hash(typeof(ZendiatorRuntime).Assembly.Location);
         var file = Path.Combine(directory, $"child-{Environment.ProcessId}-{scenario}-{lifetime}-{Guid.NewGuid():N}.json");
         var processIdentity = ArtifactEvidence.ProcessIdentity();
         var runtime = ArtifactEvidence.Runtime();
@@ -40,6 +57,7 @@ internal static class ChildEvidence
             lifetime,
             processIdentity,
             phase = "global-setup",
+            processorAffinity = Affinity(true),
             runtime = runtime.Framework,
             runtimeEvidence = runtime,
             assemblies = ArtifactEvidence.Assemblies()
@@ -61,6 +79,7 @@ internal static class ChildEvidence
                     lifetime,
                     processIdentity,
                     phase = "process-exit-after-workload",
+                    processorAffinity = Affinity(false),
                     initialEvidenceSha256 = initialSha,
                     runtime = finalRuntime.Framework,
                     runtimeEvidence = finalRuntime,

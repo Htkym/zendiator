@@ -143,6 +143,8 @@ def child_snapshot(row, attempt, expected_runtime=None):
         final["pid"] != initial["pid"] or final["scenario"] != row["Case"]["Type"] or
         final["lifetime"] != lifetime or final["initialEvidenceSha256"] != sha(children[0])):
         raise ValueError("Post-workload evidence is absent, failed or not bound to this case/child")
+    if initial.get("processorAffinity") != final.get("processorAffinity"):
+        raise ValueError("Processor affinity changed during the workload")
     identity = initial.get("processIdentity")
     if (not isinstance(identity, dict) or identity.get("pid") != initial["pid"] or
         identity.get("platform") not in {"windows", "linux"} or not identity.get("startToken") or
