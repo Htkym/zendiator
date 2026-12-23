@@ -1,16 +1,16 @@
 using Microsoft.Extensions.DependencyInjection;
-using Zendiator.Generated.App;
+using Generated.App;
 using Zendiator;
-using Zendiator.DependencyInjection;
 
 var trace = new Probe();
 var services = new ServiceCollection();
 services.AddSingleton(trace);
 services.AddZendiator<App>(c =>
 {
-    c.Handlers<Read>(DispatchFamily.Stream, typeof(Source));
-    c.StreamBefore<Read>(typeof(Validate), typeof(Authorize));
-    c.StreamPipeline<Read, int>(Stage.Wrapper<ReadSession, ReadSessionFactory>());
+    c.AddHandler<Source>();
+    c.UseMiddleware<Validate>();
+    c.UseMiddleware<Authorize>();
+    c.UseMiddleware<ReadSessionFactory>();
 });
 await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 await using var scope = provider.CreateAsyncScope();
@@ -93,7 +93,8 @@ public sealed class Probe
     public ArgumentOutOfRangeException Invalid { get; } = new(nameof(Read.Count));
 }
 
-public sealed class Validate(Probe trace) : IAsyncStreamBefore<Read>
+[Middleware]
+public sealed class Validate(Probe trace)
 {
     public ValueTask BeforeAsync(Read request, CancellationToken token)
     {
@@ -104,7 +105,8 @@ public sealed class Validate(Probe trace) : IAsyncStreamBefore<Read>
     }
 }
 
-public sealed class Authorize(Probe trace) : IAsyncStreamBefore<Read>
+[Middleware]
+public sealed class Authorize(Probe trace)
 {
     public ValueTask BeforeAsync(Read request, CancellationToken token)
     {
@@ -113,20 +115,18 @@ public sealed class Authorize(Probe trace) : IAsyncStreamBefore<Read>
     }
 }
 
-public sealed class ReadSessionFactory(Probe trace) : IOwnedSessionFactory<Read, ReadSession>
+[Middleware]
+public sealed class ReadSessionFactory(Probe trace)
 {
-    public ReadSession Create(Read request, CancellationToken token)
+    public ReadSession Before(Read request, CancellationToken token)
     {
         trace.Events.Add("session");
         return new(trace);
     }
 }
 
-public sealed class ReadSession(Probe trace) : IStreamMiddleware<Read, int>, IAsyncDisposable
+public sealed class ReadSession(Probe trace) : IAsyncDisposable
 {
-    public ValueTask<IAsyncEnumerator<int>> OpenAsync<TNext>(Read request, TNext next, CancellationToken token)
-        where TNext : struct, IStreamUpstream<Read, int> => next.OpenAsync(request, token);
-
     public ValueTask DisposeAsync()
     {
         trace.Events.Add("release");

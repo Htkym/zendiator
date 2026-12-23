@@ -1,27 +1,11 @@
-# Stream routes and resource ownership
+# Stream ownership
 
-A Stream route exposes an async enumerable or passes items to a caller-owned sink. Consumers can add ordered callbacks, filters, maps, typed middleware or operation-owned sessions.
+Run `& $skill -Mode Drive @inputs @run -Cases stream -NativeAot`. Omit the switch to limit this to managed consumers.
 
-## Sub-features
+- [StreamBefore](../fixtures/StreamBefore.cs) holds the first move during validation and rejects overlap. Leaving after the first item must close the source before releasing state. A failed validation must stop acquisition. A pre-cancelled enumeration must avoid it entirely.
+- [Struct upstream](../../../../scripts/struct-upstream-package-smoke-test.ps1) exercises typed and boxed enumeration, the typed sink and scoped dependencies. Require STRUCT_UPSTREAM_PACKAGE_OK, SCOPED_DEPENDENCY_PACKAGE_OK and CARRIER_DEPENDENCY_PACKAGE_OK.
+- [Pooled producer](../../../../scripts/pooled-producer-package-smoke-test.ps1) exercises full and early enumeration, producer failure and cancellation. Keep the generated source evidence.
 
-- `stream-input` covers an iterator, explicit cursor sources and typed and legacy middleware.
-- `stream-before` observes first-move validation, asynchronous suspension and rejection before the source opens.
-- `stream-ownership` exercises early exit, cancellation, a rejected concurrent move and reverse-order release.
-- `stream-sink` passes items through a struct upstream to a sink with awaited consumption.
-- `stream-pool` opts a real cursor into the generator and checks items, fault identity and cleanup.
+The [stream property](../../../../tests/Zendiator.Stream.Tests/StreamPropertyTests.cs) uses CsCheck to compare 10,000 generated prefixes and re-enumerations with the ordered LINQ result. Its scope is the item transform in [Stream.cs](../../../../src/Zendiator.SourceGenerator/Stream.cs) and one release per enumeration. Run Zendiator.Stream.Tests through the .NET test runner.
 
-## How to get to it (user POV)
-
-Use [Stream contracts](../../../../src/Zendiator.Abstractions/Streams), [StreamBefore and StreamPipeline](../../../../src/Zendiator/Configuration/ZendiatorConfiguration.cs), and [owned and borrowed factories](../../../../src/Zendiator.Abstractions/Configuration/ISessionFactory.cs). Call `StreamAsync` or `StreamSource(...).ConsumeAsync(...)` from a scope using the [stream guide](../../../../docs/streaming.md). Opt in via [GeneratePooledProducer](../../../../src/Zendiator.Abstractions/Configuration/GeneratePooledProducerAttribute.cs).
-
-## Driving it with PowerShell
-
-Preconditions: the matching local packages. Native mode runs the packaged stream smokes with Windows x64 Native AOT as well.
-
-- Run `& $skill -Mode Drive @inputs @run -Cases stream -NativeAot`. [StreamBefore](../fixtures/StreamBefore.cs) holds the first move until validation can finish, requires a second move to fail, takes one item, and checks source disposal before owned-session disposal. It separately checks a validation exception and a pre-canceled enumeration.
-- [Struct upstream package smoke](../../../../scripts/struct-upstream-package-smoke-test.ps1) calls both middleware interfaces and consumes through the typed sink. Require the three `*_PACKAGE_OK` outputs covering stream, eager DI and carrier DI.
-- [Pooled producer package smoke](../../../../scripts/pooled-producer-package-smoke-test.ps1) performs complete and early enumeration, a producer exception and cancellation. Keep generated helper evidence under `pooled`. The [dispatch samples](dispatch.md) exercise iterator and filter/map consumption.
-
-## Gotchas
-
-The guarded path and flat iterator path have different acquisition points. Await movement and disposal and preserve the owner's scope. In an HTTP application, the caller owns serialization and the request lifetime. The native smokes execute library consumers directly. See [stream ownership and supported deployment](../../../../docs/release/known-limitations.md#stream-ownership-and-use).
+Await each operation once. Keep the scope alive through disposal. See [streaming](../../../../docs/streaming.md) for conversion boundaries and [the bounded model](../../verify-zendiator-formal/SKILL.md) for cleanup precedence.
