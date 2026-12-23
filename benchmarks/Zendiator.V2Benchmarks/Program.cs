@@ -6,6 +6,12 @@ using Zendiator;
 
 var services = new ServiceCollection();
 Setup.Register(services);
+services.AddZendiator<Checks>(c =>
+{
+    c.AddHandler<ReadPage>();
+    c.AddHandler<ReadNumber>();
+    c.AddOpenMiddleware(typeof(ValueStage<,>));
+});
 services.AddZendiator<Plain>(c => c.AddHandler<Suspend>());
 services.AddZendiator<Hooked>(c =>
 {
@@ -30,6 +36,13 @@ services.AddZendiator(c =>
     c.AddHandler<ValidateHandler>();
     c.UseMiddleware<Check>();
     c.UseMiddleware<CheckValue>();
+    c.AddHandler<InlineHandler>();
+    c.UseMiddleware<InlineCheck>();
+});
+services.AddZendiator<Baseline>(c =>
+{
+    c.AddHandler<ValidateHandler>();
+    c.UseMiddleware<Check>();
 });
 services.AddZendiator<Measured>(c =>
 {
@@ -43,11 +56,13 @@ var plain = provider.GetRequiredService<Probes.Generated.Plain.IZendiator>();
 var hooked = provider.GetRequiredService<Probes.Generated.Hooked.IZendiator>();
 var wrapped = provider.GetRequiredService<Probes.Generated.Wrapped.IZendiator>();
 var mediator = provider.GetRequiredService<IZendiator>();
+var baseline = provider.GetRequiredService<Probes.Generated.Baseline.IZendiator>();
 var traced = provider.GetRequiredService<Probes.Generated.Measured.IZendiator>();
 var large = provider.GetRequiredService<Scale.Generated.Large.IZendiator>();
 var pause = new Request(31);
 var failed = new Validation(-1);
 var value = new Validation(42);
+var inline = new ValidateInline(42);
 var last = new Message150(-108);
 var cases = new (string Name, Func<ValueTask<int>> Send, int Expected)[]
 {
@@ -55,6 +70,12 @@ var cases = new (string Name, Func<ValueTask<int>> Send, int Expected)[]
     ("yield-hooks", () => hooked.SendAsync(pause), 42),
     ("yield-wrappers", () => wrapped.SendAsync(pause), 42)
 };
+if (args.Contains("--allocations"))
+{
+    Console.WriteLine("Case,Count,Checksum,TotalBytes");
+    new AllocationChecks().Verify(provider.GetRequiredService<Probes.Generated.Checks.IZendiator>(), cases);
+    return;
+}
 var sync = new (string Name, Func<int> Run, int Count)[]
 {
     ("scope-only", () =>
@@ -72,10 +93,12 @@ var sync = new (string Name, Func<int> Run, int Count)[]
     }, 100_000),
     ("union-reference", () => mediator.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0, 2_000_000),
     ("union-struct", () => mediator.SendAsync(value).Result.Value is ValueError { Reason: 42 } ? 42 : 0, 1_000_000),
-    ("union-traced", () => traced.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0, 1_000_000)
+    ("union-inline", () => mediator.SendAsync(inline).Result is ValueError { Reason: 42 } ? 42 : 0, 5_000_000),
+    ("telemetry-absent", () => baseline.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0, 10_000_000),
+    ("telemetry-disabled", () => traced.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0, 10_000_000)
 };
 var measurements = new List<(string Case, int Round, int Count, double Time, long Bytes)>();
-for (var round = -2; round < 8; round++)
+for (var round = -4; round < 8; round++)
 {
     foreach (var (name, run, count) in sync)
     {

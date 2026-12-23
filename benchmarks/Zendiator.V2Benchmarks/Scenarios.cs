@@ -7,6 +7,7 @@ public sealed class Plain;
 public sealed class Wrapped;
 public sealed class Hooked;
 public sealed class Measured;
+public sealed class Baseline;
 
 public readonly record struct Request(int Value) : IRequest<int>;
 
@@ -40,6 +41,46 @@ public sealed record Success(int Value);
 public union Result(Success, Rejected, ValueError);
 
 public readonly record struct Validation(int Input) : IRequest<Result>;
+
+[Union]
+public readonly struct InlineResult : IUnion
+{
+    private readonly Success? _success;
+    private readonly ValueError? _failure;
+
+    public InlineResult(Success success) => _success = success;
+    public InlineResult(ValueError failure) => _failure = failure;
+
+    public object? Value => (object?)_success ?? _failure;
+    public bool HasValue => _success != null || _failure.HasValue;
+
+    public bool TryGetValue(out ValueError value)
+    {
+        value = _failure.GetValueOrDefault();
+        return _failure.HasValue;
+    }
+
+    public bool TryGetValue([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Success? value)
+    {
+        value = _success;
+        return value != null;
+    }
+}
+
+public readonly record struct ValidateInline(int Input) : IRequest<InlineResult>;
+
+[Handler]
+public sealed class InlineHandler : IRequestHandler<ValidateInline, InlineResult>
+{
+    public ValueTask<InlineResult> HandleAsync(ValidateInline request, CancellationToken token) =>
+        throw new InvalidOperationException("Short-circuit was bypassed.");
+}
+
+[Middleware]
+public sealed class InlineCheck
+{
+    public static ValueError? Before(in ValidateInline request) => request.Input > 0 ? new(request.Input) : null;
+}
 
 [Handler]
 public sealed class ValidateHandler : IRequestHandler<Validation, Result>
