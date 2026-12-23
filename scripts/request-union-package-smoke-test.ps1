@@ -18,6 +18,7 @@ function Get-GeneratedDispatchHashes([string]$Directory) {
     $files = Get-ChildItem -LiteralPath $Directory -Recurse -File -Filter '*.g.cs' |
         Where-Object { $_.Directory.Name -like '*.ZendiatorGenerator' } | Sort-Object Name
     foreach ($file in $files) {
+        if ($file.Name -ceq 'Zendiator.Plan.g.cs' -and [IO.File]::ReadAllText($file.FullName).Length -eq 0) { continue }
         "$($file.Name) $((Get-FileHash -LiteralPath $file.FullName).Hash)"
     }
 }
