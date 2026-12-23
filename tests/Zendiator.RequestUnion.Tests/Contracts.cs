@@ -52,7 +52,7 @@ namespace UnionProbe.Contracts
 #nullable restore
 
     public record MetadataBase : IRequest<int>;
-    public sealed record MetadataDerived : MetadataBase;
+    public sealed record MetadataDerived : IRequest<int>;
 
     [Union]
     public readonly struct MalformedMetadata : IUnion

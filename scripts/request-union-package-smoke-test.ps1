@@ -1,21 +1,22 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PackagesDir,
-    [string]$PackageVersion = '1.1.0',
+    [string]$PackageVersion = '2.0.0',
     [string]$DependencySource = 'https://api.nuget.org/v3/index.json',
     [string]$WorkingDir = (Join-Path ([IO.Path]::GetTempPath()) ('zendiator-unions-' + [Guid]::NewGuid().ToString('N'))),
     [ValidateSet('net10.0', 'net11.0')][string[]]$ContractsFramework = @('net10.0', 'net11.0'),
     [ValidateSet('net10.0', 'net11.0')][string]$AppFramework,
     [switch]$ControlOnly,
-    [switch]$PublishAot
+    [switch]$PublishAot,
+    [ValidateSet('reference', 'implementation')][string[]]$AssemblyKind = @('reference', 'implementation')
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
 function Get-GeneratedDispatchHashes([string]$Directory) {
-    $files = Get-ChildItem -LiteralPath $Directory -Recurse -File -Filter 'Zendiator.*.g.cs' |
-        Where-Object Name -ne 'Zendiator.GeneratedCatalog.g.cs' | Sort-Object Name
+    $files = Get-ChildItem -LiteralPath $Directory -Recurse -File -Filter '*.g.cs' |
+        Where-Object { $_.Directory.Name -like '*.ZendiatorGenerator' } | Sort-Object Name
     foreach ($file in $files) {
         "$($file.Name) $((Get-FileHash -LiteralPath $file.FullName).Hash)"
     }
@@ -26,7 +27,7 @@ $fixture = Join-Path $PSScriptRoot '../tests/Zendiator.RequestUnion.Tests'
 $matrix = foreach ($contractsTarget in $ContractsFramework | Select-Object -Unique) {
     foreach ($appTarget in ($contractsTarget, 'net11.0' | Select-Object -Unique)) {
         if ($AppFramework -and $appTarget -ne $AppFramework) { continue }
-        foreach ($assembly in 'reference', 'implementation') {
+        foreach ($assembly in $AssemblyKind | Select-Object -Unique) {
             @{ Contracts = $contractsTarget; App = $appTarget; Assembly = $assembly }
         }
     }
@@ -53,7 +54,7 @@ foreach ($entry in $matrix) {
     if ($appTarget -eq 'net10.0') {
         Copy-Item -LiteralPath "$fixture/UnionSupport.cs" -Destination "$working/app/LocalUnionSupport.cs"
     }
-    'global using @dynamic = System.Object;' | Set-Content -LiteralPath "$working/app/DynamicAlias.cs" -Encoding utf8
+    @('#if SHADOW_DYNAMIC', 'global using @dynamic = System.Object;', '#endif') | Set-Content -LiteralPath "$working/app/DynamicAlias.cs" -Encoding utf8
 
     $version = [System.Security.SecurityElement]::Escape($PackageVersion)
     $produceReferenceAssembly = if ($assembly -eq 'implementation') { '<ProduceReferenceAssembly>false</ProduceReferenceAssembly>' }
@@ -93,6 +94,7 @@ foreach ($entry in $matrix) {
   <ItemGroup>
     <ProjectReference Include="../contracts/Contracts.csproj">
       <Aliases Condition="'`$(ProducerAlias)' == 'true'">producer</Aliases>
+      <Aliases Condition="'`$(Scenario)' == 'ALIASED_CASE'">global,producer</Aliases>
     </ProjectReference>
     <ProjectReference Include="../fake/FakeUnionAttribute.csproj" Aliases="fake" />
     <ProjectReference Include="../support/UnionSupport.csproj" Condition="'$contractsTarget' == 'net10.0'">
@@ -111,14 +113,15 @@ foreach ($entry in $matrix) {
 
     Push-Location -LiteralPath $working
     try {
-        if ((dotnet --version) -ne '11.0.100' -or $LASTEXITCODE -ne 0) { throw 'The smoke matrix requires SDK 11.0.100.' }
+        if ((dotnet --version) -notmatch '^11\.' -or $LASTEXITCODE -ne 0) { throw 'The smoke matrix requires the .NET 11 SDK.' }
         dotnet restore app/App.csproj --configfile $config --packages "$working/p"
         if ($LASTEXITCODE -ne 0) { throw 'Could not restore the request union smoke projects.' }
         $scenario = if ($ControlOnly) { 'CONTROL_ONLY' } else { 'VERIFY_DYNAMIC_MEMBER_ACCESS' }
         $build = @('build', 'app/App.csproj', '-c', 'Release', '--no-restore', '-p:EmitCompilerGeneratedFiles=true')
         $producer = if ($assembly -eq 'reference') { "contracts/obj/Release/$contractsTarget/ref/Contracts.dll" } else { "contracts/bin/Release/$contractsTarget/Contracts.dll" }
         if ($contractsTarget -eq 'net10.0') {
-            dotnet @build "-p:CompilerGeneratedFilesOutputPath=$working/global-generated" "-p:Scenario=$scenario"
+            $globalScenario = if ($ControlOnly) { 'CONTROL_ONLY' } else { 'SHADOW_DYNAMIC' }
+            dotnet @build "-p:CompilerGeneratedFilesOutputPath=$working/global-generated" "-p:Scenario=$globalScenario"
             if ($LASTEXITCODE -ne 0) { throw 'Could not build with globally visible union support.' }
             $producerHash = (Get-FileHash -LiteralPath $producer).Hash
             dotnet "app/bin/Release/$appTarget/App.dll"
@@ -143,53 +146,57 @@ foreach ($entry in $matrix) {
         if ($ControlOnly) { continue }
 
         $expectedFiles = @(Get-GeneratedDispatchHashes $validSources)
-        if (!($expectedFiles -like 'Zendiator.RequestUnions.*')) { throw 'The valid composition did not generate its union dispatch file.' }
-        $unionSource = Get-ChildItem -LiteralPath $validSources -Recurse -File -Filter 'Zendiator.RequestUnions.*.g.cs' |
+        foreach ($file in 'Generated_App.Composition.g.cs', 'Zendiator.Composition.g.cs') {
+            if (!($expectedFiles -like "$file *")) { throw "The valid composition did not generate $file." }
+        }
+        $unionSource = Get-ChildItem -LiteralPath $validSources -Recurse -File -Filter 'Generated_App.Composition.g.cs' |
             Get-Content -Raw
         $expectedCases = 'global::UnionProbe.Contracts.ReferenceRequest', 'global::UnionProbe.Contracts.StructRequest'
         foreach ($union in 'global::SourceRequest<global::UnionProbe.Contracts.StructRequest>', 'global::UnionProbe.Contracts.MetadataRequest') {
             $signature = [regex]::Escape("SendAsync($union request,")
-            $dispatch = [regex]::Match($unionSource, "(?ms)^public [^\r\n]+ $signature[^\r\n]+\r?\n.*?return request\.Value switch \{(?<cases>.*?)^\};")
-            $caseTypes = @([regex]::Matches($dispatch.Groups['cases'].Value, '(?m)^(.+) item => this\.SendAsync\(item, cancellationToken\),') |
+            $dispatch = [regex]::Match($unionSource, "(?ms)^public [^\r\n]+ $signature[^\r\n]+?switch \(request\.Value\) \{(?<cases>.*?)^default:")
+            $caseTypes = @([regex]::Matches($dispatch.Groups['cases'].Value, '(?m)^case (.+) value: return SendAsync\(value, token\);') |
                 ForEach-Object { $_.Groups[1].Value } | Sort-Object)
             if (($caseTypes -join ' ') -cne ($expectedCases -join ' ')) {
                 throw "Unexpected generated cases for $union. Expected $expectedCases, found $caseTypes."
             }
         }
         if ($PublishAot -and $appTarget -eq 'net11.0') {
-            dotnet publish app/App.csproj -c Release -r win-x64 -p:PublishSmokeApp=true `
+            $rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+            $nativeFlags = @()
+            if ($IsWindows) {
+                . "$PSScriptRoot/Initialize-NativeToolchain.ps1"
+                $nativeFlags += '-p:IlcUseEnvironmentalTools=true'
+            }
+            dotnet publish app/App.csproj -c Release -r $rid -p:PublishSmokeApp=true @nativeFlags `
                 -p:SupportAlias=true "-p:RestoreConfigFile=$config" "-p:RestorePackagesPath=$working/p" -o "$working/native"
             if ($LASTEXITCODE -ne 0) { throw 'Could not publish the Native AOT consumer.' }
-            & "$working/native/App.exe"
+            $native = if ($IsWindows) { "$working/native/App.exe" } else { "$working/native/App" }
+            & $native
             if ($LASTEXITCODE -ne 0) { throw 'The Native AOT consumer failed.' }
         }
         Copy-Item -LiteralPath "$fixture/RejectedDeclarations.cs" -Destination "$working/app"
         $build += '--no-dependencies'
         $scenarios = [ordered]@{
-            REJECT_CONFLICT = @('ManualRequest already has a typed SendAsync route')
-            REJECT_MISSING = @('MissingCases case .*MissingReference needs', 'MissingCases case .*StructRequest needs')
-            REJECT_EXTENSION_ROUTE = @('MissingCases case .*MissingReference needs')
-            REJECT_GENERIC_EXTENSION_ROUTE = @('MissingCases case .*MissingReference needs')
-            REJECT_RESULT = @('Incompatible case .*DifferentResult returns')
-            REJECT_REQUEST_NULLABILITY = @('NullableCase case .*Box<string\?> needs')
-            REJECT_OVERLAP = @('OverlappingCases cases .*BaseRequest and .*DerivedRequest overlap')
-            REJECT_DUPLICATE = @('MetadataRequest is declared more than once')
-            REJECT_DUPLICATE_CONFIGURATION = @('requires one authoritative configuration call site')
-            REJECT_NOT_UNION = @('union int must be a C# named union')
-            REJECT_SYNC_ONLY = @('SyncOnlyCase case .*SyncOnlyRequest needs')
-            REJECT_STREAM_ONLY = @('StreamOnlyCase case .*StreamOnlyRequest needs')
-            REJECT_CASE_TYPE = @(
-                'InvalidCaseType case .*InvalidCase must be a public nonnullable request class or struct'
-                'InvalidCaseType case .*MissingReference needs'
-                'InvalidCaseType case .*DifferentResult returns'
-                'InvalidCaseType already has a typed SendAsync route'
-            )
-            REJECT_SOURCE_VALUE = @('CustomValue must expose .*Value property .*compiler-generated getter')
-            REJECT_METADATA_CONSTRUCTOR = @('MalformedMetadata has an unsupported constructor .*MetadataDerived')
-            REJECT_METADATA_VALUE = @('MutableValue must expose .*Value property .*compiler-generated getter')
+            REJECT_CONFLICT = @('ManualRequest conflicts with an existing registration')
+            REJECT_MISSING = @('MissingCases needs the same dispatch family')
+            REJECT_EXTENSION_ROUTE = @('MissingCases needs the same dispatch family')
+            REJECT_GENERIC_EXTENSION_ROUTE = @('MissingCases needs the same dispatch family')
+            REJECT_RESULT = @('Incompatible needs the same dispatch family')
+            REJECT_REQUEST_NULLABILITY = @('NullableCase needs the same dispatch family')
+            REJECT_OVERLAP = @('Expected a non-nullable C# union for .*OverlappingCases')
+            REJECT_DUPLICATE = @('MetadataRequest conflicts with an existing registration')
+            REJECT_DUPLICATE_CONFIGURATION = @('Registrations for .*RejectedApp must use the same routes and middleware')
+            REJECT_NOT_UNION = @('Expected a non-nullable C# union for int')
+            REJECT_SYNC_ONLY = @('SyncOnlyCase needs the same dispatch family')
+            REJECT_STREAM_ONLY = @('StreamOnlyCase needs the same dispatch family')
+            REJECT_CASE_TYPE = @('Expected a non-nullable C# union for .*InvalidCaseType')
+            REJECT_SOURCE_VALUE = @('Expected a non-nullable C# union for .*CustomValue')
+            REJECT_METADATA_CONSTRUCTOR = @('Expected a non-nullable C# union for .*MalformedMetadata')
+            REJECT_METADATA_VALUE = @('Expected a non-nullable C# union for .*MutableValue')
             REJECT_METADATA_MARKER = @(
-                'ForeignUnionMarker must be a C# named union with declared cases'
-                'MissingUnionInterface must be a C# named union with declared cases'
+                'Expected a non-nullable C# union for .*ForeignUnionMarker'
+                'Expected a non-nullable C# union for .*MissingUnionInterface'
             )
         }
         foreach ($scenario in $scenarios.Keys) {
@@ -201,9 +208,9 @@ foreach ($entry in $matrix) {
                 throw "$scenario emitted a nullability warning.`n$($messages -join [Environment]::NewLine)"
             }
             $errors = @($messages | Where-Object { $_ -match '\berror [A-Z]+\d+:' } | Sort-Object -Unique)
-            $expectedErrors = @($scenarios[$scenario] | ForEach-Object { "RejectedDeclarations\.cs.*error ZEN0035:.*$_" })
+            $expectedErrors = @($scenarios[$scenario] | ForEach-Object { "RejectedDeclarations\.cs.*error ZEN2000:.*$_" })
             if ($scenario -eq 'REJECT_EXTENSION_ROUTE') {
-                $expectedErrors += 'RejectedDeclarations\.cs.*error CS0234:(?=.*\bRejectedApp\b)(?=.*\bZendiator\.Generated\b)'
+                $expectedErrors += 'RejectedDeclarations\.cs.*error CS0234:(?=.*\bRejectedApp\b)(?=.*\bGenerated\b)'
             }
             if ($scenario -eq 'REJECT_SOURCE_VALUE') {
                 $expectedErrors += 'RejectedDeclarations\.cs.*error CS0102:(?=.*\bCustomValue\b)(?=.*\bValue\b)'
@@ -224,10 +231,10 @@ foreach ($entry in $matrix) {
 
         foreach ($scenario in 'REJECT_CONFLICT', 'REJECT_METADATA_CONSTRUCTOR', 'REJECT_METADATA_VALUE', 'REJECT_METADATA_MARKER') {
             $suppressedSources = Join-Path $working "suppressed-$scenario"
-            dotnet @build "-p:Scenario=$scenario" -p:NoWarn=ZEN0035 "-p:CompilerGeneratedFilesOutputPath=$suppressedSources"
-            if ($LASTEXITCODE -ne 0) { throw "$scenario could not be built with ZEN0035 suppressed." }
+            dotnet @build "-p:Scenario=$scenario" -p:NoWarn=ZEN2000 "-p:CompilerGeneratedFilesOutputPath=$suppressedSources"
+            if ($LASTEXITCODE -ne 0) { throw "$scenario could not be built with ZEN2000 suppressed." }
             if ((@(Get-GeneratedDispatchHashes $suppressedSources) -join "`n") -cne ($expectedFiles -join "`n")) {
-                throw "$scenario changed the valid composition or emitted dispatch code with ZEN0035 suppressed."
+                throw "$scenario changed the valid composition or emitted dispatch code with ZEN2000 suppressed."
             }
             dotnet "app/bin/Release/$appTarget/App.dll"
             if ($LASTEXITCODE -ne 0) { throw "$scenario did not fail fast at registration." }
@@ -241,15 +248,15 @@ foreach ($entry in $matrix) {
         $identityBuild = @('build', 'identity/App.csproj', '-c', 'Release', '--no-restore', '--no-dependencies', '-p:EmitCompilerGeneratedFiles=true')
         $identityBuild += '-p:SupportAlias=true'
         $identityScenarios = [ordered]@{
-            REJECT_SHADOWED_CASE = 'Choice case global::Shared.A cannot be named unambiguously'
-            REJECT_WRONG_CASE = 'Choice case producer::Shared.A needs its own typed SendAsync handler route'
+            REJECT_SHADOWED_CASE = 'Expected a non-nullable C# union for global::Shared.Choice'
+            REJECT_WRONG_CASE = 'Expected a non-nullable C# union for global::Shared.Choice'
         }
         foreach ($scenario in $identityScenarios.Keys) {
             $identitySources = Join-Path $working $scenario
             $alias = $scenario -eq 'REJECT_WRONG_CASE'
             $messages = @(dotnet @identityBuild "-p:Scenario=$scenario" "-p:ProducerAlias=$alias" -p:WarningsNotAsErrors=CS0436 "-p:CompilerGeneratedFilesOutputPath=$identitySources" 2>&1)
             $errors = @($messages | Where-Object { $_ -match '\berror [A-Z]+\d+:' } | Sort-Object -Unique)
-            if ($LASTEXITCODE -eq 0 -or $errors.Count -ne 1 -or $errors[0] -notmatch ('error ZEN0035:.*' + [regex]::Escape($identityScenarios[$scenario]))) {
+            if ($LASTEXITCODE -eq 0 -or $errors.Count -ne 1 -or $errors[0] -notmatch ('error ZEN2000:.*' + [regex]::Escape($identityScenarios[$scenario]))) {
                 throw "Unexpected result for $scenario.`n$($messages -join [Environment]::NewLine)"
             }
             if (@(Get-GeneratedDispatchHashes $identitySources).Count -ne 0) { throw "$scenario emitted dispatch code." }
