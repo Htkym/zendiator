@@ -70,6 +70,20 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
 
     internal ValueTask<bool> MoveNextAsync(long lease)
     {
+        var step = new Move(this, lease);
+        AsyncValueTaskMethodBuilder.Create().Start(ref step);
+        return step.Result;
+    }
+
+    private struct Move(PooledStreamCursor<TRequest, TItem> cursor, long lease) : IAsyncStateMachine
+    {
+        public ValueTask<bool> Result;
+        public void MoveNext() => Result = cursor.Advance(lease);
+        public void SetStateMachine(IAsyncStateMachine stateMachine) => throw new NotSupportedException();
+    }
+
+    private ValueTask<bool> Advance(long lease)
+    {
         var state = Interlocked.CompareExchange(ref _state, lease | Moving, lease);
         if (state != lease)
         {
@@ -375,7 +389,7 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
 
     bool IValueTaskSource<bool>.GetResult(short token)
     {
-        if (_completion.GetStatus(token) == ValueTaskSourceStatus.Pending || (_state & Moving) == 0)
+        if (_completion.GetStatus(token) == ValueTaskSourceStatus.Pending || (_state & Disposed) != Moving)
             throw new InvalidOperationException("The Move is not complete.");
         try
         {

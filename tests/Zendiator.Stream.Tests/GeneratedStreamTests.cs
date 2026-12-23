@@ -51,6 +51,47 @@ public sealed class StatefulNumbers : IStreamHandler<Offset, int>
     }
 }
 
+public sealed record AmbientRange(AsyncLocal<int> Value) : IStreamRequest<int>;
+
+[Handler]
+public sealed class AmbientNumbers : IStreamHandler<AmbientRange, int>
+{
+    public async IAsyncEnumerable<int> Handle(AmbientRange request, [EnumeratorCancellation] CancellationToken token)
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            request.Value.Value = 10 + i;
+            await Task.Yield();
+            yield return request.Value.Value;
+        }
+    }
+}
+
+[UseMiddleware<SelectOdd>]
+public sealed record FilteredRange(int Count) : IStreamRequest<int>;
+
+[Handler]
+public sealed class FilteredNumbers : IStreamHandler<FilteredRange, int>
+{
+    public async IAsyncEnumerable<int> Handle(FilteredRange request, [EnumeratorCancellation] CancellationToken token)
+    {
+        for (var i = 0; i < request.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            await Task.Yield();
+            yield return i;
+        }
+    }
+}
+
+[Middleware]
+public sealed class SelectOdd
+{
+    public bool Accept(FilteredRange request, int item) => item % 2 == 1;
+    public int Map(FilteredRange request, int item) => 2 * item;
+}
+
 public sealed class GeneratedStreamTests
 {
     private static ServiceProvider CreateProvider()
@@ -101,6 +142,36 @@ public sealed class GeneratedStreamTests
                 break;
         }
         return count;
+    }
+
+    [Fact]
+    public async Task Yield_carries_the_producer_context_without_overwriting_the_caller()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var provider = CreateProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+        var ambient = new AsyncLocal<int> { Value = 42 };
+        var values = new List<int>();
+        await foreach (var value in mediator.StreamAsync(new AmbientRange(ambient), token))
+        {
+            Assert.Equal(42, ambient.Value);
+            values.Add(value);
+        }
+        Assert.Equal([10, 11], values);
+    }
+
+    [Fact]
+    public async Task Item_middleware_receives_every_yield_before_filtering_and_mapping()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var provider = CreateProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+        var values = new List<int>();
+        await foreach (var value in mediator.StreamAsync(new FilteredRange(6), token))
+            values.Add(value);
+        Assert.Equal([2, 6, 10], values);
     }
 
     [Fact]

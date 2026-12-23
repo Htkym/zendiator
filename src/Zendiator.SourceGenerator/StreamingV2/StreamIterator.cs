@@ -38,6 +38,8 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
             return null;
 
         var model = compilation.GetSemanticModel(body.SyntaxTree);
+        if (model.GetDiagnostics(body.Span, cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error))
+            return null;
         var converter = new StreamIterator(model, cancellationToken);
         foreach (var parameter in method.Parameters)
             converter.AddField(parameter, parameter.Type);
@@ -55,6 +57,9 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
                     return null;
                 converter.AddField(local, local.Type);
             }
+            else if (node is ForStatementSyntax { Condition: { } condition } &&
+                model.GetTypeInfo(condition, cancellationToken).Type?.SpecialType != SpecialType.System_Boolean)
+                return null;
             else if (node is LocalDeclarationStatementSyntax declaration &&
                 (!declaration.UsingKeyword.IsKind(SyntaxKind.None) || declaration.Declaration.Variables.Count != 1))
                 return null;
@@ -86,9 +91,13 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
         _reset.AppendLine($"{name} = default!;");
     }
 
+    public override SyntaxTrivia VisitTrivia(SyntaxTrivia trivia) =>
+        trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)
+            ? SyntaxFactory.Space : trivia;
+
     public override SyntaxNode? VisitIdentifierName(IdentifierNameSyntax node)
     {
-        if (node.IsVar)
+        if (node.IsVar && node.Parent is VariableDeclarationSyntax declaration && declaration.Type == node)
             return node;
         var symbol = model.GetSymbolInfo(node, cancellationToken).Symbol;
         if (symbol != null && _locals.TryGetValue(symbol, out var name))
@@ -135,6 +144,9 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
         if (work.Count == 0 || work.SelectMany(s => s.DescendantNodesAndSelf()).OfType<TryStatementSyntax>().Any())
             return null;
         var loop = work.Last() as ForStatementSyntax;
+        if (body.DescendantNodes().OfType<ForStatementSyntax>().Any(other => other != loop) ||
+            loop == null && work.Last() is not YieldStatementSyntax)
+            return null;
         var setup = new StringBuilder("__local0 = Request;\n");
         if (_locals.Keys.OfType<IParameterSymbol>().Count() > 1)
             setup.AppendLine("__local1 = Token;");
