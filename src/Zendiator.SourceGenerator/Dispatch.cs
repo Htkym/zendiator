@@ -201,19 +201,19 @@ internal sealed partial class Fusion
             _body.AppendLine((wrapped || measured || branch != null ? "private " : "public ") + (awaits ? "async " : "") + implementation + " {");
             if (transform)
                 _body.AppendLine("var request = input;");
-            Guard(route);
+            Guard(route, !shared);
             if (shared)
             {
-                _body.AppendLine("if (_overrides == null) {");
+                _body.AppendLine("if (_overrides == null && !token.CanBeCanceled) {");
                 foreach (var hook in hooks)
                     Enter(route, hook, false, true);
                 var handler = route.Handlers[0];
-                var direct = Call(handler, Argument(route, handler), "token", SharedReceiver(handler.Service));
+                var direct = Call(handler, Argument(route, handler), "default(CT)", SharedReceiver(handler.Service));
                 _body.AppendLine(route.Void && !route.Async ? direct + "; return; }" : "return " + direct + "; }");
                 var fallback = $"Custom{route.Index}_{start}";
                 var invoke = $"{fallback}(request, token);";
                 _body.AppendLine((route.Void && !route.Async ? "" : "return ") + invoke + " }");
-                _body.AppendLine($"private {route.Return} {fallback}({route.Request.Type} request, CancellationToken token) {{");
+                _body.AppendLine($"private {route.Return} {fallback}({route.Request.Type} request, CancellationToken token) {{ token.ThrowIfCancellationRequested();");
             }
             var needsResult = !route.Void && (!route.Async || awaits);
             if (needsResult)
@@ -304,7 +304,8 @@ internal sealed partial class Fusion
             if (before.Result == route.Request.Type && route.Request.Bases.Contains("class"))
                 _body.AppendLine("ArgumentNullException.ThrowIfNull(request);");
         }
-        _body.AppendLine("token.ThrowIfCancellationRequested();");
+        if (!shared)
+            _body.AppendLine("token.ThrowIfCancellationRequested();");
     }
 
     private void Exit(Route route, Step step)
@@ -385,11 +386,12 @@ internal sealed partial class Fusion
         _body.AppendLine("}");
     }
 
-    private void Guard(Route route)
+    private void Guard(Route route, bool checkCancellation = true)
     {
         if (route.Request.Bases.Contains("class"))
             _body.AppendLine("ArgumentNullException.ThrowIfNull(request);");
-        _body.AppendLine("token.ThrowIfCancellationRequested();");
+        if (checkCancellation)
+            _body.AppendLine("token.ThrowIfCancellationRequested();");
     }
 
     private void Multi(Route route)
