@@ -15,7 +15,7 @@ public sealed class CallSiteAnalyzer : DiagnosticAnalyzer
         "Zendiator", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor Legacy = new(
-        "ZEN2002", "Convert v1 middleware", "Migrate '{0}' to the Zendiator middleware API",
+        "ZEN2002", "Convert v1 middleware", "Migrate '{0}' to the Zendiator v2 API",
         "Zendiator", DiagnosticSeverity.Warning, true);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Unregistered, Legacy);
@@ -30,6 +30,12 @@ public sealed class CallSiteAnalyzer : DiagnosticAnalyzer
                 c.ReportDiagnostic(Diagnostic.Create(Unregistered, route.Name.GetLocation(),
                     route.Receiver, route.Name.Identifier.ValueText, route.Request));
         }, SyntaxKind.InvocationExpression);
+        context.RegisterSyntaxNodeAction(c =>
+        {
+            var import = (UsingDirectiveSyntax)c.Node;
+            if (LegacyMiddleware.ObsoleteImport(import, c.SemanticModel, c.CancellationToken))
+                c.ReportDiagnostic(Diagnostic.Create(Legacy, import.Name!.GetLocation(), import.Name));
+        }, SyntaxKind.UsingDirective);
         context.RegisterSyntaxNodeAction(c =>
         {
             var declaration = (TypeDeclarationSyntax)c.Node;

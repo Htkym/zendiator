@@ -28,7 +28,7 @@ public sealed class MiddlewareCodeFixProvider : CodeFixProvider
         var updated = await RewriteAsync(doc, context.Diagnostics, context.CancellationToken).ConfigureAwait(false);
         if (updated == null)
             return;
-        context.RegisterCodeFix(CodeAction.Create("Convert to Zendiator middleware", ct =>
+        context.RegisterCodeFix(CodeAction.Create("Migrate to Zendiator v2", ct =>
         {
             var solution = doc.Project.Solution.Workspace.CurrentSolution;
             return Task.FromResult(solution == doc.Project.Solution ? updated.Project.Solution : solution);
@@ -41,14 +41,43 @@ public sealed class MiddlewareCodeFixProvider : CodeFixProvider
         var root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
         if (model == null || root == null || !MissingHandlerAttributeCodeFixProvider.CanChange(document))
             return null;
-        var types = diagnostics.Where(d => d.Id == "ZEN2002" && d.Location.SourceTree == model.SyntaxTree)
-            .Select(d => root.FindToken(d.Location.SourceSpan.Start).Parent)
-            .OfType<TypeDeclarationSyntax>()
-            .Where(type => LegacyMiddleware.HasContracts(type, model, ct))
-            .Distinct().ToArray();
-        if (types.Length == 0)
+        var sites = diagnostics.Where(d => d.Id == "ZEN2002" && d.Location.SourceTree == model.SyntaxTree)
+            .Select(d => root.FindToken(d.Location.SourceSpan.Start).Parent).OfType<SyntaxNode>().ToArray();
+        var types = sites.OfType<TypeDeclarationSyntax>().Where(type => LegacyMiddleware.HasContracts(type, model, ct)).Distinct().ToArray();
+        var imports = sites.Select(n => n.FirstAncestorOrSelf<UsingDirectiveSyntax>()).OfType<UsingDirectiveSyntax>()
+            .Where(u => LegacyMiddleware.ObsoleteImport(u, model, ct)).Distinct().ToArray();
+        if (types.Length == 0 && imports.Length == 0)
             return null;
-        return document.WithSyntaxRoot(root.ReplaceNodes(types, (original, current) => Convert(original, current, model, ct)));
+        var continuations = types.SelectMany(t => t.DescendantNodes().OfType<GenericNameSyntax>()).Where(LegacyMiddleware.IsContinuation)
+            .Select(n => n.Parent is QualifiedNameSyntax q && q.Right == n ? (NameSyntax)q : n)
+            .Where(n => LegacyMiddleware.IsZendiator(n, model, ct)).Distinct();
+        var remove = new SyntaxAnnotation();
+        var updated = root.ReplaceNodes(types.Cast<SyntaxNode>().Concat(imports).Concat(continuations),
+            (original, current) => original switch
+            {
+                TypeDeclarationSyntax type => Convert(type, (TypeDeclarationSyntax)current, model, ct),
+                UsingDirectiveSyntax import => UpdateImport(import, remove),
+                _ => UpdateContinuation((NameSyntax)current)
+            });
+        return document.WithSyntaxRoot(updated.RemoveNodes(updated.GetAnnotatedNodes(remove), SyntaxRemoveOptions.KeepExteriorTrivia)!);
+    }
+
+    private static UsingDirectiveSyntax UpdateImport(UsingDirectiveSyntax import, SyntaxAnnotation remove)
+    {
+        if (import.Alias == null && import.Parent!.ChildNodes().OfType<UsingDirectiveSyntax>().Any(other =>
+                other.Alias == null && other.GlobalKeyword.RawKind == import.GlobalKeyword.RawKind && other.Name?.ToString() is "Zendiator" or "global::Zendiator"))
+            return import.WithAdditionalAnnotations(remove);
+        return import.WithName(((QualifiedNameSyntax)import.Name!).Left.WithTriviaFrom(import.Name!));
+    }
+
+    private static NameSyntax UpdateContinuation(NameSyntax type)
+    {
+        var name = (GenericNameSyntax)(type is QualifiedNameSyntax q ? q.Right : type);
+        var isAsync = name.Identifier.ValueText is "IAsyncSendContinuation" or "IRequestContinuation";
+        var arguments = name.TypeArgumentList;
+        if (name.Arity == 1)
+            arguments = arguments.AddArguments(ParseTypeName("global::Zendiator.Unit"));
+        return NewContract(isAsync ? "IContinuation" : "ISyncContinuation", arguments).WithTriviaFrom(type);
     }
 
     private static TypeDeclarationSyntax Convert(TypeDeclarationSyntax original, TypeDeclarationSyntax current, SemanticModel model, CancellationToken ct)
@@ -68,6 +97,9 @@ public sealed class MiddlewareCodeFixProvider : CodeFixProvider
                 _ => null
             };
             var arguments = contract.TypeArgumentList;
+            var explicitWrapper = asynchronous != null && original.Members.OfType<MethodDeclarationSyntax>().Any(m =>
+                m.ExplicitInterfaceSpecifier is { } specifier && LegacyMiddleware.Handles(m, contract, model, ct) &&
+                LegacyMiddleware.Contract(specifier.Name, model, ct)?.Identifier.ValueText == legacy);
             if (asynchronous is bool asyncWrapper)
             {
                 if (contract.Arity == 1)
@@ -83,18 +115,23 @@ public sealed class MiddlewareCodeFixProvider : CodeFixProvider
 
             for (int j = 0; j < members.Count; j++)
             {
-                if (original.Members[j] is not MethodDeclarationSyntax method || method.ParameterList.Parameters.Count == 0 ||
-                    method.ParameterList.Parameters[0].Type is not { } first ||
-                    !SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(first, ct).Type,
-                        model.GetTypeInfo(contract.TypeArgumentList.Arguments[0], ct).Type))
+                if (original.Members[j] is not MethodDeclarationSyntax method || !LegacyMiddleware.Handles(method, contract, model, ct))
                     continue;
                 var implementation = method.ExplicitInterfaceSpecifier;
-                if (implementation != null && LegacyMiddleware.Contract(implementation.Name, model, ct)?.Identifier.ValueText != legacy)
+                if (implementation == null ? explicitWrapper : LegacyMiddleware.Contract(implementation.Name, model, ct)?.Identifier.ValueText != legacy)
                     continue;
                 var updated = (MethodDeclarationSyntax)members[j];
-                if (implementation != null)
+                if (implementation != null && asynchronous == null)
                     updated = updated.WithExplicitInterfaceSpecifier(null).WithModifiers(updated.Modifiers.Insert(0, Token(SyntaxKind.PublicKeyword)));
-                if (asynchronous is bool isAsync && method.TypeParameterList?.Parameters.Count == 1 &&
+                if (LegacyMiddleware.IsStreamWrapper(contract) && method.Identifier.ValueText == "OpenAsync")
+                {
+                    var body = updated.Body is { } block ? block.WithStatements(block.Statements.RemoveAt(block.Statements.Count - 1)) : Block();
+                    updated = Rename(updated, "Before").WithReturnType(PredefinedType(Token(SyntaxKind.VoidKeyword)))
+                        .WithTypeParameterList(null).WithConstraintClauses(default)
+                        .WithParameterList(updated.ParameterList.WithParameters(updated.ParameterList.Parameters.RemoveAt(1)))
+                        .WithExpressionBody(null).WithSemicolonToken(default).WithBody(body);
+                }
+                else if (asynchronous is bool isAsync && method.TypeParameterList?.Parameters.Count == 1 &&
                     method.ParameterList.Parameters.Count == 3 && method.Identifier.ValueText == legacy switch
                     {
                         "IAsyncSendWrapper" => "InvokeAsync",
@@ -103,17 +140,27 @@ public sealed class MiddlewareCodeFixProvider : CodeFixProvider
                         _ => "Handle"
                     })
                 {
-                    var next = method.TypeParameterList.Parameters[0].Identifier;
-                    var continuation = NewContract(isAsync ? "IContinuation" : "ISyncContinuation", arguments);
-                    var constraint = TypeParameterConstraintClause(IdentifierName(next))
-                        .AddConstraints(ClassOrStructConstraint(SyntaxKind.StructConstraint), TypeConstraint(continuation));
-                    updated = Rename(updated.WithConstraintClauses(SingletonList(constraint)), isAsync ? "InvokeAsync" : "Invoke");
+                    updated = Rename(updated, isAsync ? "InvokeAsync" : "Invoke");
+                    if (implementation != null)
+                    {
+                        var wrapper = NewContract(isAsync ? "IMiddleware" : "ISyncMiddleware", arguments);
+                        updated = updated.WithExplicitInterfaceSpecifier(implementation.WithName(wrapper)).WithConstraintClauses(default);
+                    }
+                    else
+                    {
+                        var next = method.TypeParameterList.Parameters[0].Identifier;
+                        var continuation = NewContract(isAsync ? "IContinuation" : "ISyncContinuation", arguments);
+                        var constraint = TypeParameterConstraintClause(IdentifierName(next))
+                            .AddConstraints(ClassOrStructConstraint(SyntaxKind.StructConstraint), TypeConstraint(continuation));
+                        updated = updated.WithConstraintClauses(SingletonList(constraint));
+                    }
                     if (contract.Arity == 1)
                         updated = ReturnUnit(method, updated, isAsync, model);
                 }
                 else if (legacy is "ISendExceptionObserver" or "IScopedSendExceptionObserver" or "IAsyncSendExceptionObserver"
                     && method.ParameterList.Parameters.Count == 3 && method.Identifier.ValueText is "OnException" or "OnExceptionAsync"
-                    && model.GetTypeInfo(method.ParameterList.Parameters[1].Type!, ct).Type?.ToDisplayString() == "System.Exception")
+                    && method.ParameterList.Parameters[1].Type is { } errorType &&
+                    SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(errorType, ct).Type, model.Compilation.GetTypeByMetadataName("System.Exception")))
                 {
                     updated = Rename(updated, method.Identifier.ValueText == "OnException" ? "OnError" : "OnErrorAsync");
                 }
