@@ -152,6 +152,14 @@ class ArtifactGateContracts(SyntheticArtifactGateFixture):
                     self.validate(row, attempt)
         self.assertFalse(self.gate_calls)
 
+    def test_changed_processor_affinity_is_rejected(self):
+        row, attempt = self.case()
+        final = next(attempt.glob("loaded-final-*.json"))
+        gate.write(final, dict(gate.read(final), processorAffinity=15))
+        with self.assertRaisesRegex(ValueError, "Processor affinity"):
+            self.validate(row, attempt)
+        self.assertFalse(self.gate_calls)
+
     def test_missing_post_workload_snapshot_is_rejected(self):
         row, attempt = self.case()
         next(attempt.glob("loaded-final-*.json")).unlink()

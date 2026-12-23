@@ -28,7 +28,7 @@ PAIRED_PROFILE = "Release; unpinned; 10 warmup; 12 measurement; 125 ms requested
 PAIRED_ROUNDS = 6
 DEFAULT_RUNTIME = "11.0.0"
 RUNTIMES = {"10.0.14": ("net10.0", "10.0.404"), "10.0.16": ("net10.0", "11.0.100"),
-            "11.0.0": ("net11.0", "11.0.100")}
+            "11.0.0": ("net11.0", "11.0.100"), "11.0.1": ("net11.0", "11.0.101")}
 
 
 def command(args, cwd=REPO):
@@ -223,7 +223,7 @@ def clean_env(*excluded):
     names = {name.casefold() for name in (
         "COLD_RUN", "COLD_EVIDENCE_DIR", "COLD_AUDIT_REG", "COLD_CAPTURE_CHILD", "COLD_EXPECT_Z_SHA",
         "COLD_MATRIX_FILE", "COLD_PINNED", "COLD_EXPECT_CHILD_Z_SHA",
-        "COLD_SKIP_GATE", "COLD_GATE_PROOF", "COLD_SINGLE_CASE", "ZendiatorBenchmarkRuntime", *excluded)}
+        "COLD_SKIP_GATE", "COLD_GATE_PROOF", "COLD_SINGLE_CASE", "ZendiatorBenchmarkRuntime", "ZendiatorBenchmarkAffinity", *excluded)}
     return {name: value for name, value in os.environ.items() if name.casefold() not in names}
 
 
@@ -370,6 +370,8 @@ def paired_observation(row, attempt, session):
     case = row["Case"]
     host = session["pairedHosts"][suite_name(case)]
     final, snapshot, loaded = child_snapshot(row, attempt, session["runtime"])
+    if final.get("processorAffinity") != session.get("processorAffinity"):
+        raise ValueError(f"Unexpected benchmark processor affinity: {attempt}")
     command = read(attempt / "run.log.process.json")
     line, = [line for line in filesystem_path(attempt / "run.log").read_text(encoding="utf-8").splitlines()
              if line.startswith("Measured process ")]
@@ -495,12 +497,15 @@ def parse_args(argv=None):
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--paired", action="store_true", help="Use six alternating rounds of precompiled BenchmarkDotNet cases in fresh processes")
+    parser.add_argument("--affinity", type=lambda value: int(value, 0), help="Processor mask for paired workloads, for example 0xF")
     parser.add_argument("--reverse", action="store_true", help="Run the complete case plan in reverse order")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--max-cases", type=int, help="Stop after this many completed cases; leave a resumable partial run")
     parser.add_argument("--runtime", choices=RUNTIMES, default=DEFAULT_RUNTIME, help="Exact .NET runtime (default: %(default)s)")
-    parser.add_argument("--expect-sdk", help="Exact SDK version (defaults to 10.0.404 or 11.0.100 for the selected runtime)")
+    parser.add_argument("--expect-sdk", help="Exact SDK version (defaults to the version pinned for the selected runtime)")
     args = parser.parse_args(argv)
+    if args.affinity is not None and (not args.paired or not 0 < args.affinity < 2 ** 63):
+        parser.error("--affinity requires --paired and a positive 63-bit mask")
     if args.expect_sdk is None:
         args.expect_sdk = RUNTIMES[args.runtime][1]
     return args
@@ -548,6 +553,9 @@ def main():
                "profile": PAIRED_PROFILE if args.paired else PROFILE, "reverse": args.reverse,
                "artifactGateProtocol": "paired-prebuilt-v1" if args.paired else ARTIFACT_GATE_PROTOCOL,
                "entryProtocol": "zendiator-shared-measurement-v2", "suites": selected_suites}
+    if args.affinity is not None:
+        current["processorAffinity"] = args.affinity
+        current["profile"] = PAIRED_PROFILE.replace("unpinned", f"affinity {args.affinity:#x}")
     if args.resume:
         session = read(output / "session.json")
         if not session.get("sessionId"):
@@ -666,6 +674,8 @@ def main():
         project = selected_projects[suite]
         env = measurement_env(args.runtime)
         if args.paired:
+            if args.affinity is not None:
+                env["ZendiatorBenchmarkAffinity"] = str(args.affinity)
             env.update(COLD_EVIDENCE_DIR=str(attempt), COLD_CAPTURE_CHILD="1",
                        COLD_EXPECT_Z_SHA=session["pairedHosts"][suite]["hashes"]["Zendiator.dll"])
             run_logged(paired_command(row, session), attempt / "run.log", env, cwd=project)

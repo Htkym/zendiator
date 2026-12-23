@@ -8,6 +8,23 @@ internal static class ChildEvidence
 {
     private static int registered;
 
+    private static long? Affinity(bool apply)
+    {
+        if (Environment.GetEnvironmentVariable("ZendiatorBenchmarkAffinity") is not { } mask)
+            return null;
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+        {
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            if (apply)
+            {
+                process.ProcessorAffinity = checked((nint)long.Parse(mask, System.Globalization.CultureInfo.InvariantCulture));
+                process.Refresh();
+            }
+            return process.ProcessorAffinity.ToInt64();
+        }
+        throw new PlatformNotSupportedException("Benchmark affinity requires Windows or Linux.");
+    }
+
     public static void Record(object benchmark, string scenario, string lifetime) => Record(benchmark);
 
     public static void Record(object benchmark)
@@ -40,6 +57,7 @@ internal static class ChildEvidence
             lifetime,
             processIdentity,
             phase = "global-setup",
+            processorAffinity = Affinity(true),
             runtime = runtime.Framework,
             runtimeEvidence = runtime,
             assemblies = ArtifactEvidence.Assemblies()
@@ -61,6 +79,7 @@ internal static class ChildEvidence
                     lifetime,
                     processIdentity,
                     phase = "process-exit-after-workload",
+                    processorAffinity = Affinity(false),
                     initialEvidenceSha256 = initialSha,
                     runtime = finalRuntime.Framework,
                     runtimeEvidence = finalRuntime,

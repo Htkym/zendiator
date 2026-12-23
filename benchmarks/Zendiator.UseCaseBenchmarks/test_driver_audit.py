@@ -29,6 +29,7 @@ class RuntimeSelectionContracts(unittest.TestCase):
                 (["--runtime", "10.0.14"], "10.0.14", "10.0.404"),
                 (["--runtime", "10.0.16"], "10.0.16", "11.0.100"),
                 (["--runtime", "11.0.0"], "11.0.0", "11.0.100"),
+                (["--runtime", "11.0.1"], "11.0.1", "11.0.101"),
                 (["--runtime", "11.0.0", "--expect-sdk", "11.0.101"], "11.0.0", "11.0.101")):
             with self.subTest(flags=flags), patch.dict(os.environ, RUNTIMEFRAMEWORKVERSION="10.0.15",
                                                        ZENDIATORBENCHMARKRUNTIME="10.0.15",
@@ -41,6 +42,14 @@ class RuntimeSelectionContracts(unittest.TestCase):
                 self.assertNotIn("runtimeframeworkversion", {name.casefold() for name in env})
                 self.assertEqual([name for name in env if name.casefold() == "zendiatorbenchmarkruntime"],
                                  ["ZendiatorBenchmarkRuntime"])
+
+    def test_processor_selection_is_explicit_per_paired_run(self):
+        with patch.dict(os.environ, ZendiatorBenchmarkAffinity="3"):
+            self.assertNotIn("ZendiatorBenchmarkAffinity", driver.measurement_env("11.0.1"))
+        flags = ["--output", "unused", "--affinity", "0xf"]
+        self.assertEqual(15, driver.parse_args([*flags, "--paired"]).affinity)
+        with patch("sys.stderr"), self.assertRaises(SystemExit):
+            driver.parse_args(flags)
 
     def test_net11_suite_binds_the_product_target_resolved_by_restore(self):
         with tempfile.TemporaryDirectory() as directory:
