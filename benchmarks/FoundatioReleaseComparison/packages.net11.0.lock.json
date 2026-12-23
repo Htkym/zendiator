@@ -168,7 +168,7 @@
       "zendiator": {
         "type": "Project",
         "dependencies": {
-          "Zendiator.Abstractions": "[1.0.1, )"
+          "Zendiator.Abstractions": "[1.1.0, )"
         }
       },
       "zendiator.abstractions": {
