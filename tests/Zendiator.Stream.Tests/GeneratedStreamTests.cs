@@ -51,7 +51,11 @@ public sealed class StatefulNumbers : IStreamHandler<Offset, int>
     }
 }
 
-public sealed record AmbientRange(AsyncLocal<int> Value) : IStreamRequest<int>;
+public sealed record AmbientRange(AsyncLocal<int> Value) : IStreamRequest<int>
+{
+    public SynchronizationContext? Context;
+    public TaskScheduler? Scheduler;
+}
 
 [Handler]
 public sealed class AmbientNumbers : IStreamHandler<AmbientRange, int>
@@ -61,8 +65,10 @@ public sealed class AmbientNumbers : IStreamHandler<AmbientRange, int>
         for (var i = 0; i < 2; i++)
         {
             token.ThrowIfCancellationRequested();
-            request.Value.Value = 10 + i;
+            request.Value.Value += 10 + i;
             await Task.Yield();
+            request.Context = SynchronizationContext.Current;
+            request.Scheduler = TaskScheduler.Current;
             yield return request.Value.Value;
         }
     }
@@ -151,14 +157,87 @@ public sealed class GeneratedStreamTests
         await using var provider = CreateProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        var ambient = new AsyncLocal<int> { Value = 42 };
-        var values = new List<int>();
-        await foreach (var value in mediator.StreamAsync(new AmbientRange(ambient), token))
+        var ambient = new AsyncLocal<int>();
+        foreach (var tenant in new[] { 42, 99 })
         {
-            Assert.Equal(42, ambient.Value);
-            values.Add(value);
+            ambient.Value = tenant;
+            var values = new List<int>();
+            await foreach (var value in mediator.StreamAsync(new AmbientRange(ambient), token))
+            {
+                Assert.Equal(tenant, ambient.Value);
+                values.Add(value);
+            }
+            Assert.Equal([tenant + 10, tenant + 11], values);
         }
-        Assert.Equal([10, 11], values);
+    }
+
+    [Fact]
+    public async Task Producer_yield_posts_to_the_current_synchronization_context()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var provider = CreateProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+        var request = new AmbientRange(new AsyncLocal<int> { Value = 1 });
+        await using var cursor = mediator.StreamAsync(request, token).GetAsyncEnumerator(token);
+        var context = new ManualContext();
+        var previous = SynchronizationContext.Current;
+        ValueTask<bool> move;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+            move = cursor.MoveNextAsync();
+            Assert.False(move.IsCompleted);
+            context.Resume();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+        Assert.True(await move);
+        Assert.Same(context, request.Context);
+        Assert.Equal(11, cursor.Current);
+        Assert.Equal(1, request.Value.Value);
+    }
+
+    private sealed class ManualContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Run, object? State)> _pending = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _pending.Enqueue((d, state));
+
+        internal void Resume()
+        {
+            var (run, state) = _pending.Dequeue();
+            run(state);
+        }
+    }
+
+    [Fact]
+    public async Task Producer_yield_uses_the_current_task_scheduler_without_a_synchronization_context()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var provider = CreateProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+        var pair = new ConcurrentExclusiveSchedulerPair();
+        var request = new AmbientRange(new AsyncLocal<int> { Value = 3 });
+        try
+        {
+            await Task.Factory.StartNew(async () =>
+            {
+                await using var cursor = mediator.StreamAsync(request, token).GetAsyncEnumerator(token);
+                Assert.True(await cursor.MoveNextAsync());
+                Assert.Equal(13, cursor.Current);
+            }, token, TaskCreationOptions.None, pair.ExclusiveScheduler).Unwrap();
+            Assert.Same(pair.ExclusiveScheduler, request.Scheduler);
+            Assert.Equal(3, request.Value.Value);
+        }
+        finally
+        {
+            pair.Complete();
+            await pair.Completion;
+        }
     }
 
     [Fact]

@@ -3,6 +3,23 @@ using System.Threading.Tasks.Sources;
 
 namespace Zendiator.Streaming;
 
+internal static class StreamContext
+{
+    private static ExecutionContext? s_empty;
+    private static int s_queued;
+
+    internal static ExecutionContext? Empty
+    {
+        get
+        {
+            var empty = Volatile.Read(ref s_empty);
+            if (empty is null && Interlocked.CompareExchange(ref s_queued, 1, 0) == 0)
+                ThreadPool.UnsafeQueueUserWorkItem(static _ => Volatile.Write(ref s_empty, ExecutionContext.Capture()), null);
+            return empty;
+        }
+    }
+}
+
 public abstract class PooledStreamCursor<TRequest, TItem, TCursor> : PooledStreamCursor<TRequest, TItem>
     where TCursor : PooledStreamCursor<TRequest, TItem, TCursor>, new()
 {
@@ -10,8 +27,11 @@ public abstract class PooledStreamCursor<TRequest, TItem, TCursor> : PooledStrea
 
     public static TCursor Rent() => Interlocked.Exchange(ref s_available, null) ?? new TCursor();
 
-    private protected sealed override void Return() =>
-        Interlocked.CompareExchange(ref s_available, (TCursor)this, null);
+    private protected sealed override void Return()
+    {
+        if (Interlocked.CompareExchange(ref s_available, (TCursor)this, null) is not null)
+            Release();
+    }
 }
 
 public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<bool>, IValueTaskSource
@@ -122,7 +142,7 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
             if (_yielding)
             {
                 var yielded = new ValueTask<bool>(this, _completion.Version);
-                Suspend(ref _yield);
+                Suspend();
                 return yielded;
             }
             if (!next.IsCompleted)
@@ -189,16 +209,40 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
     {
         var result = new ValueTask<bool>(this, _completion.Version);
         _pendingMove = move.ConfigureAwait(false).GetAwaiter();
-        Suspend(ref _pendingMove);
+        Suspend();
         return result;
     }
 
-    private void Suspend<TAwaiter>(ref TAwaiter awaiter) where TAwaiter : ICriticalNotifyCompletion
+    private protected void Release() => _continuation.Complete();
+
+    private void Suspend()
     {
-        _context = ExecutionContext.Capture();
-        using var flow = ExecutionContext.SuppressFlow();
+        var context = ExecutionContext.Capture();
+        var empty = StreamContext.Empty;
+        if (context == null || context == empty)
+        {
+            Schedule();
+            return;
+        }
+        _context = context;
+        if (empty != null)
+            ExecutionContext.Run(empty, static owner => ((PooledStreamCursor<TRequest, TItem>)owner!).Schedule(), this);
+        else
+        {
+            using var flow = ExecutionContext.SuppressFlow();
+            Schedule();
+        }
+    }
+
+    private void Schedule()
+    {
         var next = new Continuation(this);
-        _continuation.AwaitUnsafeOnCompleted(ref awaiter, ref next);
+        if (_closed)
+            _continuation.AwaitUnsafeOnCompleted(ref _pendingClose, ref next);
+        else if (_yielding)
+            _continuation.AwaitUnsafeOnCompleted(ref _yield, ref next);
+        else
+            _continuation.AwaitUnsafeOnCompleted(ref _pendingMove, ref next);
     }
 
     private readonly struct Continuation(PooledStreamCursor<TRequest, TItem> cursor) : IAsyncStateMachine
@@ -288,7 +332,7 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
             _pendingClose = CloseCoreAsync(error).ConfigureAwait(false).GetAwaiter();
             if (!_pendingClose.IsCompleted)
             {
-                Suspend(ref _pendingClose);
+                Suspend();
                 return;
             }
         }
