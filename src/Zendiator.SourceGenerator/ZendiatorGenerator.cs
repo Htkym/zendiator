@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Zendiator.Tooling;
 
 namespace Zendiator.SourceGenerator;
 
@@ -12,6 +13,20 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         PooledProducerGeneration.Register(context);
+        var migrations = context.SyntaxProvider.CreateSyntaxProvider(
+            static (node, _) => node is UsingDirectiveSyntax { Name: QualifiedNameSyntax { Right.Identifier.ValueText: "DependencyInjection" } }
+                or TypeDeclarationSyntax { BaseList: not null },
+            static (ctx, token) =>
+            {
+                var node = ctx.Node;
+                if (node is UsingDirectiveSyntax import && LegacyMiddleware.ObsoleteImport(import, ctx.SemanticModel, token))
+                    return Issue.At("ZEN2002", "Import Zendiator for v2 registration.", import.Name!.GetLocation());
+                if (node is TypeDeclarationSyntax type && LegacyMiddleware.HasContracts(type, ctx.SemanticModel, token))
+                    return Issue.At("ZEN2002", $"Migrate '{type.Identifier.ValueText}' to the v2 middleware API.", type.Identifier.GetLocation());
+                return null;
+            }).Where(static issue => issue != null);
+        context.RegisterSourceOutput(migrations.Combine(context.CompilationProvider),
+            static (ctx, issue) => issue.Left!.Report(ctx, issue.Right));
         var handlers = context.SyntaxProvider.ForAttributeWithMetadataName("Zendiator.HandlerAttribute",
             static (node, _) => node is TypeDeclarationSyntax or MethodDeclarationSyntax,
             static (ctx, ct) => new EquatableArray<Handler>(Discovery.Handlers(ctx.TargetSymbol, ctx.SemanticModel.Compilation, ct)))

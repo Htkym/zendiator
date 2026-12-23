@@ -187,7 +187,9 @@ try {
     @"
 using Microsoft.Extensions.DependencyInjection;
 using Zendiator;
+#if DECLARATIONS
 using Zendiator.DependencyInjection;
+#endif
 
 namespace Smoke.Host;
 
@@ -201,15 +203,21 @@ public sealed class Unmarked : IRequestHandler<Missing, int>
 [ZendiatorComposition]
 public sealed class Broken
 {
+#if DECLARATIONS
     public static void Register(IServiceCollection services) => services.AddZendiator<Broken>(c => c.AddHandler<Unmarked>());
+#else
     public static ValueTask<int> Send(IZendiator mediator) => mediator.SendAsync(new Missing(0));
+#endif
 }
 "@ | Set-Content $misuse -Encoding UTF8
     try {
-        $diagnostics = dotnet build "$WorkingDir/host/host.csproj" -c Release --no-restore -v minimal 2>&1 | Out-String
-        if ($LASTEXITCODE -eq 0) { throw "Invalid handler configuration compiled successfully." }
-        foreach ($id in @("ZEN0035", "ZEN2001", "ZEN2002")) {
-            if ($diagnostics -notmatch "AnalyzerMisuse\.cs.*\b$id\b") { throw "Missing $id in analyzer output. $diagnostics" }
+        foreach ($scenario in 'DECLARATIONS', 'CALL') {
+            $diagnostics = dotnet build "$WorkingDir/host/host.csproj" -c Release --no-restore -v minimal "-p:DefineConstants=$scenario" 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0) { throw "Invalid $scenario configuration compiled successfully." }
+            $expected = if ($scenario -eq 'CALL') { 'ZEN2001' } else { 'ZEN0035','ZEN2002' }
+            foreach ($id in $expected) {
+                if ($diagnostics -notmatch "AnalyzerMisuse\.cs.*\b$id\b") { throw "Missing $id in analyzer output. $diagnostics" }
+            }
         }
         Write-Host "Package analyzer diagnostics passed (ZEN0035, ZEN2001, ZEN2002)."
     }

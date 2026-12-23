@@ -21,7 +21,12 @@ internal sealed record Issue(string Id, string Message, string File, TextSpan Sp
     {
         var trees = compilation?.SyntaxTrees.Where(t => t.FilePath == File).Take(2).ToArray();
         context.ReportDiagnostic(Diagnostic.Create(GeneratorDiagnostics.Rule(Id, "Zendiator composition",
-            Id == "ZEN2100" ? DiagnosticSeverity.Info : DiagnosticSeverity.Error),
+            Id switch
+            {
+                "ZEN2100" => DiagnosticSeverity.Info,
+                "ZEN2002" => DiagnosticSeverity.Warning,
+                _ => DiagnosticSeverity.Error
+            }),
             trees?.Length == 1 ? Location.Create(trees[0], Span) : Location.Create(File, Span, Lines), Message));
     }
 }

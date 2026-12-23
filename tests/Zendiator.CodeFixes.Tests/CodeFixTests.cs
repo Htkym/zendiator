@@ -47,8 +47,12 @@ public sealed partial class CodeFixTests
         return workspace.CurrentSolution.GetProject(project.Id)!;
     }
 
-    private static async Task<ImmutableArray<Diagnostic>> Diagnostics(Project project) =>
-        await (await project.GetCompilationAsync(Token))!.WithAnalyzers([new CallSiteAnalyzer()]).GetAnalyzerDiagnosticsAsync(Token);
+    private static async Task<ImmutableArray<Diagnostic>> Diagnostics(Project project)
+    {
+        var compilation = (await project.GetCompilationAsync(Token))!;
+        var calls = await compilation.WithAnalyzers([new CallSiteAnalyzer()]).GetAnalyzerDiagnosticsAsync(Token);
+        return calls.AddRange((await MarkerDiagnostics(project)).Where(d => d.Id == "ZEN2002"));
+    }
 
     private static async Task<List<CodeAction>> Actions(Document doc, Diagnostic diagnostic, CodeFixProvider provider)
     {
