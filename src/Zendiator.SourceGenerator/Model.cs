@@ -68,4 +68,4 @@ internal sealed record Composition(string Namespace, string? Marker, int Cache, 
     EquatableArray<Union> Unions, bool Scan, string Intercept, bool Extension, Issue Site, EquatableArray<Issue> Issues,
     bool Testing = false, EquatableArray<MiddlewareUse> Uses = default, bool AspNet = false);
 internal sealed record Adapter(string Namespace, Issue Site, Message Request, bool Http, bool Void, EquatableArray<string> Cases);
-internal sealed record Output(EquatableArray<SourceFile> Files, EquatableArray<Issue> Issues, EquatableArray<Adapter> Adapters = default);
+internal sealed record Output(EquatableArray<SourceFile> Files, EquatableArray<Issue> Issues, EquatableArray<Adapter> Adapters = default, string? Plan = null);

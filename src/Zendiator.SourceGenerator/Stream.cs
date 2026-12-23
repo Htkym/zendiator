@@ -6,7 +6,7 @@ namespace Zendiator.SourceGenerator;
 
 internal sealed partial class Fusion
 {
-    private void Stream(Route route)
+    private Route Stream(Route route)
     {
         var handler = route.Handlers.Single();
         var name = "Cursor" + route.Index;
@@ -36,10 +36,7 @@ internal sealed partial class Fusion
             open.AppendLine($"_measurement = Parent._telemetry.Start(\"Zendiator.{route.Request.Name}\");");
             clear.AppendLine("_measurement = default;");
         }
-        string Resolve(Service service) => service.Static ? service.Type :
-            Receiver(service).Replace("_sp", "Parent._sp").Replace("_slot", "Parent._slot")
-                .Replace("_block", "Parent._block").Replace("_transients", "Parent._transients")
-                .Replace("Get<", "Parent.Get<");
+        string Resolve(Service service) => Receiver(service, "Parent.");
         var lifecycle = steps.Where(s => s.Protected || s.After != null).ToArray();
         if (lifecycle.Length != 0)
         {
@@ -88,7 +85,7 @@ internal sealed partial class Fusion
         {
             _body.AppendLine($"private {handler.Cursor ?? $"IAsyncEnumerator<{item}>"} _source = default!;");
             _body.AppendLine("private bool _opened;");
-            var call = Call(handler, "Request", "Token", Resolve(handler.Service)).Replace("(_sp.", "(Parent._sp.").Replace(", _sp.", ", Parent._sp.");
+            var call = Call(handler, "Request", "Token", owner: "Parent.");
             open.AppendLine(handler.Cursor == null ? $"_source = {call}.GetAsyncEnumerator(Token);" : $"_source = await {call}.ConfigureAwait(false);");
             open.AppendLine("_opened = true;");
             clear.AppendLine("_opened = false; _source = default!;");
@@ -157,6 +154,7 @@ internal sealed partial class Fusion
         Lifecycle("OpenAsync()", open);
         Lifecycle("CloseAsync(Exception? error)", close);
         _body.AppendLine($"protected override void Clear() {{ {clear} }} }}");
+        return route;
     }
 
     private void Lifecycle(string name, StringBuilder body)

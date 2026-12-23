@@ -156,7 +156,7 @@ internal sealed partial class Fusion
             if (route.Family is Family.SendAsync or Family.Send && hooks.Length == 0 && around == null &&
                 !route.Request.Bases.Contains("class") &&
                 route.Handlers[0].Service is { Static: false, ValueType: false } service &&
-                (_blockSlots.TryGetValue(service.Type, out var slot) || service.Shared && service.Dependencies.Count == 0))
+                (_slots.TryGetValue(service.Type, out var slot) && _blocks || service.Shared && service.Dependencies.Count == 0))
             {
                 var receiver = service.Shared ? $"Get<{service.Type}>(token)" : $"_blocks.GetOrResolve<{service.Type}>({slot}, token)";
                 var call = Call(route.Handlers[0], Argument(route, route.Handlers[0]), "token", receiver);

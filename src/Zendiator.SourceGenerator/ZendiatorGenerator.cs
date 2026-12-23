@@ -98,6 +98,9 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
         var output = input.Collect().SelectMany(static (compositions, _) =>
             compositions.GroupBy(c => c.Namespace).Select(group => new EquatableArray<Composition>(group)))
             .Select(static (group, _) => Fusion.Generate(group.ToArray())).WithTrackingName("Zendiator.Fusion");
+        context.RegisterImplementationSourceOutput(output.Select(static (x, _) => x.Plan).Where(static p => p != null).Collect(),
+            static (ctx, plans) => ctx.AddSource("Zendiator.Plan.g.cs", plans.IsEmpty ? "" :
+                "#if false\nZendiator execution plan\n========================\n\n" + string.Join("\n", plans) + "#endif\n"));
         var adapters = output.SelectMany(static (x, _) => x.Adapters.AsEnumerable()).Collect()
             .Select(static (items, _) => Fusion.EmitAdapters(items.ToArray()));
         context.RegisterSourceOutput(adapters, static (ctx, result) =>

@@ -25,8 +25,13 @@ try {
     if ($plan -notmatch 'flowchart LR' -or $plan -notmatch 'PositiveQuantity' -or $plan -notmatch 'CreateOrder') {
         throw 'Missing generated execution plan.'
     }
-    dotnet build $project -c Release --no-restore -r $rid @properties -t:Rebuild
+    $sample = Get-Content Program.cs -Raw
+    $withoutPlan = $sample.Replace('EmitExecutionPlan = true', 'EmitExecutionPlan = false')
+    if ($sample -ceq $withoutPlan) { throw 'Execution plan marker missing.' }
+    Set-Content Program.cs $withoutPlan
+    dotnet build $project -c Release --no-restore -r $rid @properties
     if ($LASTEXITCODE) { throw 'Rebuilding with generated files failed.' }
+    if (Test-Path obj/ZendiatorPlan.md) { throw 'A disabled execution plan was left on disk.' }
     $executable = if ($IsWindows) { 'Zendiator.Sample.Api.exe' } else { 'Zendiator.Sample.Api' }
     & "$work/native/$executable" --verify
     if ($LASTEXITCODE) { throw 'Native API checks failed.' }

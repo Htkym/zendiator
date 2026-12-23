@@ -11,7 +11,7 @@
   </Target>
   <Target Name="_ZendiatorWritePlan" AfterTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
     <ItemGroup>
-      <_ZendiatorPlans Include="$(CompilerGeneratedFilesOutputPath)/Zendiator.SourceGenerator/**/*.Plan.g.cs" />
+      <_ZendiatorPlans Include="$(CompilerGeneratedFilesOutputPath)/Zendiator.SourceGenerator/**/Zendiator.Plan.g.cs" />
     </ItemGroup>
     <ReadLinesFromFile File="%(_ZendiatorPlans.Identity)" Condition="'@(_ZendiatorPlans)' != ''">
       <Output TaskParameter="Lines" ItemName="_ZendiatorPlanLines" />
@@ -19,6 +19,8 @@
     <ItemGroup>
       <_ZendiatorPlanLines Remove="#if false;#endif" />
     </ItemGroup>
+    <Delete Files="$(BaseIntermediateOutputPath)ZendiatorPlan.md"
+            Condition="'@(_ZendiatorPlans)' != '' and '@(_ZendiatorPlanLines)' == '' and Exists('$(BaseIntermediateOutputPath)ZendiatorPlan.md')" />
     <WriteLinesToFile File="$(BaseIntermediateOutputPath)ZendiatorPlan.md" Lines="@(_ZendiatorPlanLines)"
                       Overwrite="true" WriteOnlyWhenDifferent="true" Condition="'@(_ZendiatorPlanLines)' != ''" />
   </Target>

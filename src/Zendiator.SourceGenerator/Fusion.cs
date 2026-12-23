@@ -43,8 +43,8 @@ internal sealed partial class Fusion(Composition composition)
     private readonly List<SourceFile> _files = new();
     private readonly List<Route> _routes = new();
     private readonly List<Service> _services = new();
-    private readonly Dictionary<string, string> _receivers = new();
-    private readonly Dictionary<string, int> _blockSlots = new();
+    private readonly Dictionary<string, int> _slots = new();
+    private bool _blocks;
     private readonly List<string> _plan = new();
     private int _configs;
     private bool _requiresScope;
@@ -55,8 +55,10 @@ internal sealed partial class Fusion(Composition composition)
         internal bool Publish => Family is Family.Publish or Family.PublishAsync;
         internal bool Void => Result == "void";
         internal string Value => Request.Multi && !Void ? Result + "[]" : Result;
-        internal string Return => Async ? Void ? "ValueTask" : $"ValueTask<{Value}>" : Value;
-        internal string Method => Request.Multi && !Publish ? Async ? "SendAllAsync" : "SendAll" : Family.ToString();
+        internal string Return => Family == Family.Stream ? $"IAsyncEnumerable<{Result}>" :
+            Async ? Void ? "ValueTask" : $"ValueTask<{Value}>" : Value;
+        internal string Method => Family == Family.Stream ? "StreamAsync" :
+            Request.Multi && !Publish ? Async ? "SendAllAsync" : "SendAll" : Family.ToString();
     }
 
     internal static Output Generate(Composition[] group)
@@ -71,7 +73,7 @@ internal sealed partial class Fusion(Composition composition)
             (r.Request.JsonBase != null || group[0].AspNet && r.Request.Endpoint != null && r.Async))
             .Select(r => new Adapter(group[0].Namespace, group[0].Site, r.Request,
                 group[0].AspNet && r.Request.Endpoint != null && r.Async, r.Void, r.Handlers[0].Cases));
-        return new(new(fusion._files), new(fusion._issues), new(adapters));
+        return new(new(fusion._files), new(fusion._issues), new(adapters), group[0].Plan ? fusion.EmitPlan() : null);
     }
 
     private void Reject(string message, string id = "ZEN2000") =>
@@ -115,17 +117,21 @@ internal sealed partial class Fusion(Composition composition)
                 Add(message, Family.Publish, "void", matches.Where(h => h.Family == Family.Publish));
             Add(message, Family.PublishAsync, "void", matches);
         }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var service in _routes.SelectMany(Services))
-            if (!service.Static && !_services.Any(s => s.Type == service.Type))
+            if (!service.Static && seen.Add(service.Type))
                 _services.Add(service);
-        var slots = _services.Where(s => !s.Shared && !s.ValueType && s.Lifetime != 2).ToList();
-        var blocks = slots.Count > 0 && (composition.Cache == 1 || composition.Cache == 2 && slots.Count > 8);
         foreach (var service in _services)
-            Register(service, slots.IndexOf(service), blocks);
-        foreach (var route in _routes)
+            if (!service.Shared && !service.ValueType && service.Lifetime != 2)
+                _slots.Add(service.Type, _slots.Count);
+        _blocks = _slots.Count > 0 && (composition.Cache == 1 || composition.Cache == 2 && _slots.Count > 8);
+        foreach (var service in _services)
+            Register(service);
+        for (var i = 0; i < _routes.Count; ++i)
         {
+            var route = _routes[i];
             if (route.Family == Family.Stream)
-                Stream(route);
+                _routes[i] = Stream(route);
             else
                 Dispatch(route);
             if (composition.Plan)
@@ -139,8 +145,6 @@ internal sealed partial class Fusion(Composition composition)
                 EmitUnion(union.Single());
         }
         DynamicDispatch();
-        if (composition.Plan)
-            EmitPlan();
         var visibility = _routes.All(r => r.Request.IsPublic) ? "public" : "internal";
         var publishes = _routes.Any(r => r.Publish && r.Request.Strategy == null);
         var shareable = _services.Any(s => s.Shared && s.Dependencies.Count == 0);
@@ -186,18 +190,18 @@ internal sealed partial class Fusion(Composition composition)
                 {{Generated}}
                 {{visibility}} sealed partial class Mediator : IZendiator
                 {
-                    {{(blocks ? "private ServiceCache _blocks; private IServiceProvider _sp => _blocks.Services;" : "private readonly IServiceProvider _sp;")}}
+                    {{(_blocks ? "private ServiceCache _blocks; private IServiceProvider _sp => _blocks.Services;" : "private readonly IServiceProvider _sp;")}}
                     {{(shareable ? "private readonly HashSet<Type>? _overrides;" : "")}}
-                    {{(!blocks && slots.Count > 0 ? "private readonly HashSet<Type>? _transients;" : "")}}
+                    {{(!_blocks && _slots.Count > 0 ? "private readonly HashSet<Type>? _transients;" : "")}}
                     {{(publishes ? "private readonly PublishStrategy _strategy;" : "")}}
                     {{_fields}}
                     {{(composition.Telemetry ? "private readonly ZendiatorTelemetry _telemetry;" : "")}}
                     internal Mediator(IServiceProvider sp, HashSet<Type>? overrides, HashSet<Type>? transients, PublishStrategy strategy)
                     {
-                        {{(blocks ? $"_blocks = new(sp, transients, {slots.Count});" : "_sp = sp;")}}
+                        {{(_blocks ? $"_blocks = new(sp, transients, {_slots.Count});" : "_sp = sp;")}}
                         {{(composition.Telemetry ? "_telemetry = new(sp.GetService<global::Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger(\"Zendiator\"));" : "")}}
                         {{(shareable ? "_overrides = overrides;" : "")}}
-                        {{(!blocks && slots.Count > 0 ? "_transients = transients;" : "")}}
+                        {{(!_blocks && _slots.Count > 0 ? "_transients = transients;" : "")}}
                         {{(publishes ? "_strategy = strategy;" : "")}}
                     }
                     {{(shareable ? SharedAccessors : "")}}
@@ -305,29 +309,19 @@ internal sealed partial class Fusion(Composition composition)
         _register.AppendLine($"r.AddShared<{service.Type}>(static sp => {factory}{types});");
     }
 
-    private void Register(Service service, int index, bool blocks)
+    private void Register(Service service)
     {
         var type = service.Type;
         if (!service.Constructible)
             Reject("No accessible public constructor for " + type + ".");
         var dependencies = string.Join(", ", service.Dependencies.Select(t => $"sp.GetRequiredService<{t.TrimEnd('?')}>()"));
-        string receiver;
         var lifetime = service.ExplicitLifetime ? $"(ServiceLifetime){service.Lifetime}" : "options.Lifetime ?? ServiceLifetime.Scoped";
         if (service.Boxed)
-        {
             _register.AppendLine($"r.AddValue<{type}>({lifetime}, static sp => new {type}({dependencies}));");
-            receiver = $"_sp.GetRequiredService(typeof({type}))";
-        }
         else if (service.Shared && service.Dependencies.Count == 0)
-        {
             _register.AppendLine($"r.Stateless<{type}>();");
-            receiver = $"Get<{type}>()";
-        }
         else if (service.Shared)
-        {
             RegisterShared(service);
-            receiver = $"_sp.GetRequiredService<{type}>()";
-        }
         else
         {
             if (service.ExplicitLifetime && service.Lifetime == 1 && service.Dependencies.Count == 0)
@@ -337,30 +331,32 @@ internal sealed partial class Fusion(Composition composition)
                 var inputs = service.SingleConstructor ? string.Concat(service.Dependencies.Select(d => $", typeof({d.TrimEnd('?')})")) : "";
                 _register.AppendLine($"r.Add({lifetime}, static sp => new {type}({dependencies}){inputs});");
             }
-            if (index < 0)
-                receiver = $"_sp.GetRequiredService<{type}>()";
-            else if (blocks)
-            {
-                _blockSlots.Add(type, index);
-                receiver = $"_blocks.GetOrResolve<{type}>({index})";
-            }
-            else
-            {
+            if (!_blocks && _slots.TryGetValue(type, out var index))
                 _fields.AppendLine($"private {type}? _slot{index};");
-                receiver = $"GetOrResolve(_sp, ref _slot{index}, _transients)";
-            }
         }
-        _receivers.Add(type, receiver);
     }
 
-    private string Receiver(Service service) => service.Static ? service.Type : _receivers[service.Type];
+    private string Receiver(Service service, string owner = "")
+    {
+        var type = service.Type;
+        if (service.Static)
+            return type;
+        if (service.Boxed)
+            return $"{owner}_sp.GetRequiredService(typeof({type}))";
+        if (service.Shared && service.Dependencies.Count == 0)
+            return $"{owner}Get<{type}>()";
+        if (!_slots.TryGetValue(type, out var index))
+            return $"{owner}_sp.GetRequiredService<{type}>()";
+        return _blocks ? $"{owner}_blocks.GetOrResolve<{type}>({index})" :
+            $"GetOrResolve({owner}_sp, ref {owner}_slot{index}, {owner}_transients)";
+    }
 
     private static string Instance(Service service, string receiver) =>
         service.Boxed ? $"Unsafe.Unbox<{service.Type}>({receiver})" : receiver;
 
-    private string Call(Handler handler, string request, string token, string? receiver = null)
+    private string Call(Handler handler, string request, string token, string? receiver = null, string owner = "")
     {
-        receiver ??= Receiver(handler.Service);
+        receiver ??= Receiver(handler.Service, owner);
         receiver = handler.Contract != null ? $"(({handler.Contract}){receiver})" : Instance(handler.Service, receiver);
         var args = new List<string> { request };
         foreach (var argument in handler.Arguments)
@@ -369,7 +365,7 @@ internal sealed partial class Fusion(Composition composition)
             else
             {
                 _requiresScope = true;
-                args.Add($"_sp.GetRequiredService<{argument.TrimEnd('?')}>()");
+                args.Add($"{owner}_sp.GetRequiredService<{argument.TrimEnd('?')}>()");
             }
         var call = $"{receiver}.@{handler.Method}({string.Join(", ", args)})";
         if (!handler.ReturnsTask)

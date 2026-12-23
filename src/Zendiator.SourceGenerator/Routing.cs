@@ -49,8 +49,8 @@ internal sealed partial class Fusion
                 return;
             }
             var route = matches[0];
-            var method = family.Key == Family.Stream ? "StreamAsync" : route.Method;
-            var result = family.Key == Family.Stream ? $"IAsyncEnumerable<{route.Result}>" : route.Return;
+            var method = route.Method;
+            var result = route.Return;
             var strategy = route.Publish ? ", PublishStrategy? strategy = null" : "";
             var parameter = union.Oblivious ? $"\n#nullable disable annotations\n{union.Type}\n#nullable enable annotations\n" : union.Type;
             var signature = $"{result} {method}({(route.Async ? "" : "in ")}{parameter} request, CancellationToken token = default{strategy})";
@@ -159,9 +159,9 @@ internal sealed partial class Fusion
         });
     }
 
-    private void EmitPlan()
+    private string EmitPlan()
     {
-        var text = new StringBuilder("Zendiator execution plan\n========================\n\n| Route | Dispatch order |\n| --- | --- |\n");
+        var text = new StringBuilder($"{composition.Namespace}\n--------------------\n\n| Route | Dispatch order |\n| --- | --- |\n");
         foreach (var line in _plan)
             text.AppendLine(line);
         text.AppendLine("\n```mermaid\nflowchart LR");
@@ -175,7 +175,7 @@ internal sealed partial class Fusion
             text.AppendLine();
         }
         text.AppendLine("```");
-        _files.Add(new(composition.Namespace.Replace('.', '_') + ".Plan.g.cs", "#if false\n" + text + "#endif\n"));
+        return text.ToString();
     }
 
     private void Telemetry(Route route, StringBuilder body) =>
