@@ -1,38 +1,81 @@
-# Upgrade to Zendiator 2.0
+# Upgrade from Zendiator 1.x to 2.0
 
-[日本語](upgrading.ja.md) · [Start a new project](getting-started.md)
+[日本語](upgrading.ja.md) · [2.0.0 release notes](release/2.0.0-release-notes.md) · [New project](getting-started.md)
 
-Version 2 changes the public API and the generated interface. Rebuild the contracts, handlers and consuming applications together. Packages from the same major and minor release can differ in patch version. Keep the source generator and runtime together by referencing `Zendiator` in the registration project.
+Zendiator 2.0 changes the public contracts and generated interfaces. Rebuild the contracts, handlers and hosts together. Replacing a runtime DLL in an existing 1.x application is insufficient.
 
-## Replace registrations
+## Update package references
 
-| In 1.x | In 2.0 |
+Set `Zendiator`, direct references to `Zendiator.Abstractions` and any optional Zendiator packages to 2.0.0. The runtime and contracts must match in major and minor version. Patches can differ. Use .NET 10 and C# 14 or later, or .NET 11 and C# 15 for `union` declarations.
+
+Keep `Zendiator` in the project containing `AddZendiator`. The package includes the generator and its interceptor configuration. Libraries that only define contracts or handlers can reference `Zendiator.Abstractions`. See [package selection](release/2.0.0-release-notes.md#package-selection).
+
+## Replace registration and middleware
+
+| Zendiator 1.x | Zendiator 2.0 |
 | --- | --- |
-| `using Zendiator.DependencyInjection` | `using Zendiator` |
-| Assembly configuration or `Handlers<T>(DispatchFamily..., typeof(...))` | `c.ScanHandlers<Marker>()` or `c.AddHandler<HandlerType>()` |
-| `Pipeline<...>`, `Stage.Hook` and `Stage.Wrapper` | `c.UseMiddleware<T>()`, `[UseMiddleware<T>]` or `c.AddOpenMiddleware(typeof(Stage<,>))` |
-| Empty stream pipeline declaration | Register the stream handler. |
-| Separate hook contracts | Add `[Middleware]` and implement only the lifecycle methods you need. |
-| Wrapper contracts | Use `IMiddleware<TRequest,TResponse>` or `ISyncMiddleware<TRequest,TResponse>`. Constrain the struct continuation to `IContinuation` or `ISyncContinuation` with the same arguments. |
-| Separate session factories | Return state from Before. Accept that state in After or Finally. The pipeline releases disposable state. |
+| `using Zendiator.DependencyInjection;` | `using Zendiator;` |
+| `Handlers<TRequest>(DispatchFamily.SendAsync, typeof(THandler))` | `c.AddHandler<THandler>()`. The handler contract determines the method. |
+| Assembly selection | `c.ScanHandlers<TMarker>()` or omit selections to scan the calling assembly. |
+| Open handler registration | Select each required constructed handler with `c.AddHandler<LookupHandler<Product>>()`. |
+| `Pipeline<T>` and `Stage.Hook<TStage>()` | `c.UseMiddleware<TStage>()`, `[UseMiddleware<TStage>]` or `c.AddOpenMiddleware(typeof(Stage<,>))` |
+| Empty stream pipeline | Register the stream handler alone. |
+| Request and response transforms, observers | `[Middleware]` with `Before`, `After`, `OnError` or `Finally` and their asynchronous variants |
+| `Stage.Wrapper` or a pipeline behavior | `IMiddleware<TRequest, TResponse>` and `IContinuation<TRequest, TResponse>`, or their synchronous equivalents |
+| Session factory | Return state from `Before`. The pipeline disposes acquired state after the exit callbacks. |
 
-Use the same registration lambda for `AddZendiator` and `AddZendiator<TModule>`. For `Orders.Billing`, resolve `Orders.Generated.Billing.IZendiator`. The default type is `Zendiator.IZendiator`. A composition can expose Send, SendAsync, SendAll, SendAllAsync, StreamAsync, Publish and PublishAsync according to the registered contracts.
+The following .NET 10 console example replaces a named asynchronous route with one input transform. The handler receives 21 and the program prints `42`.
 
-Install the optional `Zendiator.CodeFixes` package as a private development dependency. Review the ZEN2002 preview before applying Fix All to the solution. The transformation covers recognized hook and wrapper contracts, including supported forwarding stream wrappers. Port custom acquisition, ownership and control flow explicitly. ZEN0035 adds an attribute to an existing handler. ZEN2001 can create a missing handler skeleton. Supply the implementation and register the handler when using explicit selection.
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+using Generated.Billing;
 
-## Check service lifetime
+var services = new ServiceCollection();
+services.AddZendiator<Billing>(c =>
+{
+    c.AddHandler<DoubleHandler>();
+    c.UseMiddleware<Increment>();
+});
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+Console.WriteLine(await mediator.SendAsync(new DoubleInput(20)));
 
-Stateless, non-disposable classes with safe constructors can share an instance. A fully shareable composition defaults to a singleton mediator. A scoped dependency or an explicitly transient service makes the default mediator scoped. Register custom instances and factories before calling AddZendiator. DI owns the lifetime and disposal of those instances under its normal rules. Explicitly set `[Handler(Lifetime = ServiceLifetime.Transient)]` or the corresponding Middleware attribute if each call needs a fresh object.
+public sealed class Billing;
+public sealed record DoubleInput(int Value) : IRequest<int>;
 
-For each matching route the generator registers the closed middleware type once, preserving any existing registration. With default registration, resolving a stateless middleware from DI returns the same instance the generated pipeline uses.
+[Handler]
+public sealed class DoubleHandler : IRequestHandler<DoubleInput, int>
+{
+    public ValueTask<int> HandleAsync(DoubleInput request, CancellationToken token)
+        => new(request.Value * 2);
+}
 
-A stateless promotion is a structural check. If constructor side effects or mutable static state require a particular lifetime, declare it. Auto uses inline slots for up to eight cacheable services. For larger compositions it keeps the first resolved service inline and allocates blocks only for additional services. Resolving a second service creates an index and the required four-slot block. Explicit Inline and LazyBlocks remain available on the marker attribute. Scoped routes must finish before the scope is disposed.
+[Middleware]
+public sealed class Increment
+{
+    public DoubleInput Before(DoubleInput request) => request with { Value = request.Value + 1 };
+}
+```
 
-## Check observable behavior
+`Billing` is in the global namespace. A marker named `Orders.Billing` instead generates `Orders.Generated.Billing.IZendiator`. The default registration generates `Zendiator.IZendiator`. Both accept the same lambda.
 
-- Subscriber order follows HandlerOrder and then the fully qualified handler type. Publish calls synchronous handlers. PublishAsync includes synchronous and asynchronous handlers and supports all three strategies. The call's `strategy:` argument overrides `[Notification(Strategy = ...)]`, which overrides the composition default. Stop on first error is the default. Continue-and-aggregate invokes the remaining handlers. ParallelWhenAll starts each asynchronous operation before joining them.
-- Register a disjoint union of requests with `RequestUnion<T>()`, or notifications with `NotificationUnion<T>()`. Every case needs a route in the same family with a compatible return type. Empty request unions fail before callbacks run. A nullable error returned by Before must appear in the response union. Use `UnionOutcome<T>` to express this explicitly.
-- Bounded object dispatch recognizes registered request types. `TrySendAsync(value, out var pending, token)` returns false for unknown types. `SendObjectAsync` throws an ArgumentException for them. Consume each successful operation once.
-- Stream enumerators own a pooled cursor until disposal. Await every move and disposal. See [stream ownership](streaming.md) and [runtime limits](release/known-limitations.md).
+## Apply Roslyn code fixes
 
-Rebuild with compiler output enabled if you inspect generated C#. Enable `ZendiatorEmitExecutionPlan` to review actual route order and lifetime decisions. See [diagnostics](diagnostics/configuration.md).
+Install [Zendiator.CodeFixes](../src/Zendiator.CodeFixes/README.md) with `PrivateAssets="all"`. Preview **Migrate to Zendiator v2** on `ZEN2002` before applying **Fix All** to the solution. Review the resulting registrations.
+
+The action recognizes supported 1.x contracts and simple stream wrappers that forward the same request and token. Migrate session factories, custom cursor ownership and changes to stream input manually. Use `ZEN0035` to add a missing attribute and `ZEN2001` to generate or register a handler. Implement any generated skeleton.
+
+## Verify the migration
+
+| Check | What to verify |
+| --- | --- |
+| [Lifetimes](dispatch.md#service-lifetimes) | Stateless types can share instances. Transients resolve per invocation. Declare the lifetime when identity or constructor timing matters. Register custom services before `AddZendiator`. |
+| [Middleware](pipelines.md#callback-order-and-state) | Confirm stage order, request replacements, exception handling and disposal on success, failure and cancellation. |
+| [Notifications](pipelines.md#publish-an-event) | Check base and interface subscriptions, ordering, and the failure strategy. `PublishAsync` includes synchronous subscribers. |
+| [Unions](unions.md) | Use disjoint input cases with compatible routes. Include every validation error in the response. An empty input still fails before dispatch. |
+| [Streams](streaming.md) | Verify first movement, early exit and cancellation. Keep the scope open through disposal. |
+| [Object dispatch](aspnetcore.md#replay-an-outbox-message) | Replay a known command. Check the unknown-type branch before accepting stored data. |
+
+Run `dotnet restore` and `dotnet build`. Compare the [generated plan](diagnostics/configuration.md#execution-plan) with the intended registrations. Test both repeated calls in the same scope and the first call in a new scope.

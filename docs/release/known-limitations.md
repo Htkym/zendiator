@@ -1,41 +1,62 @@
-# Zendiator 2.0 runtime and build boundaries
+# Zendiator 2.0 compatibility and runtime limits
 
-## Registration
+[Release notes](2.0.0-release-notes.md) · [Upgrade from 1.x](../upgrading.md) · [Diagnostics](../diagnostics/configuration.md)
 
-Reference the runtime in the project containing the registration call. It supplies the generator and build assets. Contract projects can reference only Zendiator.Abstractions. The major and minor versions must agree.
+## Build requirements
 
-The generator reads direct registration calls, simple assignment statements, unconditional registrations and supported predicates. A run-time branch cannot introduce a new route. Use a marker per composition and keep its registrations consistent. Markers that generate the same interface namespace must be renamed or moved. Use a direct, accessible constructor for generated services. Register custom factories before AddZendiator. Only declare a singleton when its dependencies are safe to share.
+| Feature | Minimum or required setup |
+| --- | --- |
+| Requests, middleware, notifications and streams | .NET 10 and C# 14 |
+| C# `union` syntax and the order API sample | .NET 11 and C# 15 |
+| Building this repository | A .NET 11 SDK matching [global.json](../../global.json). Install the .NET 10 runtime for `net10.0` programs. |
+| Generator and interceptors | Reference `Zendiator` in the project with the registration call. Preserve `Zendiator.Generated.Interceptors` in `InterceptorsNamespaces`. |
+| Shared message libraries | `Zendiator.Abstractions` with the same major and minor version as the runtime |
 
-Assembly scans see accessible attributed types and methods. Select concrete generic handlers explicitly. Open middleware uses request and response type arguments in that order. The generator emits closed types for each applicable route, including value types. A middleware's own reflection, dynamic code and serialization requirements still apply under Native AOT.
+## Registration and lifetime limits
+
+Use direct registration calls. Pass an unconditional lambda containing supported configuration methods or property assignments. Runtime choices cannot add new overloads. Give each composition a unique generated namespace and a consistent set of registrations.
+
+Scans find accessible attributed types and static methods. Select a constructed generic handler explicitly. The generator needs an accessible constructor for services it creates. Register custom factories before `AddZendiator`. A DI override can change the effective lifetime shown in the execution plan.
+
+The generator checks the structure of local service types. Constructor side effects and mutable static data can make sharing inappropriate. Choose an explicit lifetime in such cases. [Registration and lifetime reference](../dispatch.md)
 
 ## Dispatch and unions
 
-Use a concrete request for typed dispatch. SendObjectAsync and TrySendAsync use a bounded type switch. They support registered, boxable request types. Neither loads a handler by name. Converting a struct request or result to object can box it. Dispatching a derived runtime type through an unregistered base entry is rejected.
+- `SendObjectAsync` and `TrySendAsync` match exact, registered, boxable request types. An unregistered derived type cannot use a base entry. Conversion to `object` can box requests and results.
+- Declare the input union and its cases as `public`. Use disjoint, non-nullable classes or non-ref structs with compatible routes and results. An empty input throws `ArgumentException`. Custom union constructors must agree with `Value`. Build-time checks cannot prove arbitrary constructor behavior.
+- A standard C# 15 union can box a struct case. Use inline storage and typed `TryGetValue` access in a custom union for an allocation-sensitive value case. Its object-valued `Value` property may still box. See [C# non-boxing access](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/union#non-boxing-access-pattern) and the [measured types](../../benchmarks/Zendiator.V2Benchmarks/Scenarios.cs).
 
-Use the .NET 11 SDK and C# 15 for the union syntax. Request union cases must be disjoint, non-nullable and share a dispatch family and a compatible result. An uninitialized request union is invalid. A custom producer is responsible for making its constructors and Value agree. Source and metadata validation cannot establish arbitrary constructor behavior.
+## Streaming and cancellation
 
-A response union can short-circuit a typed pipeline without throwing. The compiler's standard union representation boxes a struct case. To avoid this allocation, supply a custom union that stores the value directly and uses HasValue and TryGetValue for typed pattern matching. Accessing its object-valued Value property may still box. See [C# union storage and non-boxing access](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/union#non-boxing-access-pattern) and the [measured cases](../../benchmarks/Zendiator.V2Benchmarks/Scenarios.cs).
+Only one operation may run at a time per enumerator. Await each `ValueTask` once. Keep the DI scope open through asynchronous disposal. An enumerator copy shares the same cursor. Distinct enumerations are independent. Do not retain the combined cancellation token after enumeration.
 
-## Stream ownership and use
-
-Use one outstanding operation per enumerator, consume each ValueTask once, and keep the scope alive through asynchronous disposal. Distinct enumerations have independent cursors. An enumerator copy shares the same lease. Do not retain the combined cancellation token after the operation.
-
-The steady-state allocation results apply to warmed, reusable typed cursors with compatible producers. Pool misses, concurrent operations, exceptional completion, type erasure, fallback iterators and allocations inside user code are outside that bound. See [streaming](../streaming.md).
+The steady-state allocation measurements cover warmed typed cursors with compatible producers. Pool misses, overlapping enumerations, cancellation, exceptions, interface conversions and user code may allocate. The [producer attribute](../pooled-producer.md) is experimental in 2.x. [Stream ownership](../streaming.md) · [Allocation evidence](../benchmarks/2.0.0/report.md#how-to-interpret-zero-allocation)
 
 ## HTTP and telemetry
 
-Add Zendiator.AspNetCore for generated POST routes. Map each path once. Include the request and successful payload types in a source-generated JSON context. For outbox replay, mark a partial base contract with GenerateRequestJsonPolymorphism, set `GenerationMode = JsonSourceGenerationMode.Metadata` on its JsonSerializable attribute, add every concrete type to the context and register the generated modifier. [System.Text.Json polymorphism requires metadata mode](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/polymorphism#additional-polymorphic-serialization-details). Discriminator names must be unique. Renaming a persisted command requires a data migration.
+The endpoint adapter maps POST requests to asynchronous handlers. Include each request and successful response type in the JSON context. Configure application authentication and authorization separately. The generated 403 response represents an outcome of dispatch.
 
-The endpoint adapter recognizes response names ending in Created, ValidationFailed and UnauthorizedError. Other payloads use status 200. A void result uses 204. Install authentication and authorization in the application. Returning a forbidden result alone does not authenticate a caller.
+Outbox messages use the concrete type name as a discriminator. Names must be unique under the base contract. Register the generated modifier and use [System.Text.Json metadata mode](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/polymorphism#additional-polymorphic-serialization-details). Plan a data migration before changing persisted command names.
 
-UseOpenTelemetry uses the Zendiator ActivitySource as the switch for tracing, histogram measurements and structured logs. Attach a listener to this source to enable all three. A meter listener on its own does not enable dispatch instrumentation. The generator supplies constant route names. Listeners, exporters, sampling, logging implementations and transport may allocate. Measure these separately from the disabled path.
+`UseOpenTelemetry()` requires a listener on the `Zendiator` activity source to activate instrumentation. A meter listener alone leaves it disabled. Exporters, listeners and loggers can allocate. See [the order API guide](../aspnetcore.md).
 
-## Deployment evidence
+## Native AOT
 
-Build and run the package consumer on each target system. [Test-V2Native.ps1](../../scripts/Test-V2Native.ps1) selects the host RID and checks a real loopback API, outbox, generic middleware on a value request, union results, telemetry and a repeated build. The script needs PowerShell 7, the .NET 11 SDK and a native toolchain. On macOS install the Xcode command line tools and run it from a native terminal matching the architecture.
+The generator constructs closed generic middleware for known routes, including value-type requests. Application code, dependencies and serializers must also support trimming and Native AOT.
+
+Use PowerShell 7 and a staged local feed containing the 2.0.0 archives. Run the commands on the target host, from the repository root. The scripts select the host runtime identifier.
+
+| Host | Native prerequisites |
+| --- | --- |
+| Windows x64 | MSVC C++ build tools and Windows SDK |
+| Linux | Clang and the zlib development headers |
+| macOS | Xcode command line tools and a terminal, PowerShell and .NET SDK matching the target architecture |
 
 ```powershell
 pwsh -NoProfile -File ./scripts/Test-V2Native.ps1 -PackagesDir ./artifacts/packages -PackageVersion 2.0.0
+pwsh -NoProfile -File ./scripts/aot-matrix-test.ps1 -PackagesDir ./artifacts/packages -PackageVersion 2.0.0
 ```
 
-Use a local feed containing the matching archives. A passing build for one operating system cannot verify another.
+[The .NET 11 API check](../../scripts/Test-V2Native.ps1) verifies repeated builds and the execution plan. It publishes and runs the native order API and checks outbox replay, value-type middleware, HTTP responses, tracing and metrics. A successful run prints `PASS outbox` followed by its counts.
+
+[The .NET 10 matrix](../../scripts/aot-matrix-test.ps1) exercises DI registration and assembly scanning. Install the .NET 10 runtime for the managed controls. A successful publish alone does not verify a native executable. Run it on each supported host.

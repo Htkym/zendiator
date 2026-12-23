@@ -1,34 +1,59 @@
-# Move a feature from MediatR
+# Migrate a MediatR request to Zendiator 2.0
 
-[日本語](migrating-from-mediatr.ja.md) · [Installation and first request](getting-started.md)
+[日本語](migrating-from-mediatr.ja.md) · [Install Zendiator](getting-started.md) · [Upgrade an existing Zendiator application](upgrading.md)
 
-Start with one request and its handler. A host can register both libraries during the migration. Use qualified contract names where the namespaces overlap. Keep each request on one dispatch path to avoid duplicate work.
+Migrate one request and its handler together. A host can register both mediators while you move features. Qualify overlapping names such as `MediatR.IRequest<T>` and `Zendiator.IRequest<T>`. Keep one active dispatch path per operation to avoid duplicate writes and events.
 
-| Existing use | Zendiator 2.0 |
-| --- | --- |
-| Request with a result | `IRequest<T>`, `IRequestHandler<TRequest,T>`, `SendAsync` |
-| Command without a result | `IRequest`, `IRequestHandler<TRequest>`, `SendAsync` |
-| Synchronous calculation | `ISyncRequest<T>`, `ISyncRequestHandler<TRequest,T>`, `Send` |
-| Multiple results | `IMultiRequest<T>` and `SendAllAsync`, or the sync equivalents |
-| Notification | `INotification` and `INotificationHandler<T>` or `ISyncNotificationHandler<T>` |
-| Async stream | `IStreamRequest<T>`, `IStreamHandler<TRequest,T>`, `StreamAsync` |
-| Validation, tracing or resource lifetime | `[Middleware]` callbacks |
-| Retry, fallback or a cache hit | `IMiddleware<TRequest,TResponse>` with a struct continuation |
-| Runtime request type | `SendObjectAsync` or `TrySendAsync` over registered concrete request types |
+## Move a query
 
-Mark the handler with `[Handler]`. Implement HandleAsync with a ValueTask return and pass the cancellation token to downstream calls. Register the assembly once and resolve the generated interface from the same scope as your other request services.
+Replace `ISender.Send(query, token)` with `IZendiator.SendAsync(query, token)` on the generated interface. Use the concrete request type at the call site. Replace the handler's `Task<T> Handle` method with `ValueTask<T> HandleAsync`. Forward the cancellation token to downstream calls.
+
+This [console project](getting-started.md#create-the-application) prints `42`. The explicit handler selection lets you migrate one feature without scanning every handler in the host.
 
 ```csharp
-services.AddZendiator<Orders>(c =>
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+
+var services = new ServiceCollection();
+services.AddZendiator(c => c.AddHandler<CalculateTotal>());
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+Console.WriteLine(await mediator.SendAsync(new LineTotal(6, 7)));
+
+public sealed record LineTotal(int Count, int Price) : IQuery<int>;
+
+[Handler]
+public sealed class CalculateTotal : IQueryHandler<LineTotal, int>
 {
-    c.ScanHandlers<CreateOrderHandler>();
-    c.AddOpenMiddleware(typeof(Validate<,>));
-    c.PublishStrategy = PublishStrategy.SequentialContinueAndAggregate;
-});
+    public ValueTask<int> HandleAsync(LineTotal query, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return new(query.Count * query.Price);
+    }
+}
 ```
 
-For retries, await each continuation once and start another invocation when retrying. Check whether the handler is idempotent before retrying a write. A callback's OnError observes the exception. Use an around middleware to return a fallback. The [composed sample](../samples/Zendiator.Sample.ComposedApp/) demonstrates both retry and caching.
+For a group of features, replace `c.AddHandler<CalculateTotal>()` with `c.ScanHandlers<CalculateTotal>()`. Resolve the mediator from the same scope as the request services.
 
-For notifications, check the subscriber order and error handling before switching. The default stops at the first failure. Use ParallelWhenAll only if shared scoped dependencies tolerate concurrency. A base or interface subscription also runs for compatible concrete event routes. Add an event with `c.AddNotification<T>()` if it has no direct subscriber and is outside the scanned application.
+## Translate the remaining contracts
 
-At a queue boundary, use an explicit set of known request types. Deserializing an object is a separate operation from dispatch. [Sample.Api](../samples/Zendiator.Sample.Api/Program.cs) includes an outbox contract, a source-generated JSON context, registration of the generated type-info modifier and replay under Native AOT.
+| MediatR use | Zendiator 2.0 equivalent |
+| --- | --- |
+| `IRequest<T>` and `IRequestHandler<TRequest, T>` | `[Handler]` with the matching Zendiator interfaces, or `IQuery<T>` and `IQueryHandler<TQuery, T>` |
+| `IRequest` and `IRequestHandler<TRequest>` | `IRequest` and `IRequestHandler<TRequest>` with a result-free `ValueTask` |
+| `IPublisher.Publish` | `PublishAsync` with `INotificationHandler<T>` or `ISyncNotificationHandler<T>` |
+| `ISender.CreateStream` | `StreamAsync` with `IStreamRequest<T>` and `IStreamHandler<TRequest, T>` |
+| `IPipelineBehavior<TRequest, TResponse>` | [Lifecycle callbacks or a typed continuation](pipelines.md) |
+| `ISender.Send(object, token)` | [`SendObjectAsync` or `TrySendAsync`](aspnetcore.md#replay-an-outbox-message) for known request types |
+
+For synchronous calculations, use `ISyncRequest<T>` and `Send`. For several ordered responses, use `IMultiRequest<T>` and `SendAllAsync`. See the [dispatch reference](dispatch.md) for return types.
+
+## Check behavior before switching traffic
+
+- Compare the original result, error and cancellation paths. Await each `ValueTask` once. Keep the call and the await inside the same `try` block.
+- Put validation in `Before`, result changes in `After` and cleanup in `Finally`. `OnError` observes exceptions. Use a continuation to return a fallback or retry an idempotent operation.
+- Review [subscriber order and failure handling](pipelines.md#publish-an-event). The default stops at the first failure. A concrete event can also reach base and interface subscribers. Parallel subscribers share the same scope.
+- For [streams](streaming.md), test early exit and cancellation while the scope is still open. For [outbox messages](aspnetcore.md#replay-an-outbox-message), test previously stored payloads before changing the consumer.
+
+The optional [code fixes](../src/Zendiator.CodeFixes/README.md) handle Zendiator diagnostics. Port MediatR registrations and behaviors explicitly.

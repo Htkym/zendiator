@@ -1,0 +1,94 @@
+# ASP.NET Core Minimal APIs, outbox replay and OpenTelemetry
+
+[日本語](aspnetcore.ja.md) · [Order API source](../samples/Zendiator.Sample.Api/Program.cs) · [C# 15 unions](unions.md) · [Native AOT](release/known-limitations.md#native-aot)
+
+## Run the order API
+
+From the repository root, use the .NET 11 SDK to start the sample's loopback checks. The project uses the checkout by default.
+
+```sh
+dotnet run --project samples/Zendiator.Sample.Api -c Release -- --verify
+```
+
+Expect `PASS` with 1,004 activities and 1,004 measurements. The program replays one serialized order, checks three HTTP responses and sends another 1,000 requests. The reported time includes the client and loopback transport.
+
+For a new .NET 10 web project, start with the [complete POST example](../src/Zendiator.AspNetCore/README.md). The order API below uses C# 15 to express its outcomes.
+
+## Map a command to HTTP POST
+
+Add `Zendiator` and `Zendiator.AspNetCore` 2.0.0 to the web project. The sample puts `[MapPost("/api/orders")]` on `CreateOrder : IRequest<OrderResult>`. The static handler receives the message, the injected `OrderIds` service and the request cancellation token.
+
+```csharp
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0,
+        OrderJson.Default.WithAddedModifier(IOutboxJson.Configure)));
+builder.Services.AddSingleton<OrderIds>();
+builder.Services.AddZendiator<Commerce>(c =>
+{
+    c.ScanHandlers<Commerce>();
+    c.AddOpenMiddleware(typeof(PositiveQuantity<,>));
+    c.UseOpenTelemetry();
+});
+await using var app = builder.Build();
+app.MapZendiatorEndpoints();
+```
+
+Map each path once. The generated endpoint reads the JSON body and calls `SendAsync` in the HTTP request scope. The sample's `PositiveQuantity<,>` middleware rejects quantities below one before the handler assigns an ID.
+
+| Request body | Union case | HTTP response |
+| --- | --- | --- |
+| `{"sku":"one","quantity":1}` | `OrderCreated` | 201 and the created payload |
+| `{"sku":"two","quantity":0}` | `ValidationFailed` | 400 and Problem Details |
+| `{"sku":"blocked","quantity":1}` | `UnauthorizedError` | 403 and Problem Details |
+
+For union results, case names ending in `Created`, `ValidationFailed` and `UnauthorizedError` select these status codes. Other payloads return 200. A result-free command returns 204. A missing or malformed JSON body raises a bad-request error. A non-JSON content type produces 415. Set up authentication and authorization separately in ASP.NET Core.
+
+## Replay an outbox message
+
+`GenerateRequestJsonPolymorphism` supplies JSON metadata for registered concrete requests. It does not store messages, manage a transaction or schedule retries. The sample round-trips JSON in memory. Production applications own storage, delivery and duplicate handling.
+
+Use a partial base contract such as `IOutbox`. Implement it on `CreateOrder`. Add the base, every concrete command and the successful HTTP payload to a source-generated JSON context.
+
+```csharp
+[GenerateRequestJsonPolymorphism]
+public partial interface IOutbox;
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(IOutbox), GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSerializable(typeof(CreateOrder))]
+[JsonSerializable(typeof(OrderCreated))]
+public partial class OrderJson : JsonSerializerContext;
+```
+
+Use metadata mode for the base contract and attach `IOutboxJson.Configure` as shown above. Resolve serialization metadata from the configured options. In the sample, `JsonOptions` refers to `Microsoft.AspNetCore.Http.Json.JsonOptions` and `IZendiator` comes from `Orders.Generated.Commerce`.
+
+```csharp
+var options = app.Services.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+var contract = (JsonTypeInfo<IOutbox>)options.GetTypeInfo(typeof(IOutbox));
+var stored = JsonSerializer.Serialize<IOutbox>(new CreateOrder("one", 2), contract);
+var message = JsonSerializer.Deserialize(stored, contract) ?? throw new InvalidDataException();
+await using var scope = app.Services.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+var result = await mediator.SendObjectAsync(message);
+```
+
+The generated discriminator uses the concrete type's simple name. Two commands with the same name under one base conflict, even across namespaces. Migrate stored messages before renaming commands.
+
+| Call | Behavior |
+| --- | --- |
+| `TrySendAsync(value, out var pending, token)` | Returns `false` for an unknown runtime type. On success, await `pending` once. |
+| `SendObjectAsync(value, token)` | Dispatches a known request or throws `ArgumentException` for an unknown type. |
+
+The generated switch matches exact registered request types, including boxable synchronous requests. It excludes streams, notifications and ref structs. Passing value types through `object` may box them. Prefer [typed calls](dispatch.md) when the request type is known.
+
+## Collect traces, metrics and logs
+
+Call `c.UseOpenTelemetry()` during registration. Attach an activity listener to the `Zendiator` source. Without that listener, a meter subscription alone leaves dispatch instrumentation disabled.
+
+| Signal | Name and value |
+| --- | --- |
+| Activity | `Zendiator.CreateOrder` for this route |
+| Meter and histogram | `Zendiator`, `zendiator.request.duration` in seconds, tagged with `zendiator.route` |
+| Structured log | Category `Zendiator`, Debug event `Dispatch` with `Route` and `ElapsedSeconds` when an `ILoggerFactory` is available |
+
+The [sample](../samples/Zendiator.Sample.Api/Program.cs) attaches `ActivityListener` and `MeterListener` before the first request. Configure exporters in the host. See the [disabled-listener measurements](benchmarks/2.0.0/report.md#telemetry) for the cost without listeners.

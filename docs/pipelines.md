@@ -1,128 +1,154 @@
-# Build and test a pipeline
+# Zendiator 2.0 middleware, notifications and tests
 
-[Registration guide](getting-started.md) · [Streaming](streaming.md) · [Migration](upgrading.md)
+[日本語](pipelines.ja.md) · [Registration](dispatch.md) · [Streams](streaming.md) · [Response unions](unions.md)
 
-A route starts with the middleware selected by the composition, followed by middleware on the request and then on the handler. Each stage can inspect or transform the request on the way in and the result on the way out. For a notification, middleware on a subscriber wraps that subscription. Middleware on the event wraps the whole publication.
+## Select middleware
 
-## Select requests
-
-Use a predicate for a group of requests. This one attaches `Audit` to every concrete event that implements `IAudited`.
+This console app uses the [same packages as the first request](getting-started.md). It prints `42`. A registration predicate selects invoices. `Adjust` changes 20 to 21 before the handler runs. The message attribute supplies the factor for `Multiply`, which doubles the result.
 
 ```csharp
-services.AddZendiator<Notices>(c =>
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+
+var services = new ServiceCollection();
+services.AddZendiator(c =>
+    c.UseMiddleware<Adjust>(when: static route => route.IsAssignableTo<IInvoice>()));
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+Console.WriteLine(await mediator.SendAsync(new ReadInvoice(20)));
+
+public interface IInvoice;
+
+[Scale(2)]
+public sealed record ReadInvoice(int Number) : IRequest<int>, IInvoice;
+
+[Handler]
+public sealed class Read : IRequestHandler<ReadInvoice, int>
 {
-    c.ScanHandlers<Notices>();
-    c.UseMiddleware<Audit>(when: static r => r.IsAssignableTo<IAudited>());
-    c.NotificationUnion<Events>();
-    c.PublishStrategy = PublishStrategy.SequentialStopOnFirstError;
-});
-```
-
-The generator evaluates `IsAssignableTo<T>()` during the build. Use a generic constraint to limit a callback further. For example, `Before<T>(in T request) where T : IAudited` also works across synchronous sends, asynchronous sends, streams and publications.
-
-For a single request or handler, apply `[UseMiddleware<Audit>]`. To pass configuration, mark a custom attribute with the middleware type and accept the attribute in the callback.
-
-```csharp
-[Middleware(typeof(Journal))]
-public sealed class JournalAttribute(int code) : Attribute
-{
-    public int Code { get; } = code;
-    public string? Scope { get; set; }
+    public ValueTask<int> HandleAsync(ReadInvoice request, CancellationToken token)
+        => new(request.Number);
 }
-
-[Journal(7, Scope = "billing")]
-public sealed record ReadInvoice(int Number) : IRequest<int>;
 
 [Middleware]
-public sealed class Journal
+public sealed class Adjust
 {
-    public long Before(in ReadInvoice request, JournalAttribute settings)
-    {
-        Console.WriteLine($"{settings.Scope} {settings.Code} reading {request.Number}");
-        return System.Diagnostics.Stopwatch.GetTimestamp();
-    }
+    public ReadInvoice Before(ReadInvoice request) => request with { Number = request.Number + 1 };
+}
 
-    public void Finally(in ReadInvoice request, long started, Exception? error)
-        => Console.WriteLine(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+[Middleware(typeof(Multiply))]
+public sealed class ScaleAttribute(int factor) : Attribute
+{
+    public int Factor { get; } = factor;
+}
+
+[Middleware]
+public sealed class Multiply
+{
+    public int After(ReadInvoice request, int result, ScaleAttribute settings)
+        => result * settings.Factor;
 }
 ```
 
-Constructor arguments and named constants become generated initializers. Treat the configuration as read-only. A route reuses it across requests.
+The generator evaluates `IsAssignableTo<T>()` at build time and checks generic constraints. For a generic stage, register `c.AddOpenMiddleware(typeof(Timing<,>))`. The type arguments are the request and result. A one-argument stage takes the request type.
 
-## Share state and control the next call
+For a stage without settings, use `[UseMiddleware<Audit>]` on a message or handler. Custom attribute constructor arguments and named constants become generated initializers. Treat the attribute as read-only because the route reuses it.
 
-| Callback | When it runs |
+## Callback order and state
+
+Entry order is composition, message, then handler. Exit order is the reverse. A message-level stage surrounds the entire publication. A subscriber-level stage surrounds only that subscription.
+
+| Callback | Contract |
 | --- | --- |
-| `Before` | On entry. Return a replacement request, a separate state value or a validation outcome. |
-| `After` | On success. Accept the result and optionally return its replacement. |
-| `OnError` | On failure. The exception continues to the enclosing stage unless a callback replaces it. |
-| `Finally` | On exit. A nullable exception indicates how the stage finished. |
+| `Before` | Inspect the request. Return a replacement request, a state value or a [validation outcome](unions.md). |
+| `After` | Run after success. Accept the result and optionally return a replacement. |
+| `OnError` | Observe a failure. The original exception propagates unless a callback throws a replacement. |
+| `Finally` | Run on exit. Accept `Exception?` or `SendExitInfo` to distinguish success from failure. |
+| `Accept` and `Map` | Filter or transform [stream items](streaming.md) from the innermost stage out. |
 
-Use the corresponding `Async` suffix for callbacks returning a task. A synchronous route needs synchronous callbacks. Exit callbacks run from the inner stage to the outer stage. When several stages replace the request, each exit callback receives the value its own stage passed on. If a stage changes a mutable object in place, other stages still see that change. The pipeline checks cancellation after each successful Before callback. The pipeline releases each acquired disposable state after its stage exits, including on exceptions. An asynchronous route prefers asynchronous disposal when both forms are available. If acquisition itself fails, a callback receiving state must tolerate its default value.
+On asynchronous routes use `BeforeAsync`, `AfterAsync`, `OnErrorAsync` or `FinallyAsync` for work that suspends. Synchronous callbacks also work on asynchronous routes. Synchronous routes require synchronous callbacks.
 
-For validation, return a nullable error or `UnionOutcome<TError>` from `Before`. A present error constructs the response union and skips the later stages and handler. A missing case produces `ZEN2010`. Returning a cached reference case can avoid allocation. A varying value case needs [inline storage](release/known-limitations.md#dispatch-and-unions) to avoid boxing.
+When several stages replace a request, each exit callback receives the value its own stage forwarded. Mutating an object in place remains visible to other stages. The pipeline checks a cancellable token after each successful `Before` that continues dispatch.
 
-Use `IMiddleware<TRequest,TResponse>` when the stage must decide whether or how often to call the rest of the pipeline. A cache can skip the continuation on a hit. A retry policy can call it again after consuming the previous operation. Only retry work that is safe to repeat.
+To share state across callbacks, return a distinct type from `Before` and accept it in an exit callback. If acquisition fails, callbacks that accept state must tolerate its default value. The pipeline disposes acquired state after `Finally`, including on failure. Asynchronous routes prefer `DisposeAsync` when both disposal methods exist. A cleanup exception can replace an earlier failure.
+
+## Cache a result or retry a call
+
+Use `IMiddleware<TRequest, TResponse>` when a stage decides whether to run the remaining pipeline. For the invoice example, register a dictionary as `IReadOnlyDictionary<int, int>` and select `ReadCache` with `[UseMiddleware<ReadCache>]` on `Read`. The key is the adjusted invoice number.
 
 ```csharp
-public sealed class ReadCache(IReadOnlyDictionary<int, int> balances)
+[Middleware]
+public sealed class ReadCache(IReadOnlyDictionary<int, int> values)
     : IMiddleware<ReadInvoice, int>
 {
     public ValueTask<int> InvokeAsync<TNext>(ReadInvoice request, TNext next, CancellationToken token)
         where TNext : struct, IContinuation<ReadInvoice, int>
-        => balances.TryGetValue(request.Number, out var amount)
-            ? new(amount)
+        => values.TryGetValue(request.Number, out var value)
+            ? new(value)
             : next.InvokeAsync(request, token);
 }
 ```
 
-Use `ISyncMiddleware` and `ISyncContinuation` for synchronous requests. See the [composed sample](../samples/Zendiator.Sample.ComposedApp/) for retry, caching and streams.
+A hit skips the handler. The outer `Multiply` callback still runs. For a retry, consume the previous `ValueTask` once and call `next.InvokeAsync` again with the token. Retry only operations that are safe to repeat. Synchronous handlers use `ISyncMiddleware` and `ISyncContinuation`. [ComposedApp](../samples/Zendiator.Sample.ComposedApp/Program.cs) combines caching and retry.
 
 ## Publish an event
 
-```csharp
-public interface IAudited : INotification;
-public abstract record DomainEvent : IAudited;
+Use `PublishAsync` to reach synchronous and asynchronous subscribers. `Publish` calls synchronous subscribers. If an event has only asynchronous subscribers, use `PublishAsync`.
 
+This .NET 11 and C# 15 example prints `Audit 42`, `Send 42` and `Audit 43`. A subscription to the base event also receives its derived events. An interface subscription works the same way.
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+
+var services = new ServiceCollection();
+services.AddZendiator(c => c.NotificationUnion<Events>());
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+
+Events placed = new Placed(42);
+await mediator.PublishAsync(placed);
+mediator.Publish(new Shipped(43));
+
+public abstract record OrderEvent(int Id) : INotification;
 [Notification(Strategy = PublishStrategy.SequentialContinueAndAggregate)]
-public sealed record Placed(int Number) : DomainEvent;
-
-public sealed record Shipped(int Number) : DomainEvent;
+public sealed record Placed(int Id) : OrderEvent(Id);
+public sealed record Shipped(int Id) : OrderEvent(Id);
 public union Events(Placed, Shipped);
+
+[Handler, HandlerOrder(-1)]
+public sealed class Audit : ISyncNotificationHandler<OrderEvent>
+{
+    public void Handle(in OrderEvent notification, CancellationToken token)
+        => Console.WriteLine($"Audit {notification.Id}");
+}
+
+[Handler]
+public sealed class Receipt : INotificationHandler<Placed>
+{
+    public ValueTask HandleAsync(Placed notification, CancellationToken token)
+    {
+        Console.WriteLine($"Send {notification.Id}");
+        return default;
+    }
+}
 ```
 
-Publishing a `Placed` value reaches subscriptions for `Placed`, `DomainEvent` and `IAudited` in the generated order. Use `[HandlerOrder(-1)]` to run a subscriber before subscribers with the default order. Publish the concrete type or a registered union case to select the concrete route.
+Publish a concrete event or a registered union case to select its route. A generic caller can use `Publish<TNotification>(in notification)` with `where TNotification : INotification`. Use the registered event type for `TNotification`.
 
-`Publish(in notification)` invokes synchronous subscribers. A generic caller can use `Publish<TNotification>(in notification)` with `where TNotification : INotification`. Use the registered event type for the type argument. `PublishAsync` includes both synchronous and asynchronous subscribers. The call's strategy overrides the event attribute, which overrides the composition setting.
+Lower `HandlerOrder` values start first. Ties use the fully qualified handler type name. The call's `strategy:` argument overrides `[Notification(Strategy = ...)]`, which overrides `c.PublishStrategy`.
 
-| Strategy | Failure and completion |
+| Strategy | What happens when a subscriber fails |
 | --- | --- |
-| `SequentialStopOnFirstError` | The default. Stop at the first failure. |
-| `SequentialContinueAndAggregate` | Visit every subscriber in order, then report failures in an `AggregateException`. |
-| `ParallelWhenAll` | Start each subscriber before waiting for pending asynchronous operations. Wait for all of them and aggregate failures. Synchronous work still runs on the calling thread. |
+| `SequentialStopOnFirstError` | The default. Stop and propagate the first failure. |
+| `SequentialContinueAndAggregate` | Invoke the remaining subscribers in order and report failures in an `AggregateException`. |
+| `ParallelWhenAll` | Start subscribers in order, await all pending operations and aggregate failures. Synchronous work runs inline. |
 
-```csharp
-await mediator.PublishAsync(new Events(new Placed(42)), token);
-await mediator.PublishAsync(new Shipped(42), token, PublishStrategy.ParallelWhenAll);
-```
-
-Parallel subscribers share the current scope. Choose a sequential strategy if subscribers share a dependency that cannot process overlapping calls. [The notification tests](../tests/Zendiator.V2.Tests/NotificationTests.cs) exercise order, failures, strategy selection and overlapping work.
+Parallel subscribers share the current scope. Choose a sequential strategy when a scoped dependency cannot handle overlapping calls. See the [order, failure and concurrency tests](../tests/Zendiator.V2.Tests/NotificationTests.cs).
 
 ## Test a handler
 
-Add `Zendiator.Testing` to the test project. Use a direct call to `ZendiatorTest.Create<THandler>` with a collection expression for the middleware. Pass constructor dependencies as additional services. The test mediator uses the generated route without building a DI container.
+The [Zendiator.Testing example](../src/Zendiator.Testing/README.md) runs the generated route without building a DI container. Pass middleware as a collection expression to `ZendiatorTest.Create<THandler>`. Use `ZendiatorSpy.Replace` to supply a nested response and `spy.Calls` to inspect order.
 
-```csharp
-var spy = new ZendiatorSpy();
-spy.Replace<Nested, int>((query, token) => new(query.Value * 3));
-var mediator = ZendiatorTest.Create<RootHandler>(middlewares: [new Scale(2)], spy: spy);
-var result = await mediator.SendAsync(new Root(6));
-```
-
-In the [runnable test](../tests/Zendiator.V2.Tests/TestingTests.cs), the handler asks its injected `TestMediator` to send `Nested(7)`. The replacement supplies 21 and the middleware doubles it to 42. The spy records both calls in order. To verify DI lifetimes and disposal, use the real application registration in an integration test.
-
-## Inspect and observe the result
-
-Enable the [execution plan](diagnostics/configuration.md#execution-plan) to review registration order and inferred lifetimes in `obj/ZendiatorPlan.md`. The generator emits one `ZEN2100` diagnostic per route.
-
-Call `c.UseOpenTelemetry()` and subscribe to the activity source and meter named `Zendiator`. The activity listener enables all instrumentation. A route named `CreateOrder` records `Zendiator.CreateOrder`, a duration in seconds in `zendiator.request.duration`, and a debug log when an `ILoggerFactory` is available. The [API sample](../samples/Zendiator.Sample.Api/Program.cs) attaches listeners and checks the counts.
+Use an application scope to test DI resolution and disposal. Inspect the [execution plan](diagnostics/configuration.md#execution-plan) for route order or [enable telemetry](aspnetcore.md#collect-traces-metrics-and-logs) to observe a running service.

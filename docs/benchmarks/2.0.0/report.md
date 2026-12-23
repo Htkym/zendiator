@@ -1,10 +1,14 @@
-# Zendiator 2.0.0 measurements
+# Zendiator 2.0.0 timing, allocation and code generation results
 
 [Comparison tables](../../../benchmarks/README.md) · [日本語の比較表](../../../benchmarks/README.ja.md) · [Six observations per library and workload](comparison.json) · [Probe observations](probes.csv) · [Allocation checks](allocations.csv)
 
 ## Scope
 
-The source commit for the comparison and the probes is `a5a86f0211db77f995681546ef5f4a0c1cbab2d5`. The probe ran on Windows 11 x64 on an Intel Core Ultra 7 258V with the .NET 11.0.101 SDK, .NET 11.0.1 runtime and Release optimization. We restricted the process to logical CPUs 0–3, the performance cores of this machine. The peer comparison also covers .NET 10.0.16 with SDK 11.0.100.
+The primary comparison covers 14 workloads and six libraries on two runtimes. Immediate.Handlers has no matching notification workload. Each runtime has 83 library/workload pairs and six observations per pair, for 996 timed processes across both runtimes.
+
+The [measured source](https://github.com/Htkym/zendiator/commit/a5a86f0211db77f995681546ef5f4a0c1cbab2d5) identifies the exact revision for the tables and probes. The [comparison data](comparison.json) records the source and benchmark trees, runtime versions, build hashes and unrounded observations.
+
+The probes used Windows 11 x64, Intel Core Ultra 7 258V, SDK 11.0.101, .NET 11.0.1 and Release optimization. We restricted the process to logical CPUs 0–3, the performance cores of this machine. The peer comparison also covers .NET 10.0.16 with SDK 11.0.100.
 
 The 1.1.0 column combines the [earlier published results](../1.1.0/comparison.json) with the additional measurements that set the design targets. The 2.0.0 numbers are new observations. Runtime versions, scheduling, implementations and measurement methods differ across releases. Compare libraries within the same run.
 
@@ -12,8 +16,8 @@ The 1.1.0 column combines the [earlier published results](../1.1.0/comparison.js
 
 | Operation | 1.1.0 reference | Target | 2.0.0 observation |
 | --- | ---: | ---: | ---: |
-| Send, 0 stages | 1.35 ns | ≤ 1.35 ns and 0 B | 0.88 ns, 0 B |
-| Send, 5 synchronous stages | 5.58 ns | ≤ 5.00 ns and 0 B | 3.30 ns, 0 B |
+| SendAsync, 0 stages | 1.35 ns | ≤ 1.35 ns and 0 B | 0.88 ns, 0 B |
+| SendAsync, 5 synchronous stages | 5.58 ns | ≤ 5.00 ns and 0 B | 3.30 ns, 0 B |
 | Five wrappers, handler suspends | 21,573 ns | ≤ 2,200 ns and 0 B from the pipeline | 301.58 ns, 0 B in the controlled run |
 | Five hook pairs, handler suspends | 2,348 ns | ≤ 1,800 ns and 0 B from the pipeline | 392.54 ns, 0 B in the controlled run |
 | Stream, full and early exit with two tokens | 168–1,578 B | 0 B in steady state | 0 B across 10,000 enumerations of each case |
@@ -27,7 +31,9 @@ The 1.1.0 column combines the [earlier published results](../1.1.0/comparison.js
 | Disabled telemetry | — | ≤ 0.3 ns additional time and 0 B | 0.109 ns median paired difference, 0 B |
 | Closed generic middleware on a value request | Runtime restriction | Native AOT support, 0 B on the typed path | Closed by the generator, 0 B over 10,000 calls |
 
-The first two rows use .NET 11 BenchmarkDotNet means. On .NET 10.0.16 those same operations averaged 1.3486 ns and 4.4094 ns, both at 0 B. The zero-stage estimate is close to its target and varies from process to process. The other latency values use the [v2 probes](../../../benchmarks/Zendiator.V2Benchmarks/Program.cs). Four warmup rounds precede eight measured rounds. The table shows mean elapsed time per operation except where the paired median is explicitly indicated. Each round checks the result of the computation. Allocation checks run separately.
+The first two rows use BenchmarkDotNet means for synchronously completing calls on .NET 11.0.1. On .NET 10.0.16 those operations averaged 1.3486 ns and 4.4094 ns, both at 0 B. The zero-stage estimate is close to its target and varies from process to process.
+
+The other latency values use the [V2 probes](../../../benchmarks/Zendiator.V2Benchmarks/Program.cs). Four warmup rounds precede eight measured rounds. The table shows mean elapsed time per operation except where the paired median is explicitly indicated. Each round checks the result. [Allocation checks](allocations.csv) run separately.
 
 ## Library comparison
 
@@ -79,4 +85,6 @@ For generic middleware the generator registers each matching closed type once an
 
 The source comparison counts tracked C# files below `src/Zendiator.SourceGenerator` at 1.1.0 and at the measured commit, excluding build products and normalizing line endings to LF. The four contracts are `IMiddleware`, `ISyncMiddleware`, `IContinuation` and `ISyncContinuation`.
 
-Use the [host-native verification script](../../../scripts/Test-V2Native.ps1) to check the package-based API on a target machine. It builds and runs an executable, checks metadata-driven outbox replay, HTTP responses, telemetry and repeated generation, then reports a 1,000-request loopback measurement. [Deployment requirements](../../release/known-limitations.md#deployment-evidence)
+## Native AOT application checks
+
+The [host-native verification script](../../../scripts/Test-V2Native.ps1) runs the package-based [order API](../../aspnetcore.md). It checks outbox replay, HTTP responses, telemetry and repeated generation. Its final 1,000-request loop includes HTTP transport and client work. Keep that measurement separate from the dispatch timings. See [platform requirements and commands](../../release/known-limitations.md#native-aot).

@@ -1,15 +1,39 @@
-# ストリームの列挙
+# Zendiator 2.0 でストリームを読み取る
 
-[English](streaming.md) · [実行できるサンプル](../samples/Zendiator.Sample.GettingStarted/Program.cs)
+[English](streaming.md) · [プロジェクトの作成](getting-started.ja.md) · [要素の選別と変換の例](../samples/Zendiator.Sample.GettingStarted/Program.cs)
 
-リクエストに `IStreamRequest<TItem>`、ハンドラーに `IStreamHandler<TRequest,TItem>` を実装して `[Handler]` を付けます。名前付き構成でも、ミドルウェアがなければハンドラーの登録だけで使えます。
+## 先頭の 4 件を読み取る
+
+メッセージに `IStreamRequest<TItem>`、データを返すハンドラーに `IStreamHandler<TRequest, TItem>` を実装します。[入門ガイド](getting-started.ja.md)と同じパッケージを追加し、`Program.cs` を次のコードに置き換えます。16 件のストリームから 0 ～ 3 を表示したところで列挙を終了します。
 
 ```csharp
+using System.Runtime.CompilerServices;
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+
+var services = new ServiceCollection();
+services.AddZendiator();
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+using var request = new CancellationTokenSource();
+using var reader = new CancellationTokenSource();
+
+await foreach (var item in mediator.StreamAsync(new ReadNumbers(16), request.Token)
+    .WithCancellation(reader.Token).ConfigureAwait(false))
+{
+    Console.WriteLine(item);
+    if (item == 3)
+        break;
+}
+
+public readonly record struct ReadNumbers(int Count) : IStreamRequest<int>;
+
 [Handler]
 public sealed class ReadNumbersHandler : IStreamHandler<ReadNumbers, int>
 {
     public async IAsyncEnumerable<int> Handle(ReadNumbers request,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
+        [EnumeratorCancellation] CancellationToken token)
     {
         for (int i = 0; i < request.Count; i++)
         {
@@ -19,34 +43,34 @@ public sealed class ReadNumbersHandler : IStreamHandler<ReadNumbers, int>
         }
     }
 }
-
-public readonly record struct ReadNumbers(int Count) : IStreamRequest<int>;
 ```
 
-`StreamAsync` の戻り値は構造体です。型を保ったまま列挙するとボックス化を避けられます。
+具象型のリクエストを `StreamAsync` に渡すと、`PooledStream<TRequest, TItem>` という構造体が返ります。その型のまま `await foreach`、`WithCancellation`、`ConfigureAwait` を使うと、ボックス化を避けられます。[Union を受け取るメソッド](unions.ja.md)の戻り値は `IAsyncEnumerable<TItem>` です。
 
-```csharp
-await foreach (var item in mediator.StreamAsync(new ReadNumbers(16), requestToken)
-    .WithCancellation(readerToken).ConfigureAwait(false))
-{
-    if (item == 3)
-        break;
-}
-```
+## キャンセルと破棄
 
-列挙ごとに専用のカーソルを借り、最初の読み取りで上流のリソースを取得します。列挙が終わると、生成したカーソルの型ごとに 1 個までプールに戻します。
+| 操作 | 処理の内容と注意点 |
+| --- | --- |
+| `StreamAsync` | リクエストとトークンを保持します。参照型のリクエストに `null` を渡すと、この時点で例外が発生します。 |
+| `GetAsyncEnumerator` | 列挙ごとに専用のカーソルを借ります。列挙子をコピーすると同じカーソルを参照します。 |
+| 最初の `MoveNextAsync` | トークンを組み合わせ、キャンセルを確認してからデータの取得を開始します。 |
+| 次の読み取り | 前の読み取りの完了を一度だけ待ちます。`MoveNextAsync` が `true` を返した場合だけ `Current` を読めます。読み取りを同時に開始すると失敗します。 |
+| `DisposeAsync` | データの取得元を閉じ、開始済みのミドルウェアの終了処理を呼びます。破棄の完了まで DI スコープを維持してください。 |
 
-## 所有権とキャンセル
+リクエストと列挙のどちらのトークンでも処理をキャンセルできます。キャンセル可能なトークンが 2 つあり、両者が異なる場合は、再利用可能なトークンソースに両方を登録します。列挙中に受け取ったトークンは、列挙が終わった後まで保持しないでください。
 
-- 列挙と破棄が終わるまで DI スコープを維持します。`await foreach` は途中で抜けたり例外が発生したりした場合も列挙子を破棄します。
-- 各 MoveNextAsync の完了を一度だけ待ってから、Current の参照、次の読み取り、破棄に進みます。手動で列挙子を取得する場合は finally で DisposeAsync の完了を待ちます。列挙子をコピーしても同じカーソルを参照します。
-- API に渡したトークンと列挙時のトークンはどちらも有効です。両方がキャンセル可能で異なる場合、2 個の登録を再利用できるトークンソースに接続します。列挙終了後は、列挙中に受け取ったトークンやカーソルを保持しないでください。
-- 全件読み取りでも途中終了でも、先に上流を閉じ、次にミドルウェアを逆順で終了します。各段の変換処理と終了処理は、その段が次に渡したリクエストを受け取ります。After で例外が発生したときも、同じ段の OnError と Finally が動きます。Before が取得した破棄可能な状態は Finally の後に破棄します。終了処理で発生した例外が元の例外に代わって呼び出し側に届く場合があります。
+`await foreach` は全件を読み終えた場合のほか、`break` や例外で抜けた場合にも列挙子を破棄します。手動で列挙する場合は、実行中の読み取りが完了してから `finally` で `DisposeAsync` の完了を待ちます。
 
-## 要素を変換する
+## 要素を選別して変換する
 
-`Accept(request, item)` で要素を選別し、`Map(request, item)` で変換します。非同期版は ValueTask を返せます。各要素は内側のミドルウェアから順に処理されます。[ComposedApp](../samples/Zendiator.Sample.ComposedApp/) に実装例があります。
+`Accept(request, item)` で残す要素を選び、`Map(request, item)` で変換します。非同期の `AcceptAsync` と `MapAsync` は `ValueTask<T>` を返せます。各要素は内側のミドルウェアから順に処理されます。[GettingStarted](../samples/Zendiator.Sample.GettingStarted/Program.cs) では、1 ～ 6 のうち偶数だけを 10 倍し、40 以下の値を残すため、`20, 40` と表示されます。
 
-ジェネレーターが解析できる単純な for ループや yield は、自動的にプール済みカーソルへ変換します。別アセンブリ内の実装など、解析できない場合は元の列挙子を使うため、確保が発生する場合があります。上流のカーソルを直接制御するには `IStreamSourceHandler<TRequest,TItem,TCursor>` を使います。受け取り側を `IStreamSink<TItem>` で実装した場合は `mediator.StreamSource(request, token).ConsumeAsync(sink)` を呼び、処理を終了したいときに false を返します。
+取得元を閉じた後、ミドルウェアは開始時と逆の順序で終了処理を実行します。各段のコールバックが受け取るのは、その段が次に渡したリクエストです。`After` で失敗しても、その段の `OnError` と `Finally` は動きます。取得した状態は `Finally` の後に破棄されます。後処理で例外が発生すると、その例外が元の例外に代わって呼び出し元に届く場合があります。
 
-[GeneratePooledProducer](pooled-producer.md) は、条件を満たす独自の生成処理を最適化するための任意の属性です。初回実行、同時列挙、キャンセル、インターフェイスへの変換、利用者のコードや上流の処理に起因する確保は別に計測してください。
+取得元のカーソルを直接制御するには `IStreamSourceHandler<TRequest, TItem, TCursor>` を実装し、`OpenAsync` で列挙ごとに独立したカーソルを返します。受け取り側に `IStreamSink<TItem>` を使う場合は `await mediator.StreamSource(request, token).ConsumeAsync(sink)` を呼びます。受け取り側が `false` を返すと正常に終了します。受け取り側の破棄は呼び出し元が担当します。
+
+## メモリの割り当てが発生する場合
+
+ジェネレーターは対応するイテレーターの本体を再利用できるカーソルに変換します。単純な `yield` や末尾の単一の `for` ループなどが対象です。属性を付ける必要はありません。変換できない場合や、別アセンブリの実装でソースを取得できない場合は元の列挙子を使います。
+
+プールに保持する未使用のカーソルは、生成した型ごとに 1 個です。初回実行、同時列挙、キャンセル、インターフェイスへの変換、元の列挙子や利用者の処理でメモリの割り当てが発生する場合があります。[測定結果](benchmarks/2.0.0/report.md#how-to-interpret-zero-allocation)では単一スレッドとスレッドプールを分けて示しています。独自のカーソルで非公開の非同期メソッドを使う場合は [GeneratePooledProducer](pooled-producer.md) を参照してください。

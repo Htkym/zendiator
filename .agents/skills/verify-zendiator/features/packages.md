@@ -1,6 +1,6 @@
-# Packages and deployment
+# Zendiator 2.0 packages and deployment
 
-Use the five archives and matching manifest produced by [Verify-ReleasePackages](../../../../scripts/Verify-ReleasePackages.ps1). [Install](../../../../README.md#install) identifies which packages an application needs. Only product packages may resolve from the local feed.
+Use the five NuGet packages, two symbol archives and matching manifest checked by [Verify-ReleasePackages](../../../../scripts/Verify-ReleasePackages.ps1). The release check compares each packaged README with `src/<package ID>/README.md`. Use the [package list](../../../../README.md#nuget-packages) to select the consumer. Only product packages may resolve from the local feed.
 
 Run `& $skill -Mode Drive @inputs @run -Cases packages -NativeAot`.
 

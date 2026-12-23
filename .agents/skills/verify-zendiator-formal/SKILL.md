@@ -9,7 +9,7 @@ Run after changes to `Discovery`, `UnionDiscovery`, `Fusion`, dispatch, the pool
 
 ## Registration and forwarding
 
-`Probe.cs` compiles a real C# 15 consumer for every nonempty prefix of up to four calls. The actions declare Left, declare Right or scan the assembly. The old v1 snapshot and fingerprint operations disappeared in v2. Inspect the sorted set of public typed overloads on the generated interface instead. An explicitly registered handler always supplies routes A and B. Only a scan can add route C. A duplicate union must report ZEN2000 and suppress the invalid composition. A repeated scan is idempotent.
+`Probe.cs` compiles a C# 15 consumer for every nonempty prefix of up to four calls. The actions declare Left, declare Right or scan the assembly. Inspect the sorted set of public typed overloads on the generated Zendiator 2.0 interface. An explicitly registered handler always supplies routes A and B. Only a scan can add route C. A duplicate union must report ZEN2000 and suppress the invalid composition. A repeated scan is idempotent.
 
 ```mermaid
 stateDiagram-v2

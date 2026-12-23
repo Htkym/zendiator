@@ -1,34 +1,59 @@
-# MediatR から機能単位で移行する
+# MediatR のリクエストを Zendiator 2.0 に移行する
 
-[English](migrating-from-mediatr.md) · [最初のリクエスト](getting-started.ja.md)
+[English](migrating-from-mediatr.md) · [インストール](getting-started.ja.md) · [Zendiator 1.x からの更新](upgrading.ja.md)
 
-まずリクエストとハンドラーを一組選びます。移行中は同じホストに両ライブラリを登録できます。型名が重複する箇所には名前空間を付け、リクエストごとに呼び出し先を一つに決めて二重実行を防ぎます。
+リクエストとハンドラーを 1 組ずつ移行します。移行中は同じホストに両方のライブラリを登録できます。型名が重なる場合は `MediatR.IRequest<T>`、`Zendiator.IRequest<T>` のように名前空間を指定します。書き込みやイベントが重複しないように、操作ごとに呼び出し先を 1 つに絞ってください。
 
-| 用途 | Zendiator 2.0 |
-| --- | --- |
-| 応答があるリクエスト | `IRequest<T>`、`IRequestHandler<TRequest,T>`、`SendAsync` |
-| 応答がないコマンド | `IRequest`、`IRequestHandler<TRequest>`、`SendAsync` |
-| 同期計算 | `ISyncRequest<T>`、`ISyncRequestHandler<TRequest,T>`、`Send` |
-| 複数の結果 | `IMultiRequest<T>` と `SendAllAsync`、または同期版 |
-| 通知 | `INotification` と `INotificationHandler<T>` または `ISyncNotificationHandler<T>` |
-| 非同期ストリーム | `IStreamRequest<T>`、`IStreamHandler<TRequest,T>`、`StreamAsync` |
-| 検証、計測、リソース管理 | `[Middleware]` のコールバック |
-| 再試行、代替値、キャッシュ | 構造体の継続を受け取る `IMiddleware<TRequest,TResponse>` |
-| 実行時に型が判明するリクエスト | 登録済みの具象型を扱う `SendObjectAsync` または `TrySendAsync` |
+## クエリを移行する
 
-ハンドラーに `[Handler]` を付け、HandleAsync で ValueTask を返します。キャンセルトークンは後続の処理に渡します。ハンドラーのアセンブリを登録し、ほかのリクエスト用サービスと同じスコープで生成されたインターフェイスを解決します。
+`ISender.Send(query, token)` を、生成されたインターフェイスの `IZendiator.SendAsync(query, token)` に置き換えます。呼び出し側ではリクエストの具象型を使います。ハンドラーの `Task<T> Handle` は `ValueTask<T> HandleAsync` に変更し、後続の呼び出しにもキャンセルトークンを渡します。
+
+[コンソールアプリ](getting-started.ja.md)で次のコードを実行すると `42` と表示されます。この例では移行する機能のハンドラーだけを指定しています。
 
 ```csharp
-services.AddZendiator<Orders>(c =>
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+
+var services = new ServiceCollection();
+services.AddZendiator(c => c.AddHandler<CalculateTotal>());
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+await using var scope = provider.CreateAsyncScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+Console.WriteLine(await mediator.SendAsync(new LineTotal(6, 7)));
+
+public sealed record LineTotal(int Count, int Price) : IQuery<int>;
+
+[Handler]
+public sealed class CalculateTotal : IQueryHandler<LineTotal, int>
 {
-    c.ScanHandlers<CreateOrderHandler>();
-    c.AddOpenMiddleware(typeof(Validate<,>));
-    c.PublishStrategy = PublishStrategy.SequentialContinueAndAggregate;
-});
+    public ValueTask<int> HandleAsync(LineTotal query, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return new(query.Count * query.Price);
+    }
+}
 ```
 
-再試行では 1 回の呼び出しにつき ValueTask を一度だけ待ちます。書き込みを再試行する前に、重複実行しても結果が変わらないか確認します。例外を観測するには OnError を、代替値を返すには次段の実行を制御できるミドルウェアを使います。[ComposedApp](../samples/Zendiator.Sample.ComposedApp/) に再試行とキャッシュの例があります。
+複数の機能をまとめて移す場合は、`c.AddHandler<CalculateTotal>()` を `c.ScanHandlers<CalculateTotal>()` に置き換えてアセンブリ全体を対象にします。メディエーターはリクエストで使うほかのサービスと同じスコープから取得してください。
 
-通知では購読者の実行順と失敗時の扱いを確認してください。既定では最初の失敗で中断します。ParallelWhenAll は、共有するスコープ付きサービスを並行して使える場合に選びます。基底型やインターフェイスの購読者にも通知が届きます。直接の購読者がなく、走査対象外の型は `c.AddNotification<T>()` で登録します。
+## 用途に合わせて型とメソッドを置き換える
 
-キューからの再送では、受け入れるリクエスト型を明示します。[Sample.Api](../samples/Zendiator.Sample.Api/Program.cs) では Outbox の契約、JSON コンテキスト、生成された型情報の設定と Native AOT での再送を確認できます。
+| MediatR での呼び出しや型 | Zendiator 2.0 での対応 |
+| --- | --- |
+| `IRequest<T>` と `IRequestHandler<TRequest, T>` | Zendiator の同名の型か `IQuery<T>` と `IQueryHandler<TQuery, T>` を使い、ハンドラーに `[Handler]` を付ける |
+| `IRequest` と `IRequestHandler<TRequest>` | 同名の型を使い、結果を返さない `ValueTask` に変更する |
+| `IPublisher.Publish` | `PublishAsync` と `INotificationHandler<T>` または `ISyncNotificationHandler<T>` |
+| `ISender.CreateStream` | `StreamAsync`、`IStreamRequest<T>`、`IStreamHandler<TRequest, T>` |
+| `IPipelineBehavior<TRequest, TResponse>` | [各段のコールバックや後続処理を呼び出すミドルウェア](pipelines.ja.md) |
+| `ISender.Send(object, token)` | 登録済みのリクエスト型に限って [`SendObjectAsync` または `TrySendAsync`](aspnetcore.ja.md) を使う |
+
+同期計算には `ISyncRequest<T>` と `Send`、順序のある複数の応答には `IMultiRequest<T>` と `SendAllAsync` を使います。[戻り値の一覧](dispatch.ja.md)で各メソッドの型を確認できます。
+
+## 呼び出し先を切り替える前に確認する
+
+- 移行前後の結果、エラー、キャンセル時の動作を比較します。`ValueTask` の完了は一度だけ待ちます。呼び出しと `await` を同じ `try` ブロック内に置いてください。
+- 入力の検証は `Before`、結果の変更は `After`、後処理は `Finally` で行います。`OnError` では例外を受け取ります。代替値の返却や再試行には、後続処理の呼び出しを制御するミドルウェアを使います。再試行は、同じ操作を繰り返しても書き込みなどの効果が重複しない処理に限ってください。
+- [購読者の順序と失敗時の動作](pipelines.ja.md)を確認します。既定では最初の失敗で中断します。基底型とインターフェイスの購読者にも通知が届きます。並行実行する購読者は同じスコープを共有します。
+- [ストリーム](streaming.ja.md)ではスコープを維持したまま途中終了とキャンセルを試します。[Outbox](aspnetcore.ja.md) を使っている場合は切り替え前に保存したデータを読み戻してテストします。
+
+[コード修正パッケージ](../src/Zendiator.CodeFixes/README.md)が扱うのは Zendiator の診断です。MediatR の登録やパイプラインの処理は手作業で移行してください。

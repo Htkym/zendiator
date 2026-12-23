@@ -1,14 +1,20 @@
-# Pool asynchronous operations in a custom producer
+# Pool a custom producer operation in Zendiator 2.0
 
-A custom cursor whose `MoveNextAsync` suspends can opt into .NET's pooling async `ValueTask` builder for a private helper method. The pooled object belongs to the asynchronous operation. Each enumeration still needs its own cursor. Ordinary `async IAsyncEnumerable<T>` handlers can use the [Stream API](streaming.md) directly.
+[Stream ownership](streaming.md) · [Generator diagnostics](diagnostics/configuration.md#opt-in-pooled-producers)
 
-This feature is experimental. Its accepted method bodies and diagnostics may change within 2.x.
+`[GeneratePooledProducer]` lets explicit calls to a private `async ValueTask<bool>` helper reuse the operation's state machine. Use it when a custom cursor suspends inside `MoveNextAsync`. An ordinary `async IAsyncEnumerable<T>` handler already qualifies for [automatic conversion](streaming.md#when-streams-allocate) when its body is supported.
 
-## Mark a producer method
+This feature is experimental. The accepted method bodies and diagnostics can change within 2.x.
 
-The following class shows a producer with a single item. C# 14 and the `Zendiator` package supply the interceptor support for explicit calls to the marked method.
+## Try the helper
+
+Add `Zendiator` 2.0.0 to a .NET 10 console project with C# 14 or later. This example prints `True` and then `False`. Each call suspends before it checks whether an item remains.
 
 ```csharp
+var producer = new SingleItemProducer(CancellationToken.None);
+Console.WriteLine(await producer.MoveNextAsync());
+Console.WriteLine(await producer.MoveNextAsync());
+
 public sealed partial class SingleItemProducer(CancellationToken token)
 {
     private bool _available = true;
@@ -33,10 +39,12 @@ public sealed partial class SingleItemProducer(CancellationToken token)
 }
 ```
 
-Await each returned `ValueTask<bool>` exactly once. Only explicit, supported calls to the helper use pooling. Reflection invokes the original method, and the compiler's implicit calls for `await foreach` continue to use the ordinary iterator implementation.
+Await each operation exactly once. The attribute affects supported direct calls to the helper. Reflection still invokes the original method. The compiler's implicit `await foreach` calls keep their normal behavior. Each enumeration needs its own cursor.
 
-## Supported declarations and calls
+## Resolve a rejected producer
 
-Place a private, parameterless, instance `async ValueTask<bool>` method in a top-level, non-generic partial class. Its body may use supported token checks, await expressions, return statements and try/catch cleanup. A primary-constructor argument such as `token` is supported when it binds to the same value in the pooled method.
+- For `ZEN0040`, use a private, parameterless instance method in a top-level, non-generic partial class. Use supported token checks, await expressions, returns and cleanup blocks.
+- For `ZEN0041`, inspect each call site. Avoid recursive calls and passing the method as a delegate.
+- For `ZEN0042`, check generated helper names, framework support and binding. A primary-constructor parameter must bind to the same value in the generated code.
 
-Local declarations, local functions, lambdas, generic or virtual methods, dynamic operations, recursive calls and escaping the method as a delegate can prevent pooling. A build error identifies the unsupported declaration, call or binding. Keep the namespace `Zendiator.Generated.Interceptors` in `InterceptorsNamespaces` if your project overrides the package's build settings. [ZEN0040–ZEN0042 diagnostics](diagnostics/configuration.md#opt-in-pooled-producers)
+Local declarations, local functions, lambdas, dynamic operations and generic or virtual methods can prevent pooling. Keep `Zendiator.Generated.Interceptors` in `InterceptorsNamespaces` if your project overrides that setting. Remove the opt-in attribute to keep the original helper when the generator rejects it.

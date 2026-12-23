@@ -1,21 +1,46 @@
-# Registration and generated diagnostics
+# Zendiator 2.0 compiler diagnostics and execution plans
 
-The generator reads direct `services.AddZendiator(...)` or `services.AddZendiator<TModule>(...)` calls. Keep registrations inside the lambda, with one unconditional call or assignment per statement. Both forms use the same pipeline. The package enables the `Zendiator.Generated.Interceptors` namespace. Preserve it if you supply your own InterceptorsNamespaces property.
+[Registration](../dispatch.md) · [Code fixes](../../src/Zendiator.CodeFixes/README.md) · [Upgrade from 1.x](../upgrading.md)
 
-| ID | Meaning | Next step |
+The `Zendiator` package provides the source generator and diagnostics. Install `Zendiator.CodeFixes` with `PrivateAssets="all"` for the optional editor actions. A project with warnings as errors can also fail on `ZEN2002`.
+
+| Diagnostic | Severity | Problem or output |
 | --- | --- | --- |
-| [ZEN0035](ZEN0035.md) | An explicitly selected handler lacks its attribute. | Add `[Handler]` or apply the code action. |
-| ZEN2000 | The generator cannot compose the requested routes. | Check the indicated call, duplicate handlers, middleware method shape and generic constraints. Give each named composition a consistent configuration. |
-| ZEN2001 | The generated mediator has no typed route for this call. | Check the selected module and contracts. Add a handler or use the skeleton action, implement the method and register it. |
-| ZEN2002 | An obsolete import or a supported v1 middleware contract can be migrated. | Review the edit or use Fix All for the solution. Rebuild and check the [migration guide](../upgrading.md). |
-| ZEN2010 | A middleware short-circuits with a case missing from the response union. | Add the exact case to the union, narrow the predicate or change the returned type. |
-| ZEN2100 | An informational diagnostic describes a generated route and its stages. | Inspect the plan to confirm order and lifetime. |
+| [ZEN0035](ZEN0035.md) | Error | An explicitly selected handler needs `[Handler]`. |
+| [ZEN0040–ZEN0042](#opt-in-pooled-producers) | Error | A producer declaration, interception or generated binding is invalid. |
+| [ZEN2000](#zen2000) | Error | The generator cannot build the selected routes. |
+| [ZEN2001](#zen2001) | Error | The generated mediator has no matching typed overload. |
+| [ZEN2002](#zen2002) | Warning | A Zendiator 1.x import or middleware declaration has a migration action. |
+| [ZEN2010](#zen2010) | Error | The response cannot represent a validation failure. |
+| [ZEN2100](#execution-plan) | Info | The execution plan describes a generated route. |
 
-Install `Zendiator.CodeFixes` as a private development dependency for the code actions. The compiler diagnostics come with the generator.
+## ZEN2000
+
+Read the message at the reported registration. Check the following conditions.
+
+- Call `services.AddZendiator(...)` or `services.AddZendiator<TModule>(...)` directly. Use a lambda with unconditional registration calls and property assignments. A method group or a run-time branch cannot describe a new route.
+- Give each composition a distinct generated namespace. Repeat the same handler and middleware selections at each registration for a given composition.
+- Choose one handler for a single-result message. For multiple results, use `IMultiRequest<T>` or `ISyncMultiRequest<T>`.
+- Give each generated service an accessible public constructor. Match middleware parameters to the request, result, state, configuration, error or token. Verify generic constraints and callback return types.
+- Check that [union inputs](../unions.md) are disjoint and compatible. Use unique JSON discriminators and POST paths.
+
+## ZEN2001
+
+The analyzer found a call on a generated mediator with a concrete message but no corresponding typed route. Check the chosen `IZendiator`, the message contract and the handler assembly. An explicit selection suppresses the implicit scan of the calling assembly.
+
+If the editor offers **Register …**, review the existing handler and the registration change. **Generate handler for …** creates a skeleton. Replace `NotImplementedException` with the intended behavior. For ambiguous choices, select the handler manually with `AddHandler<T>()`.
+
+## ZEN2002
+
+Review **Migrate to Zendiator v2** before applying **Fix All**. Replace `using Zendiator.DependencyInjection;` with `using Zendiator;`. Register the converted middleware and check its order. The [upgrade guide](../upgrading.md) covers custom stream wrappers and session factories.
+
+## ZEN2010
+
+A validation stage returned an error that the response union cannot hold. For example, if `Before` returns `ValidationFailed?`, include `ValidationFailed` in the result union. Alternatively, narrow the middleware predicate so it runs only on compatible requests. A stream has no response union for an early validation result. See the [working C# 15 example](../unions.md).
 
 ## Execution plan
 
-Add `[ZendiatorComposition(EmitExecutionPlan = true)]` to a marker or enable the property in the registration project.
+To inspect one named composition, put `[ZendiatorComposition(EmitExecutionPlan = true)]` on its marker. To inspect all compositions, add this property to the project that calls `AddZendiator`.
 
 ```xml
 <PropertyGroup>
@@ -23,16 +48,22 @@ Add `[ZendiatorComposition(EmitExecutionPlan = true)]` to a marker or enable the
 </PropertyGroup>
 ```
 
-A package build writes `obj/ZendiatorPlan.md` with a route table and Mermaid flowchart. A marker selects one composition. The property applies to all compositions. Lifetime labels describe the generator's choices. Explicit DI registrations can override them.
+Run `dotnet build` with the package installed. Open `obj/ZendiatorPlan.md` under the project directory, or check your custom `BaseIntermediateOutputPath`. The plan contains a table and a Mermaid flowchart. The [first application](../getting-started.md) produces this row before the switch to a named registration.
 
-For full generated C# inspection, set `EmitCompilerGeneratedFiles` to true and use a dedicated `CompilerGeneratedFilesOutputPath`. Generated sources in that directory must stay out of the project's compile glob. Clean the directory after changing the output path.
+| Route | Dispatch order |
+| --- | --- |
+| SendAsync Greet | TrimName (stateless singleton) → Greeting (stateless singleton) |
+
+`ZEN2100` reports each route. The lifetime labels are the generator's choices. Existing DI registrations can override them. For the corresponding C# files, enable `EmitCompilerGeneratedFiles` and use a dedicated `CompilerGeneratedFilesOutputPath`. Remove stale generated files from any previous output path that the project still compiles.
+
+If startup reports `Call AddZendiator directly with Zendiator source generation enabled.`, verify the `Zendiator` package reference in the calling project. Keep `Zendiator.Generated.Interceptors` in `InterceptorsNamespaces` if you override the package property.
 
 ## Opt-in pooled producers
 
-| ID | Check |
+| Diagnostic | What to check |
 | --- | --- |
-| ZEN0040 | Use a supported producer declaration and return type. |
-| ZEN0041 | Check the supported method body and direct call sites. |
-| ZEN0042 | Check framework support, generated helper names and binding. |
+| `ZEN0040` | Producer declaration, return type and supported method body |
+| `ZEN0041` | Every explicit call site and any references that escape as a delegate |
+| `ZEN0042` | Framework support, generated name collisions and binding in the partial class |
 
-See the [producer guide](../pooled-producer.md) before changing the declaration or removing the attribute. The automatic iterator optimization has a separate fallback to the original enumerator.
+The [producer guide](../pooled-producer.md) shows the opt-in helper. Ordinary [async iterators](../streaming.md#when-streams-allocate) fall back to their original enumerator when automatic conversion is unavailable.

@@ -1,22 +1,38 @@
-# Request and response unions
+# Zendiator 2.0 request and response unions
 
-This file-based .NET 11 app uses C# 15 unions with Zendiator 2.0.0. It sends two request types through one `SendAsync` overload. Both handlers return a `RegistrationOutcome`.
+[All samples](../README.md) · [Union guide](../../docs/unions.md) · [日本語](../../docs/unions.ja.md)
 
-- `ScanHandlers<App>()` discovers the two `[Handler]` classes. `RequestUnion<RegistrationRequest>()` groups their request types.
-- `TrimImportedName` normalizes imported names. `RequireName` checks both request types through their shared `IRegistration` contract.
-- For a blank name, the generated pipeline returns a `ValidationError` before calling the handler. For a valid name, the handler creates a `HouseholdId`.
+[Program.cs](Program.cs) is a file-based .NET 11 app. It references `Zendiator` 2.0.0 and uses C# 15 unions to send a registration or import through the same `SendAsync` overload.
 
-The request cases must be disjoint and share a return type. Sending an empty request union throws `ArgumentException`.
+## Run the sample
 
-## Run the example
+With the .NET 11 SDK and the packages on your configured feed, run `dotnet run Program.cs` from this directory.
 
-With the .NET 11 SDK and both packages available on your feed, run `dotnet run Program.cs` from this directory. Expect one generated household ID and two `Name must not be empty.` validation results.
-
-To try a local build, create a `NuGet.Config` that maps `Zendiator` and `Zendiator.Abstractions` to your local NuGet feed. Restore into a fresh packages directory and reuse it through the build and run.
+To use the [local feed setup](../README.md#restore-from-a-local-feed), run these commands from the repository root in the same PowerShell session. The configuration path must be absolute.
 
 ```powershell
-$env:NUGET_PACKAGES = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
-dotnet restore Program.cs --configfile ./NuGet.Config
-dotnet build Program.cs -c Release --no-restore
-dotnet run Program.cs -c Release --no-build
+$example = 'samples/Zendiator.Sample.RequestUnions/Program.cs'
+dotnet restore $example --configfile $config
+dotnet build $example -c Release --no-restore
+dotnet run $example -c Release --no-build
 ```
+
+Expect three lines. The household ID changes on each run.
+
+```text
+Registered household <guid>
+Name: Name must not be empty.
+Name: Name must not be empty.
+```
+
+## Follow the three requests
+
+`ScanHandlers<App>()` finds both handler classes. `RequestUnion<RegistrationRequest>()` adds an overload for the two disjoint request types. Each route returns `RegistrationOutcome`.
+
+| Input | Route and result |
+| --- | --- |
+| `RegisterHousehold("Ada")` | `RequireName` accepts the name. The handler creates a `HouseholdId`. |
+| `RegisterHousehold("   ")` | `RequireName` returns `ValidationError` before the handler runs. |
+| `ImportHousehold(" ")` | `TrimImportedName` removes whitespace. `RequireName` rejects the empty string. |
+
+To exercise the second success path, change the import input to `" Ada "`. The import handler receives `"Ada"`. Passing an uninitialized request union throws `ArgumentException` before any stage runs.

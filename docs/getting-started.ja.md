@@ -1,17 +1,23 @@
-# リクエストを送る
+# Zendiator 2.0 でリクエストを処理する
 
-[English](getting-started.md) · [実行できるサンプル](../samples/Zendiator.Sample.GettingStarted/)
+[English](getting-started.md) · [サンプル一覧](../samples/README.md) · [1.x からの更新](upgrading.ja.md)
 
-通常のリクエストには .NET 10 と C# 14 以降を使います。C# の `union` を使う場合は .NET 11 と C# 15 を選んでください。
+名前を受け取ってあいさつを返すコンソールアプリを作ります。ハンドラーに名前を渡す前に、ミドルウェアで名前の前後の空白を取り除きます。.NET 10 と C# 14 以降を使ってください。
+
+## プロジェクトを作る
 
 ```sh
-dotnet new console -n Orders -f net10.0
-cd Orders
+dotnet new console -n Greetings -f net10.0
+cd Greetings
 dotnet add package Zendiator --version 2.0.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
-Program.cs を次の内容に置き換えます。
+`Zendiator` を追加すると、ソースジェネレーター、ランタイム、リクエストなどの型定義が使えます。最後のコマンドで DI コンテナーを追加します。ASP.NET Core には DI コンテナーが含まれています。
+
+## ハンドラーとミドルウェアを書く
+
+`Program.cs` を次のコードに置き換えます。
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -41,38 +47,35 @@ public sealed class TrimName
 }
 ```
 
-`dotnet run` を実行すると `Hello, Ada!` と表示されます。ジェネレーターが同じアセンブリ内の Greeting を見つけ、Greet に指定した TrimName をハンドラーより先に呼び出します。
+`Greetings` ディレクトリで `dotnet run` を実行すると、`Hello, Ada!` と表示されます。入力した名前の前後には空白が 1 つずつあります。`TrimName.Before` は空白を取り除いた名前でリクエストを作り直し、生成されたコードがそれを `Greeting.HandleAsync` に渡します。
 
-## 登録の範囲を選ぶ
+`AddZendiator()` を呼ぶと、ジェネレーターが同じアセンブリから `[Handler]` を探し、`Zendiator.IZendiator` に `SendAsync(Greet)` を生成します。`[UseMiddleware<TrimName>]` を付けた `Greet` だけに `TrimName` が適用されます。
 
-既定のインターフェイスは `Zendiator.IZendiator` です。構成を分けたい場合はマーカー型を指定します。たとえば Orders 名前空間の Billing を指定すると、`Orders.Generated.Billing.IZendiator` が生成されます。複数の構成を同じファイルで使うときは、インターフェイスに別名を付けると区別できます。
+## モジュールで使うハンドラーを 1 つに絞る
+
+請求モジュール専用のインターフェイスを作るには、`services.AddZendiator();` を次のコードに置き換えます。
 
 ```csharp
-services.AddZendiator<Billing>(c =>
-{
-    c.ScanHandlers<Billing>();
-    c.UseMiddleware<Audit>(when: static r => r.IsAssignableTo<IAudited>());
-    c.AddOpenMiddleware(typeof(Timing<,>));
-});
+services.AddZendiator<Orders.Billing>(c => c.AddHandler<Greeting>());
 ```
 
-引数を省くと、登録を記述したアセンブリが走査対象になります。別のアセンブリは `ScanHandlers<T>()` で指定します。登録先を絞るには `AddHandler<T>()` で対象クラスを列挙します。同じ構成を複数の箇所で登録するときは、ルートとミドルウェアの指定を揃えてください。
-
-同期処理には `ISyncRequest<T>` と `ISyncRequestHandler<TRequest,T>` を使います。リクエストと処理をまとめる場合は、リクエストを第 1 引数とする静的メソッドに `[Handler]` を付けます。残りのサービス引数は DI から解決し、キャンセルトークンは呼び出し元から引き継ぎます。[API の実装例](../samples/Zendiator.Sample.Api/Program.cs)も参照してください。
-
-## ミドルウェアを組み合わせる
-
-`Before` はリクエストを、`After` は応答を置き換えられます。処理時間やトランザクションを保持する場合は、`Before` で状態を返し、同じクラスの `After` や `Finally` で受け取ります。取得した状態が破棄を必要とする場合、生成コードが終了処理の後で破棄します。
+`var mediator` の行で、請求モジュール用のインターフェイスを指定します。
 
 ```csharp
-[Middleware]
-public sealed class Timing<TRequest, TResponse>
-{
-    public long Before(in TRequest request) => System.Diagnostics.Stopwatch.GetTimestamp();
+var mediator = scope.ServiceProvider.GetRequiredService<Orders.Generated.Billing.IZendiator>();
+```
 
-    public void Finally(in TRequest request, long started, Exception? error)
-        => Console.WriteLine(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+`Program.cs` の末尾に、モジュールの目印になる型を追加します。
+
+```csharp
+namespace Orders
+{
+    public sealed class Billing;
 }
 ```
 
-非同期処理には `BeforeAsync`、`AfterAsync`、`OnErrorAsync`、`FinallyAsync` を使えます。同期コールバックは非同期ルートでも使えます。次の処理を省略したり再試行したりするときは `IMiddleware<TRequest,TResponse>` を実装します。[ComposedApp](../samples/Zendiator.Sample.ComposedApp/) では再試行、キャッシュ、複数ハンドラーの呼び出しとストリーム変換を確認できます。
+もう一度 `dotnet run` を実行すると、同じく `Hello, Ada!` と表示されます。請求モジュールで呼べるのは明示的に登録したハンドラーだけです。リクエストに指定した `TrimName` も引き続き動作します。
+
+明示的に登録したクラスに `[Handler]` がない場合は [ZEN0035](diagnostics/ZEN0035.md) が出ます。呼びたいメソッドが見つからない場合は[登録内容と実行計画](diagnostics/configuration.md)を確認してください。
+
+[別のアセンブリからハンドラーを選ぶ](dispatch.ja.md) · [コールバックや再試行を追加する](pipelines.ja.md) · [ストリームを読み取る](streaming.ja.md)
