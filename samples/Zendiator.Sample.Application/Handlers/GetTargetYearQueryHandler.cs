@@ -1,8 +1,8 @@
-using Microsoft.Extensions.Logging;
 using Zendiator.Sample.Contracts;
 
 namespace Zendiator.Sample.Application;
 
+[Handler]
 public sealed class GetTargetYearQueryHandler : IQueryHandler<GetTargetYearQuery, MemorialTargetDto>
 {
     public ValueTask<MemorialTargetDto> HandleAsync(GetTargetYearQuery query, CancellationToken cancellationToken)

@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using GenericLookup.Generated.App;
 using Microsoft.Extensions.DependencyInjection;
 using Zendiator;
-using Zendiator.DependencyInjection;
 
 namespace GenericLookup;
 
@@ -40,9 +39,10 @@ public static class AppServices
 {
     public static IServiceCollection Add(IServiceCollection services) => services.AddZendiator<App>(configuration =>
     {
-        configuration.Handlers(typeof(Lookup<>), DispatchFamily.SendAsync, typeof(LookupHandler<>));
-        configuration.Handlers<StatusQuery>(DispatchFamily.SendAsync, typeof(StatusHandler));
-        configuration.Handlers<RefreshInventory>(DispatchFamily.SendAsync, typeof(RefreshInventoryHandler));
+        configuration.AddHandler<LookupHandler<Product>>();
+        configuration.AddHandler<LookupHandler<Customer>>();
+        configuration.AddHandler<StatusHandler>();
+        configuration.AddHandler<RefreshInventoryHandler>();
     });
 }
 

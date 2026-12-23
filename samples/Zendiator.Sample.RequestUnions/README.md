@@ -1,13 +1,22 @@
-# Named request unions
+# Request and response unions
 
-The .NET 11 and C# 15 sample sends a reference-type request and a struct request through one typed `SendAsync` overload. Each case uses its own handler and returns the same named `RegistrationOutcome` union. `ImportHousehold` also runs the `TrimImportedName` hook before its handler.
+This file-based .NET 11 app uses C# 15 unions with Zendiator 2.0.0. It sends two request types through one `SendAsync` overload. Both handlers return a `RegistrationOutcome`.
 
-Declare `RequestUnion<TUnion>()` in the named `AddZendiator<TComposition>` configuration. Register a typed async route for each public, nonnullable case in that composition. The cases must be disjoint and share a return type. Call `await mediator.SendAsync(request)` with the union value. Sending an empty union throws `ArgumentException`.
+- `ScanHandlers<App>()` discovers the two `[Handler]` classes. `RequestUnion<RegistrationRequest>()` groups their request types.
+- `TrimImportedName` normalizes imported names. `RequireName` checks both request types through their shared `IRegistration` contract.
+- For a blank name, the generated pipeline returns a `ValidationError` before calling the handler. For a valid name, the handler creates a `HouseholdId`.
 
-From this directory, run `dotnet run Program.cs` with the .NET 11 SDK. To try local 1.1.0 packages, restore against an isolated NuGet configuration for `Zendiator` and `Zendiator.Abstractions` and use a fresh packages directory.
+The request cases must be disjoint and share a return type. Sending an empty request union throws `ArgumentException`.
+
+## Run the example
+
+With the .NET 11 SDK and both packages available on your feed, run `dotnet run Program.cs` from this directory. Expect one generated household ID and two `Name must not be empty.` validation results.
+
+To try a local build, create a `NuGet.Config` that maps `Zendiator` and `Zendiator.Abstractions` to your local NuGet feed. Restore into a fresh packages directory and reuse it through the build and run.
 
 ```powershell
-dotnet restore Program.cs --configfile <NuGet.Config> --packages <empty-packages-directory>
-dotnet build Program.cs --no-restore
-dotnet run Program.cs --no-restore
+$env:NUGET_PACKAGES = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
+dotnet restore Program.cs --configfile ./NuGet.Config
+dotnet build Program.cs -c Release --no-restore
+dotnet run Program.cs -c Release --no-build
 ```

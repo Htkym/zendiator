@@ -1,20 +1,19 @@
 #:property TargetFramework=net11.0
 #:property LangVersion=15.0
-#:package Zendiator@1.1.0
+#:package Zendiator@2.0.0
 #:package Microsoft.Extensions.DependencyInjection@10.0.0
 
+using Generated.App;
 using Microsoft.Extensions.DependencyInjection;
 using Zendiator;
-using Zendiator.DependencyInjection;
-using Zendiator.Generated.App;
 
 var services = new ServiceCollection();
 services.AddZendiator<App>(static configuration =>
 {
+    configuration.ScanHandlers<App>();
     configuration.RequestUnion<RegistrationRequest>();
-    configuration.Handlers<RegisterHousehold>(DispatchFamily.SendAsync, typeof(RegisterHouseholdHandler));
-    configuration.Handlers<ImportHousehold>(DispatchFamily.SendAsync, typeof(ImportHouseholdHandler));
-    configuration.Pipeline<ImportHousehold>(DispatchFamily.SendAsync, Stage.Hook<TrimImportedName>());
+    configuration.UseMiddleware<TrimImportedName>();
+    configuration.UseMiddleware<RequireName>();
 });
 
 await using var provider = services.BuildServiceProvider();
@@ -41,34 +40,42 @@ public sealed class App;
 public union RegistrationRequest(RegisterHousehold, ImportHousehold);
 public union RegistrationOutcome(HouseholdId, ValidationError);
 
-public sealed record RegisterHousehold(string Name) : IRequest<RegistrationOutcome>;
-public readonly record struct ImportHousehold(string Name) : IRequest<RegistrationOutcome>;
+public interface IRegistration : IRequest<RegistrationOutcome>
+{
+    string Name
+    {
+        get;
+    }
+}
+
+public sealed record RegisterHousehold(string Name) : IRegistration;
+public readonly record struct ImportHousehold(string Name) : IRegistration;
 public readonly record struct HouseholdId(Guid Value);
-public sealed record ValidationError(string Field, string Message);
+public readonly record struct ValidationError(string Field, string Message);
 
 [Handler]
 public sealed class RegisterHouseholdHandler : IRequestHandler<RegisterHousehold, RegistrationOutcome>
 {
     public ValueTask<RegistrationOutcome> HandleAsync(RegisterHousehold request, CancellationToken token) =>
-        ValueTask.FromResult(Registration.Register(request.Name));
+        new(new RegistrationOutcome(new HouseholdId(Guid.NewGuid())));
 }
 
 [Handler]
 public sealed class ImportHouseholdHandler : IRequestHandler<ImportHousehold, RegistrationOutcome>
 {
     public ValueTask<RegistrationOutcome> HandleAsync(ImportHousehold request, CancellationToken token) =>
-        ValueTask.FromResult(Registration.Register(request.Name));
+        new(new RegistrationOutcome(new HouseholdId(Guid.NewGuid())));
 }
 
-public sealed class TrimImportedName : ISendRequestTransform<ImportHousehold>
+[Middleware]
+public sealed class TrimImportedName
 {
-    public ImportHousehold Before(ImportHousehold request, CancellationToken token) =>
-        request with { Name = request.Name.Trim() };
+    public ImportHousehold Before(ImportHousehold request) => request with { Name = request.Name?.Trim() ?? string.Empty };
 }
 
-file static class Registration
+[Middleware]
+public sealed class RequireName
 {
-    public static RegistrationOutcome Register(string name) => string.IsNullOrWhiteSpace(name)
-        ? new ValidationError("Name", "Name must not be empty.")
-        : new HouseholdId(Guid.NewGuid());
+    public static ValidationError? Before<TRequest>(in TRequest request) where TRequest : IRegistration =>
+        string.IsNullOrWhiteSpace(request.Name) ? new ValidationError("Name", "Name must not be empty.") : null;
 }

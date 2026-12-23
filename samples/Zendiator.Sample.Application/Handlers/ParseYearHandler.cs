@@ -1,9 +1,9 @@
-using Microsoft.Extensions.Logging;
 using Zendiator.Sample.Contracts;
 
 namespace Zendiator.Sample.Application;
 
 /// <summary>Parses a four-digit year from UTF-8 bytes on the calling stack.</summary>
+[Handler]
 public sealed class ParseYearHandler : ISyncRequestHandler<ParseYear, int>
 {
     public int Handle(scoped ParseYear request, CancellationToken cancellationToken)

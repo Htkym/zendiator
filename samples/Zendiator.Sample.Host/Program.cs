@@ -1,7 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Zendiator.Sample.Application;
-using Zendiator.Sample.Application.Generated;
+using Zendiator;
 using Zendiator.Sample.Contracts;
 using Zendiator.Sample.Host;
 
@@ -26,29 +25,25 @@ var purged = Guid.NewGuid();
 await zendiator.SendAsync(new PurgeHouseholdCommand(purged));
 Console.WriteLine($"Purged {purged}");
 
-Console.WriteLine($"Counted {await LoadCount<HostMarker>(zendiator, CancellationToken.None)}");
+Console.WriteLine($"Counted {await zendiator.SendAsync(new GetHouseholdCount<HostMarker>())}");
 
 await zendiator.PublishAsync(new HouseholdPurged(purged));
-Console.WriteLine($"Published purge of {purged}");
+scope.ServiceProvider.GetRequiredService<ILogger<HostMarker>>()
+    .LogInformation("Published purge of {Id}", purged);
 
 foreach (var quote in await zendiator.SendAllAsync(new GetHouseholdQuotes("P1")))
     Console.WriteLine($"Quote {quote.Vendor}: {quote.Price}");
 
 Span<byte> yearBytes = stackalloc byte[4] { (byte)'2', (byte)'0', (byte)'2', (byte)'6' };
-Console.WriteLine($"Parsed {zendiator.SendSync(new ParseYear(yearBytes))}");
+Console.WriteLine($"Parsed {zendiator.Send(new ParseYear(yearBytes))}");
 
-zendiator.SendSync(new ResetCache());
+zendiator.Send(new ResetCache());
 Console.WriteLine("Reset cache");
 
 await zendiator.SendAsync(new LegacyPing());
 Console.WriteLine("Legacy ping");
 
-// Stream has its own named composition; the existing Send composition is unchanged.
-var streams = scope.ServiceProvider.GetRequiredService<global::Zendiator.Sample.Application.Generated.ApplicationStreams.IZendiator>();
-await foreach (var name in streams.StreamAsync(new GetHouseholdNames(3)))
+await foreach (var name in zendiator.StreamAsync(new GetHouseholdNames(3)))
     Console.WriteLine($"Streamed {name}");
 
 return 0;
-
-static ValueTask<int> LoadCount<TMarker>(IZendiator sender, CancellationToken cancellationToken) =>
-    sender.SendAsync(new GetHouseholdCount<TMarker>(), cancellationToken);
