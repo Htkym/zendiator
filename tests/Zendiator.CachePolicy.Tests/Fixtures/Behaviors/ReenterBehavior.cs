@@ -3,15 +3,16 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
-public sealed class ReenterBehavior : IPipelineBehavior<ReReq, int>
+[Middleware]
+public sealed class ReenterBehavior : IMiddleware<ReReq, int>
 {
     public static int HandleCalls;
     private readonly IServiceProvider _services;
 
     public ReenterBehavior(IServiceProvider services) => _services = services;
 
-    public async ValueTask<int> HandleAsync<TNext>(ReReq request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<ReReq, int>
+    public async ValueTask<int> InvokeAsync<TNext>(ReReq request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<ReReq, int>
     {
         Interlocked.Increment(ref HandleCalls);
         var inner = await _services.GetRequiredService<IZendiator>().SendAsync(new Val0(1), cancellationToken).ConfigureAwait(false);

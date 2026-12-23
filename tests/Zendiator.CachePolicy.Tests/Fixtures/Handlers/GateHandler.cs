@@ -3,6 +3,8 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
+[Handler(Lifetime = ServiceLifetime.Scoped)]
+[UseMiddleware<GateBehavior>]
 public sealed class GateHandler : IRequestHandler<GateReq, int>
 {
     public static int FactoryCalls;

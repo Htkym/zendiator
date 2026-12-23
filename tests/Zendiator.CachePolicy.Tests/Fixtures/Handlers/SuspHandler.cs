@@ -3,6 +3,7 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
+[Handler(Lifetime = ServiceLifetime.Scoped)]
 public sealed class SuspHandler : IRequestHandler<SuspReq, int>
 {
     public static int FactoryCalls;

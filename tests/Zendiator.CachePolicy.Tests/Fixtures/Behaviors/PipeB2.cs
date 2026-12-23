@@ -3,7 +3,8 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
-public sealed class PipeB2 : IPipelineBehavior<PipeReq, int>
+[Middleware(Lifetime = ServiceLifetime.Scoped)]
+public sealed class PipeB2 : IMiddleware<PipeReq, int>
 {
     public static int FactoryCalls;
     public static int Constructions;
@@ -11,8 +12,8 @@ public sealed class PipeB2 : IPipelineBehavior<PipeReq, int>
 
     public PipeB2() => Interlocked.Increment(ref Constructions);
 
-    public ValueTask<int> HandleAsync<TNext>(PipeReq request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<PipeReq, int>
+    public ValueTask<int> InvokeAsync<TNext>(PipeReq request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<PipeReq, int>
     {
         Interlocked.Increment(ref HandleCalls);
         return next.InvokeAsync(request, cancellationToken);

@@ -122,7 +122,7 @@ public sealed class ScaleAndAllocationTests
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         for (var i = 0; i < 3; i++)
-            Assert.Equal(42, await mediator.SendAsync(new Val0(41)));
+            Assert.Equal(42, await mediator.SendAsync(new Val0(41), TestContext.Current.CancellationToken));
         Assert.Equal(1, Val0Handler.FactoryCalls);
         Assert.Equal(0, Guid0Handler.FactoryCalls);
         Assert.Equal(0, ProbeHandler.FactoryCalls);
@@ -147,11 +147,8 @@ public sealed class ScaleAndAllocationTests
 
     private static long Measure(Action action)
     {
-        action();
-        action();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
+        for (var i = 0; i < 32; i++)
+            action();
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 1024; i++)
@@ -160,20 +157,25 @@ public sealed class ScaleAndAllocationTests
     }
 
     [Fact]
-    public void Mediator_construction_stays_within_40_bytes()
+    public void Stateless_scope_and_dispatch_cost_no_more_than_an_empty_DI_scope()
     {
+        var token = TestContext.Current.CancellationToken;
         var services = new ServiceCollection();
-        services.AddZendiator();
-        using var provider = services.BuildServiceProvider();
-        using var scope = provider.CreateScope();
-        Zendiator? retained = null;
-        var allocated = Measure(() =>
+        services.AddZendiator<Stateless>(c => c.AddHandler<StatelessHandler>());
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        var empty = Measure(() =>
         {
-            retained = new Zendiator(scope.ServiceProvider);
+            using var scope = provider.CreateAsyncScope();
         });
-        // Includes mediator state, but not the supplied provider.
-        Assert.InRange(allocated, 1, 40L * 1024);
-        Assert.NotNull(retained);
+        var sum = 0;
+        var actual = Measure(() =>
+        {
+            using var scope = provider.CreateAsyncScope();
+            var mediator = scope.ServiceProvider.GetRequiredService<Generated.Stateless.IZendiator>();
+            sum += mediator.Send(new StatelessRequest(7), token);
+        });
+        Assert.Equal(7 * (1024 + 32), sum);
+        Assert.Equal(empty, actual);
     }
 
     [Fact]
@@ -182,14 +184,32 @@ public sealed class ScaleAndAllocationTests
         TestCounters.ResetAll();
         var services = new ServiceCollection();
         services.AddZendiator();
-        var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-        var scope = provider.CreateAsyncScope();
+        var token = TestContext.Current.CancellationToken;
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Equal(42, await mediator.SendAsync(new Val0(41)));
-        Assert.Equal(1001, await mediator.SendAsync(new PipeReq(1)));
-        Assert.Equal(0, Measure(() => _ = mediator.SendAsync(new Val0(41)).GetAwaiter().GetResult()));
-        Assert.Equal(0, Measure(() => _ = mediator.SendAsync(new PipeReq(1)).GetAwaiter().GetResult()));
-        await scope.DisposeAsync();
-        await provider.DisposeAsync();
+        Assert.Equal(42, await mediator.SendAsync(new Val0(41), token));
+        Assert.Equal(1001, await mediator.SendAsync(new PipeReq(1), token));
+        var sum = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1024; i++)
+        {
+            sum += await mediator.SendAsync(new Val0(41), token);
+            sum += await mediator.SendAsync(new PipeReq(1), token);
+        }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal((42 + 1001) * 1024, sum);
+        Assert.Equal(0, allocated);
     }
+}
+
+[ZendiatorComposition]
+public sealed class Stateless;
+
+public readonly record struct StatelessRequest(int Value) : ISyncRequest<int>;
+
+[Handler]
+public sealed class StatelessHandler : ISyncRequestHandler<StatelessRequest, int>
+{
+    public int Handle(StatelessRequest request, CancellationToken cancellationToken) => request.Value;
 }

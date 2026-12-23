@@ -3,12 +3,13 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
-public sealed class NullPassBehavior : IPipelineBehavior<RefReq, string?>
+[Middleware]
+public sealed class NullPassBehavior : IMiddleware<RefReq, string?>
 {
     public static int HandleCalls;
 
-    public ValueTask<string?> HandleAsync<TNext>(RefReq request, TNext next, CancellationToken cancellationToken)
-        where TNext : struct, IRequestContinuation<RefReq, string?>
+    public ValueTask<string?> InvokeAsync<TNext>(RefReq request, TNext next, CancellationToken cancellationToken)
+        where TNext : struct, IContinuation<RefReq, string?>
     {
         Interlocked.Increment(ref HandleCalls);
         return next.InvokeAsync(null!, cancellationToken);

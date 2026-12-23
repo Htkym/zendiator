@@ -3,6 +3,8 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
+[Handler(Lifetime = ServiceLifetime.Scoped)]
+[UseMiddleware<FailFinallyBehavior>]
 public sealed class FailHandler : IRequestHandler<FailReq, int>
 {
     public static int FactoryCalls;

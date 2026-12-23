@@ -3,6 +3,7 @@ using Zendiator;
 
 namespace Zendiator.CachePolicy.Tests;
 
+[Handler(Lifetime = ServiceLifetime.Scoped)]
 public sealed class DispHandler : IRequestHandler<DispReq, int>, IAsyncDisposable
 {
     public static int FactoryCalls;

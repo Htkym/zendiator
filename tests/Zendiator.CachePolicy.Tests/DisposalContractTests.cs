@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Zendiator.CachePolicy.Tests;
@@ -16,8 +15,8 @@ public sealed class DisposalContractTests
         var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         Assert.DoesNotContain(typeof(IDisposable), mediator.GetType().GetInterfaces());
-        Assert.Equal(5, await mediator.SendAsync(new DispReq()));
-        Assert.Equal(5, await mediator.SendAsync(new DispReq()));
+        Assert.Equal(5, await mediator.SendAsync(new DispReq(), TestContext.Current.CancellationToken));
+        Assert.Equal(5, await mediator.SendAsync(new DispReq(), TestContext.Current.CancellationToken));
         await scope.DisposeAsync();
         Assert.Equal(1, DispHandler.DisposeCount);
         await provider.DisposeAsync();
