@@ -12,10 +12,9 @@ internal sealed partial class Fusion
         "[AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder" + (noResult ? "" : "<>") + "))]";
 
     private sealed record Step(int Index, Stage Stage, Callback? Before, Callback? After,
-        Callback? Error, Callback? Finally, Callback? Around, Callback? Map, Callback? Filter)
+        Callback? Error, Callback? Finally, Callback? Around, Callback? Map, Callback? Filter, bool State)
     {
         internal bool Protected => Error != null || Finally != null || State && Before is { Disposable: true } or { AsyncDisposable: true };
-        internal bool State => Before != null && Before.Result != "void" && !Before.Nullable && !IsOutcome(Before.Result);
         internal string Variable => "s" + Index;
         internal string Local => "state" + Index;
         internal string Exception => "error" + Index;
@@ -35,7 +34,13 @@ internal sealed partial class Fusion
                 Parameters = new(method.Parameters.Select(t => Close(route, t)))
             };
         }
-        var step = new Step(index, stage, Find("Before"), Find("After"), Find("OnError"), Find("Finally"), Find("Invoke"), Find("Map"), Find("Accept"));
+        var before = Find("Before");
+        var after = Find("After");
+        var finish = Find("Finally");
+        var state = before != null && before.Result != "void" && before.Result != route.Request.Type && !IsOutcome(before.Result) &&
+            (!before.Nullable || before.Disposable || before.AsyncDisposable ||
+                after?.Parameters.Contains(before.Result) == true || finish?.Parameters.Contains(before.Result) == true);
+        var step = new Step(index, stage, before, after, Find("OnError"), finish, Find("Invoke"), Find("Map"), Find("Accept"), state);
         if (step.Around == null && step.Before == null && step.After == null && step.Error == null && step.Finally == null &&
             (route.Family != Family.Stream || step.Map == null && step.Filter == null))
             Reject($"No compatible lifecycle method on {stage.Service.Type} for {route.Method}({route.Request.Type}).");
@@ -223,10 +228,10 @@ internal sealed partial class Fusion
         if (before == null)
             return;
         var call = Invoke(route, step, before);
-        if (IsOutcome(before.Result) || before.Nullable)
+        if (IsOutcome(before.Result) || before.Nullable && !step.State)
         {
             var outcome = IsOutcome(before.Result);
-            var type = outcome ? before.Result.Substring(before.Result.IndexOf('<') + 1).TrimEnd('>') : before.Result.TrimEnd('?');
+            var type = outcome ? before.Result.Substring(0, before.Result.Length - 1).Substring(before.Result.IndexOf('<') + 1) : before.Result.TrimEnd('?');
             if (!route.Handlers.Any(h => h.Cases.Contains(type)))
             {
                 Reject($"Response {route.Result} must include the short-circuit case {type}.", "ZEN2010");

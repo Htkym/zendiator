@@ -61,12 +61,12 @@ public sealed partial class GeneratorTests
         var compilation = SyncCompilation(PooledProducerSource, "PooledProducer_" + Guid.NewGuid().ToString("N"))
             .WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release,
                 nullableContextOptions: NullableContextOptions.Enable));
-        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, TestContext.Current.CancellationToken);
         Assert.Empty(diagnostics);
-        Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Contains(driver.GetRunResult().GeneratedTrees, t => t.ToString().Contains("PoolingAsyncValueTaskMethodBuilder", StringComparison.Ordinal));
         using var bytes = new MemoryStream();
-        var emitted = output.Emit(bytes);
+        var emitted = output.Emit(bytes, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics));
         bytes.Position = 0;
         var context = new AssemblyLoadContext("PooledProducer", isCollectible: true);
@@ -176,8 +176,8 @@ public sealed partial class GeneratorTests
         if (shape == "parameter")
             source = source.Replace("Move() => Pending(int unused = 0)", "Move() => Pending()");
         var input = SyncCompilation(source, "InvalidProducer");
-        Assert.Empty(input.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
-        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(input, out _, out var diagnostics);
+        Assert.Empty(input.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
+        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(input, out _, out var diagnostics, TestContext.Current.CancellationToken);
         Assert.Contains(diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Id.StartsWith("ZEN", StringComparison.Ordinal));
         Assert.DoesNotContain(driver.GetRunResult().GeneratedTrees, t => t.ToString().Contains("PoolingAsyncValueTaskMethodBuilder", StringComparison.Ordinal));
     }
@@ -194,15 +194,15 @@ public sealed partial class GeneratorTests
     {
         using var resource = typeof(GeneratorTests).Assembly.GetManifestResourceStream("Zendiator.PooledProducer.WorkSource")!;
         using var reader = new StreamReader(resource);
-        var selected = "using System;using System.Collections.Generic;using System.Threading;using System.Threading.Tasks;\n" + await reader.ReadToEndAsync();
+        var selected = "using System;using System.Collections.Generic;using System.Threading;using System.Threading.Tasks;\n" + await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
         var original = selected.Replace("[Zendiator.GeneratePooledProducer]", "");
         async Task<string> Run(string source, bool pooled)
         {
-            var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(SyncCompilation(source, "NativeProducer_" + Guid.NewGuid().ToString("N")), out var output, out var diagnostics);
+            var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(SyncCompilation(source, "NativeProducer_" + Guid.NewGuid().ToString("N")), out var output, out var diagnostics, TestContext.Current.CancellationToken);
             Assert.Empty(diagnostics);
             Assert.Equal(pooled, driver.GetRunResult().GeneratedTrees.Any(t => t.ToString().Contains("PoolingAsyncValueTaskMethodBuilder", StringComparison.Ordinal)));
             using var bytes = new MemoryStream();
-            var emit = output.Emit(bytes);
+            var emit = output.Emit(bytes, cancellationToken: TestContext.Current.CancellationToken);
             Assert.True(emit.Success, string.Join("\n", emit.Diagnostics));
             bytes.Position = 0;
             var load = new AssemblyLoadContext("NativeProducer", isCollectible: true);
@@ -258,19 +258,19 @@ public sealed partial class GeneratorTests
     {
         var source = PooledProducerSource.Replace("namespace ProducerApp;", "namespace Outer { namespace ProducerApp { using AwaitTask = System.Threading.Tasks.Task;")
             .Replace("await gate.Task.ConfigureAwait(false);", "await AwaitTask.Yield();") + "\n} }";
-        SyncDriver().RunGeneratorsAndUpdateCompilation(SyncCompilation(source, "AliasProducer"), out var output, out var diagnostics);
+        SyncDriver().RunGeneratorsAndUpdateCompilation(SyncCompilation(source, "AliasProducer"), out var output, out var diagnostics, TestContext.Current.CancellationToken);
         Assert.Empty(diagnostics);
-        Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
     }
 
     [Fact]
     public void Pooled_producer_interceptor_requires_namespace_opt_in()
     {
         var options = new CSharpParseOptions(LanguageVersion.Preview);
-        var input = CSharpCompilation.Create("MissingNamespace", [CSharpSyntaxTree.ParseText(PooledProducerSource, options)], References,
+        var input = CSharpCompilation.Create("MissingNamespace", [CSharpSyntaxTree.ParseText(PooledProducerSource, options, cancellationToken: TestContext.Current.CancellationToken)], References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         var driver = CSharpGeneratorDriver.Create([new SourceGenerator.ZendiatorGenerator().AsSourceGenerator()], parseOptions: options)
-            .RunGeneratorsAndUpdateCompilation(input, out _, out var diagnostics);
+            .RunGeneratorsAndUpdateCompilation(input, out _, out var diagnostics, TestContext.Current.CancellationToken);
         Assert.Contains(diagnostics, d => d.Id == "ZEN0041" && d.Severity == DiagnosticSeverity.Error);
         Assert.DoesNotContain(driver.GetRunResult().GeneratedTrees, t => t.ToString().Contains("PoolingAsyncValueTaskMethodBuilder", StringComparison.Ordinal));
     }
@@ -279,20 +279,20 @@ public sealed partial class GeneratorTests
     public void Pooled_producer_interceptor_updates_locations_and_removes_generation_after_opt_out()
     {
         var input = SyncCompilation(PooledProducerSource, "IncrementalProducer");
-        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(input, out _, out var firstDiagnostics);
+        var driver = SyncDriver().RunGeneratorsAndUpdateCompilation(input, out _, out var firstDiagnostics, TestContext.Current.CancellationToken);
         Assert.Empty(firstDiagnostics);
         string Interceptor(GeneratorDriver value) => Assert.Single(value.GetRunResult().GeneratedTrees,
             t => t.ToString().Contains("static global::System.Threading.Tasks.ValueTask<bool> Intercept", StringComparison.Ordinal)).ToString();
         var first = Interceptor(driver);
         var changed = SyncCompilation("\n\n" + PooledProducerSource.Replace("Move() => Pending()", "Move() => this.Pending()"), "IncrementalProducer");
-        driver = driver.RunGeneratorsAndUpdateCompilation(changed, out var updated, out var secondDiagnostics);
+        driver = driver.RunGeneratorsAndUpdateCompilation(changed, out var updated, out var secondDiagnostics, TestContext.Current.CancellationToken);
         Assert.Empty(secondDiagnostics);
-        Assert.Empty(updated.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(updated.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.NotEqual(first, Interceptor(driver));
         var removed = SyncCompilation(PooledProducerSource.Replace("[GeneratePooledProducer]", ""), "IncrementalProducer");
-        driver = driver.RunGeneratorsAndUpdateCompilation(removed, out var removedOutput, out var removedDiagnostics);
+        driver = driver.RunGeneratorsAndUpdateCompilation(removed, out var removedOutput, out var removedDiagnostics, TestContext.Current.CancellationToken);
         Assert.Empty(removedDiagnostics);
-        Assert.Empty(removedOutput.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(removedOutput.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.DoesNotContain(driver.GetRunResult().GeneratedTrees, t => t.ToString().Contains("PoolingAsyncValueTaskMethodBuilder", StringComparison.Ordinal));
     }
 
@@ -301,9 +301,9 @@ public sealed partial class GeneratorTests
     {
         var source = PooledProducerSource.Replace("public sealed partial class Cursor", "sealed partial class Cursor")
             + "\npublic partial class Cursor { }";
-        SyncDriver().RunGeneratorsAndUpdateCompilation(SyncCompilation(source, "PartialAccessProducer"), out var output, out var diagnostics);
+        SyncDriver().RunGeneratorsAndUpdateCompilation(SyncCompilation(source, "PartialAccessProducer"), out var output, out var diagnostics, TestContext.Current.CancellationToken);
         Assert.Empty(diagnostics);
-        Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
     }
 
 }

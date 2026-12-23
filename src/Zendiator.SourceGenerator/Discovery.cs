@@ -429,7 +429,11 @@ internal static class Discovery
                             else
                                 Reject(call, "Use a predicate of the form static r => r.IsAssignableTo<T>().");
                         }
-                        stages.Add(Middleware(type, predicate));
+                        var middleware = Middleware(type, predicate);
+                        if (middleware.Methods.Count == 0)
+                            Reject(call, $"{type.Name} has no accessible middleware methods.");
+                        else
+                            stages.Add(middleware);
                         break;
                     default:
                         Reject(call, "Unknown registration shape.");

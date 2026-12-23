@@ -12,27 +12,36 @@ public static class ZendiatorRuntime
 
     public sealed class Registration(IServiceCollection services)
     {
-        private readonly Dictionary<Type, ServiceLifetime> _existing = services
+        private readonly Dictionary<Type, ServiceDescriptor> _existing = services
             .Where(d => !d.IsKeyedService)
             .GroupBy(d => d.ServiceType)
-            .ToDictionary(g => g.Key, g => g.Last().Lifetime);
+            .ToDictionary(g => g.Key, g => g.Last());
         private HashSet<Type>? _transients;
         private HashSet<Type>? _overrides;
         private bool _scoped;
 
         public void Stateless<T>()
         {
-            if (_existing.TryGetValue(typeof(T), out var lifetime))
+            if (_existing.TryGetValue(typeof(T), out var descriptor))
             {
                 (_overrides ??= []).Add(typeof(T));
-                Track(typeof(T), lifetime);
+                Track(typeof(T), descriptor.Lifetime);
             }
+        }
+
+        public void Add<T, TDependency>(ServiceLifetime lifetime, Func<TDependency, T> create)
+            where T : class where TDependency : notnull
+        {
+            if (_existing.TryGetValue(typeof(TDependency), out var dependency) && dependency.ImplementationInstance is TDependency instance)
+                Add<T>(lifetime, _ => create(instance));
+            else
+                Add<T>(lifetime, sp => create(sp.GetRequiredService<TDependency>()));
         }
 
         public void Add<T>(ServiceLifetime lifetime, Func<IServiceProvider, T> create) where T : class
         {
             if (_existing.TryGetValue(typeof(T), out var existing))
-                lifetime = existing;
+                lifetime = existing.Lifetime;
             else
                 services.Add(new ServiceDescriptor(typeof(T), create, lifetime));
             Track(typeof(T), lifetime);
@@ -68,7 +77,8 @@ public static class ZendiatorRuntime
         var value = sp.GetRequiredService<T>();
         if (transients?.Contains(typeof(T)) == true)
             return value;
-        return Interlocked.CompareExchange(ref slot, value, null) ?? value;
+        Volatile.Write(ref slot, value);
+        return value;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -85,7 +95,8 @@ public static class ZendiatorRuntime
             slots = new object?[4];
             slots = Interlocked.CompareExchange(ref block, slots, null) ?? slots;
         }
-        return (T)(Interlocked.CompareExchange(ref slots[index], value, null) ?? value);
+        Volatile.Write(ref slots[index], value);
+        return value;
     }
 
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
