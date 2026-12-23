@@ -5,7 +5,10 @@ public sealed class ZendiatorCompositionAttribute(string? key = null) : Attribut
 {
     public string? Key { get; } = key;
     public ClosedServiceCacheMode ClosedServiceCache { get; set; } = ClosedServiceCacheMode.Auto;
-    public bool EmitExecutionPlan { get; set; }
+    public bool EmitExecutionPlan
+    {
+        get; set;
+    }
 }
 
 [AttributeUsage(AttributeTargets.Interface | AttributeTargets.Class, Inherited = false)]

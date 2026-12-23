@@ -5,8 +5,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Zendiator;
 
-public static class ZendiatorTelemetry
+public readonly struct ZendiatorTelemetry(ILogger? logger)
 {
+    private readonly ActivitySource _activities = Activities;
     public const string Name = "Zendiator";
     private static readonly ActivitySource Activities = new(Name);
     private static readonly Meter Meter = new(Name);
@@ -48,10 +49,8 @@ public static class ZendiatorTelemetry
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool Enabled(ILogger? logger) =>
-        Activities.HasListeners() || Duration.Enabled || logger?.IsEnabled(LogLevel.Debug) == true;
+    public bool HasListeners() => _activities.HasListeners();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Measurement Start(string route, ILogger? logger) =>
-        Enabled(logger) ? new(route, logger) : default;
+    public Measurement Start(string route) => HasListeners() ? new(route, logger) : default;
 }

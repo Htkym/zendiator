@@ -14,7 +14,8 @@ internal sealed partial class Fusion
     private sealed record Step(int Index, Stage Stage, Callback? Before, Callback? After,
         Callback? Error, Callback? Finally, Callback? Around, Callback? Map, Callback? Filter, bool State)
     {
-        internal bool Protected => Error != null || Finally != null || State && Before is { Disposable: true } or { AsyncDisposable: true };
+        internal bool Owned => State && Before is { Disposable: true } or { AsyncDisposable: true };
+        internal bool Protected => Error != null || Finally != null || Owned;
         internal string Variable => "s" + Index;
         internal string Local => "state" + Index;
         internal string Exception => "error" + Index;
@@ -58,8 +59,9 @@ internal sealed partial class Fusion
             var parameter = method.Parameters[i];
             var type = parameter.Replace("in ", "").TrimEnd('?');
             string value;
-            if (i == 0 && type == route.Request.Type)
-                value = request;
+            var converted = i == 0 && type != route.Request.Type && route.Request.Matches(type);
+            if (i == 0 && (type == route.Request.Type || converted))
+                value = converted ? $"({type}){request}" : request;
             else if (type == Token)
                 value = token;
             else if (type == "global::System.Exception")
@@ -80,7 +82,7 @@ internal sealed partial class Fusion
                 Reject($"Unsupported parameter {parameter} in {step.Stage.Service.Type}.{method.Name}.");
                 value = "default!";
             }
-            args.Add((parameter.StartsWith("in ", StringComparison.Ordinal) ? "in " : "") + value);
+            args.Add((!converted && parameter.StartsWith("in ", StringComparison.Ordinal) ? "in " : "") + value);
         }
         var generic = method.Arity switch
         {
@@ -88,16 +90,28 @@ internal sealed partial class Fusion
             1 => $"<{route.Request.Type}>",
             _ => $"<{route.Request.Type}, {(route.Void ? "Unit" : route.Result)}>"
         };
-        var receiver = method.Static ? step.Stage.Service.Type : step.Variable;
+        var receiver = method.Static ? step.Stage.Service.Type : Instance(step.Stage.Service, step.Variable);
         var expression = $"{receiver}.{method.Name}{generic}({string.Join(", ", args)})";
         return method.Awaits ? $"await {expression}.ConfigureAwait(false)" : expression;
     }
 
     private int _branch;
 
-    private void Dispatch(Route route, string? branch = null)
+    private void Dispatch(Route route, string? branch = null, bool subscriberOnly = false)
     {
-        if (route.Request.Multi)
+        if (route.Publish)
+        {
+            for (var i = 0; i < route.Handlers.Length; ++i)
+            {
+                var subscriber = route.Handlers[i];
+                if (subscriber.Stages.Count == 0)
+                    continue;
+                var family = subscriber.Family == Family.PublishAsync ? Family.SendAsync : Family.Send;
+                Dispatch(new(route.Request, family, "void", new[] { subscriber }, subscriber.Stages.ToArray(),
+                    _routes.Count + _branch++), $"Subscriber{route.Index}_{i}", subscriberOnly: true);
+            }
+        }
+        if (route.Request.Multi && !route.Publish)
         {
             Multi(route);
             return;
@@ -110,7 +124,7 @@ internal sealed partial class Fusion
             var hooks = steps.Skip(start).Take((around?.Index ?? steps.Length) - start).ToArray();
             var wrapped = start != 0;
             var name = wrapped ? $"Run{route.Index}_{start}" : branch ?? route.Method;
-            var measured = !wrapped && composition.Telemetry;
+            var measured = !wrapped && composition.Telemetry && !subscriberOnly;
             var awaits = route.Async && (route.Publish ||
                 hooks.Any(s => s.Before?.Awaits == true || s.After != null || s.Protected));
             var strategy = route.Publish ? ", PublishStrategy? strategy = null" : "";
@@ -123,7 +137,7 @@ internal sealed partial class Fusion
                 var prefix = route.Void && !route.Async ? "" : "return ";
                 _body.AppendLine("[MethodImpl(MethodImplOptions.AggressiveInlining)]");
                 _body.AppendLine((branch == null ? "public " : "private ") + signature + " {");
-                _body.AppendLine($"if (!ZendiatorTelemetry.Enabled(_logger)) {{ {prefix}{call};{(prefix == "" ? " return;" : "")} }}");
+                _body.AppendLine($"if (!_telemetry.HasListeners()) {{ {prefix}{call};{(prefix == "" ? " return;" : "")} }}");
                 if (route.Async)
                 {
                     _body.AppendLine($"return Trace{route.Index}(request, token{(route.Publish ? ", strategy" : "")}); }}");
@@ -138,15 +152,15 @@ internal sealed partial class Fusion
                 !route.Request.Bases.Contains("class") &&
                 route.Handlers[0].Service is { Shared: true, Static: false, ValueType: false, Dependencies.Count: 0 } service)
             {
-                var call = Call(route.Handlers[0], "request", "token", $"Get<{service.Type}>(token)");
+                var call = Call(route.Handlers[0], Argument(route, route.Handlers[0]), "token", $"Get<{service.Type}>(token)");
                 _body.AppendLine((wrapped || branch != null ? "private " : "public ") + signature + " => " + call + ";");
                 break;
             }
             if (awaits)
                 _body.AppendLine(Pool(route.Void));
-            var simple = !awaits && !route.Publish && !measured && around == null &&
+            var simple = !awaits && !route.Publish && around == null &&
                 hooks.All(s => s.Before != null && s.After == null && !s.Protected);
-            var shared = simple && hooks.Length > 0 && hooks.Select(s => s.Stage.Service)
+            var shared = simple && hooks.Any(s => !s.Stage.Service.Static) && hooks.Select(s => s.Stage.Service)
                 .Append(route.Handlers[0].Service).All(s => s.Shared && !s.ValueType && s.Dependencies.Count == 0);
             if (simple && hooks.Length > 0)
                 _body.AppendLine("[MethodImpl(MethodImplOptions.AggressiveInlining)]");
@@ -162,7 +176,7 @@ internal sealed partial class Fusion
                 foreach (var hook in hooks)
                     Enter(route, hook, false, true);
                 var handler = route.Handlers[0];
-                var direct = Call(handler, "request", "token", SharedReceiver(handler.Service));
+                var direct = Call(handler, Argument(route, handler), "token", SharedReceiver(handler.Service));
                 _body.AppendLine(route.Void && !route.Async ? direct + "; return; }" : "return " + direct + "; }");
                 var fallback = $"Custom{route.Index}_{start}";
                 var invoke = $"{fallback}(request, token);";
@@ -178,7 +192,7 @@ internal sealed partial class Fusion
                 Publish(route);
             else
             {
-                var expression = around == null ? Call(route.Handlers[0], "request", "token") : Around(route, around);
+                var expression = around == null ? Call(route.Handlers[0], Argument(route, route.Handlers[0]), "token") : Around(route, around);
                 var direct = !awaits && route.Async;
                 if (direct)
                     _body.AppendLine("return " + expression + ";");
@@ -219,6 +233,8 @@ internal sealed partial class Fusion
         var before = step.Before;
         if (step.State && before!.Result != route.Request.Type)
             _body.AppendLine($"{before.Result} {step.Local} = default!;");
+        if (step.Owned)
+            _body.AppendLine($"bool acquired{step.Index} = false;");
         if (step.Protected)
         {
             if (step.Finally != null || step.Error != null)
@@ -247,6 +263,8 @@ internal sealed partial class Fusion
             if (before.Result != "void")
                 _body.Append(before.Result == route.Request.Type ? "request = " : step.Local + " = ");
             _body.AppendLine(call + ";");
+            if (step.Owned)
+                _body.AppendLine($"acquired{step.Index} = true;");
         }
     }
 
@@ -291,12 +309,12 @@ internal sealed partial class Fusion
 
     private string? DisposeState(Route route, Step step)
     {
-        if (!step.State)
+        if (!step.Owned)
             return null;
         if (route.Async && step.Before!.AsyncDisposable)
-            return $"if ({step.Local} is IAsyncDisposable ad{step.Index}) await ad{step.Index}.DisposeAsync().ConfigureAwait(false);";
+            return $"if (acquired{step.Index}) await ZendiatorRuntime.ReleaseAsync({step.Local}!).ConfigureAwait(false);";
         if (step.Before!.Disposable)
-            return $"if ({step.Local} is IDisposable d{step.Index}) d{step.Index}.Dispose();";
+            return $"if (acquired{step.Index}) ZendiatorRuntime.Release({step.Local}!);";
         if (step.Before.AsyncDisposable)
             Reject("An async-only state needs an asynchronous route.");
         return null;
@@ -306,8 +324,7 @@ internal sealed partial class Fusion
     {
         var method = step.Around!;
         var receiver = Receiver(step.Stage.Service);
-        if (method.Contract != null)
-            receiver = $"(({Close(route, method.Contract)}){receiver})";
+        receiver = method.Contract != null ? $"(({Close(route, method.Contract)}){receiver})" : Instance(step.Stage.Service, receiver);
         var expression = $"{receiver}.{method.Name}(request, new Next{route.Index}_{step.Index + 1}(this), token)";
         return route.Void && route.Async ? $"Ignore({expression})" : expression;
     }
@@ -346,8 +363,12 @@ internal sealed partial class Fusion
             Dispatch(route with
             {
                 Index = id,
-                Request = route.Request with { Multi = false },
-                Handlers = new[] { handler }
+                Request = route.Request with
+                {
+                    Multi = false
+                },
+                Handlers = new[] { handler },
+                Stages = route.Stages.Concat(handler.Stages).ToArray()
             }, name);
             branches.Add(name + "(request, token)");
         }
@@ -386,6 +407,9 @@ internal sealed partial class Fusion
         _body.AppendLine("}");
     }
 
+    private static string Argument(Route route, Handler handler) =>
+        handler.Request.Type == route.Request.Type ? "request" : $"({handler.Request.Type})request";
+
     private void Publish(Route route)
     {
         var fallback = route.Request.Strategy is int strategy ? $"(PublishStrategy){strategy}" : "_strategy";
@@ -401,9 +425,12 @@ internal sealed partial class Fusion
             _body.AppendLine($"var batch = new PublishBatch({route.Handlers.Length});");
         else
             _body.AppendLine("List<Exception>? failures = null;");
-        foreach (var subscriber in route.Handlers)
+        for (var i = 0; i < route.Handlers.Length; ++i)
         {
-            var call = Call(subscriber, "request", "token");
+            var subscriber = route.Handlers[i];
+            var call = subscriber.Stages.Count == 0
+                ? Call(subscriber, Argument(route, subscriber), "token")
+                : $"Subscriber{route.Index}_{i}(request, token)";
             _body.AppendLine("if (mode == PublishStrategy.SequentialStopOnFirstError) token.ThrowIfCancellationRequested();");
             _body.AppendLine("try {");
             if (subscriber.Family == Family.PublishAsync)

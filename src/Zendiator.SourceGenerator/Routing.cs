@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
@@ -19,7 +20,7 @@ internal sealed partial class Fusion
         code.AppendLine($"var mediator = new global::{call.Namespace}.Mediator(sp, overrides, null, default);");
         code.AppendLine($"var root = new {testing}TestMediator(spy, mediator.SendObjectAsync);");
         code.AppendLine("sp.Add(root); if (spy != null) sp.Add(spy);");
-        foreach (var service in _services.Where(s => s.Type == call.Marker))
+        foreach (var service in _services.Where(s => s.Constructible && !s.ValueType))
         {
             var arguments = string.Join(", ", service.Dependencies.Select(t => $"sp.GetRequiredService<{t}>()"));
             code.AppendLine($"if (sp.GetService(typeof({service.Type})) is null) sp.Add(new {service.Type}({arguments}));");
@@ -89,39 +90,72 @@ internal sealed partial class Fusion
         var ns = composition.Namespace;
         var id = ns.Replace('.', '_');
         _files.Add(new(id + ".Dispatch.g.cs", Header + $"namespace {ns} {{ sealed partial class Mediator {{ {code} }} }}"));
-        if (composition.Testing)
-            return;
-        foreach (var group in types.Where(r => r.Request.JsonBase != null).GroupBy(r => r.Request.JsonBase))
+    }
+
+    public static Output EmitAdapters(Adapter[] adapters)
+    {
+        var files = new List<SourceFile>();
+        var issues = new List<Issue>();
+        foreach (var routes in adapters.Where(a => a.Request.JsonBase != null).GroupBy(a => a.Request.JsonBase!))
         {
-            var type = group.Key!.Substring("global::".Length);
+            var root = routes.Key;
+            var type = root.Type.Substring("global::".Length);
             var index = type.LastIndexOf('.');
+            var cases = routes.Select(a => a.Request).GroupBy(m => m.Type).Select(g => g.First()).ToArray();
+            var collision = cases.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1);
+            if (collision != null)
+            {
+                issues.Add(routes.First().Site with
+                {
+                    Message = $"Duplicate JSON discriminator {collision.Key} on {type}."
+                });
+                continue;
+            }
             var json = new StringBuilder("#nullable enable\n");
             if (index >= 0)
                 json.AppendLine($"namespace {type.Substring(0, index)};");
-            json.AppendLine("[global::System.Text.Json.Serialization.JsonPolymorphic]");
-            foreach (var route in group)
-                json.AppendLine($"[global::System.Text.Json.Serialization.JsonDerivedType(typeof({route.Request.Type}), \"{route.Request.Name}\")]");
-            json.AppendLine($"partial interface {type.Substring(index + 1)} {{ }}");
+            if (root.Declaration != null)
+            {
+                json.AppendLine("[global::System.Text.Json.Serialization.JsonPolymorphic]");
+                foreach (var item in cases)
+                    json.AppendLine($"[global::System.Text.Json.Serialization.JsonDerivedType(typeof({item.Type}), \"{item.Name}\")]");
+                json.AppendLine($"partial {root.Declaration} {type.Substring(index + 1)} {{ }}");
+            }
             json.AppendLine($"internal static class {type.Substring(index + 1)}Json {{");
             json.AppendLine("public static void Configure(global::System.Text.Json.Serialization.Metadata.JsonTypeInfo info) {");
-            json.AppendLine($"if (info.Type != typeof({group.Key}) || info.PolymorphismOptions != null) return;");
+            json.AppendLine($"if (info.Type != typeof({root.Type}) || info.PolymorphismOptions != null) return;");
             json.AppendLine("var options = new global::System.Text.Json.Serialization.Metadata.JsonPolymorphismOptions();");
-            foreach (var route in group)
-                json.AppendLine($"options.DerivedTypes.Add(new(typeof({route.Request.Type}), \"{route.Request.Name}\"));");
+            foreach (var item in cases)
+                json.AppendLine($"options.DerivedTypes.Add(new(typeof({item.Type}), \"{item.Name}\"));");
             json.AppendLine("info.PolymorphismOptions = options; } }");
-            _files.Add(new(id + "." + type + ".Json.g.cs", json.ToString()));
+            files.Add(new(type + ".Json.g.cs", json.ToString()));
         }
+        var endpoints = adapters.Where(a => a.Http).ToArray();
+        var duplicate = endpoints.GroupBy(r => r.Request.Endpoint, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(group => group.Count() > 1);
+        if (duplicate != null)
+            issues.Add(duplicate.First().Site with
+            {
+                Message = $"Duplicate HTTP POST endpoint {duplicate.Key}."
+            });
+        else if (endpoints.Length > 0)
+            files.Add(EmitEndpoints(endpoints));
+        return new(new(files), new(issues));
     }
 
     private void Describe(Route route)
     {
-        var steps = route.Stages.Select(s => s.Service).Concat(route.Handlers.Select(h => h.Service)).Select(s =>
+        var steps = Services(route).Select(s =>
             s.Type.Replace("global::", "") + (s.Static ? " (static)" : s.Shared ? " (stateless singleton)" :
                 s.Lifetime == 2 ? " (transient)" : s.Lifetime == 1 ? " (scoped)" : " (singleton)"));
         var path = string.Join(" → ", steps);
         var name = route.Method + " " + route.Request.Name;
         _plan.Add($"| {name} | {path} |");
-        _issues.Add(composition.Site with { Id = "ZEN2100", Message = name + " → " + path });
+        _issues.Add(composition.Site with
+        {
+            Id = "ZEN2100",
+            Message = name + " → " + path
+        });
     }
 
     private void EmitPlan()
@@ -135,7 +169,7 @@ internal sealed partial class Fusion
             var id = "R" + route.Index;
             text.Append($"{id}[\"{route.Method} {route.Request.Name}\"]");
             var n = 0;
-            foreach (var step in route.Stages.Select(s => s.Service).Concat(route.Handlers.Select(h => h.Service)))
+            foreach (var step in Services(route))
                 text.Append($" --> {id}S{n++}[\"{step.Type.Replace("global::", "")}\"]");
             text.AppendLine();
         }
@@ -144,35 +178,30 @@ internal sealed partial class Fusion
     }
 
     private void Telemetry(Route route, StringBuilder body) =>
-        body.AppendLine($"using var measurement = ZendiatorTelemetry.Start(\"Zendiator.{route.Request.Name}\", _logger);");
+        body.AppendLine($"using var measurement = _telemetry.Start(\"Zendiator.{route.Request.Name}\");");
 
-    private void EmitEndpoints()
+    private static SourceFile EmitEndpoints(Adapter[] routes)
     {
-        if (composition.Testing)
-            return;
-        var routes = _routes.Where(r => r.Request.Endpoint != null && r.Family == Family.SendAsync).ToArray();
-        if (routes.Length == 0)
-            return;
         var code = new StringBuilder(Header);
         code.AppendLine("using global::Microsoft.AspNetCore.Builder;");
         code.AppendLine("using global::Microsoft.AspNetCore.Routing;");
-        code.AppendLine($"namespace Zendiator; internal static class Endpoints_{composition.Namespace.Replace('.', '_')} {{");
+        code.AppendLine("namespace Zendiator; internal static class ZendiatorEndpoints {");
         code.AppendLine("public static IEndpointRouteBuilder MapZendiatorEndpoints(this IEndpointRouteBuilder app) {");
         foreach (var route in routes)
         {
             var path = SymbolDisplay.FormatLiteral(route.Request.Endpoint!, true);
             code.AppendLine($"app.MapPost({path}, async context => {{");
-            code.AppendLine($"var mediator = context.RequestServices.GetRequiredService<global::{composition.Namespace}.IZendiator>();");
+            code.AppendLine($"var mediator = context.RequestServices.GetRequiredService<global::{route.Namespace}.IZendiator>();");
             code.AppendLine($"var request = await ZendiatorHttp.ReadAsync<{route.Request.Type}>(context);");
             code.AppendLine((route.Void ? "" : "var result = ") + "await mediator.SendAsync(request, context.RequestAborted);");
             if (route.Void)
                 code.AppendLine("context.Response.StatusCode = 204;");
-            else if (route.Handlers[0].Cases.Count == 0)
+            else if (route.Cases.Count == 0)
                 code.AppendLine("await ZendiatorHttp.WriteAsync(context, result, 200);");
             else
             {
                 code.AppendLine("switch (result.Value) {");
-                foreach (var type in route.Handlers[0].Cases)
+                foreach (var type in route.Cases)
                 {
                     var status = type.EndsWith("Created", StringComparison.Ordinal) ? 201 :
                         type.EndsWith("ValidationFailed", StringComparison.Ordinal) ? 400 :
@@ -184,6 +213,6 @@ internal sealed partial class Fusion
             code.AppendLine("});");
         }
         code.AppendLine("return app; } }");
-        _files.Add(new(composition.Namespace.Replace('.', '_') + ".Endpoints.g.cs", code.ToString()));
+        return new("Zendiator.Endpoints.g.cs", code.ToString());
     }
 }

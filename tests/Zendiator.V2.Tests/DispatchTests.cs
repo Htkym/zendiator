@@ -31,7 +31,9 @@ public sealed class Triple : IRequestHandler<Other, int>, ISyncRequestHandler<Ot
 public sealed class Increment<R, T> where R : ITracked
 {
     public T After(R request, T response) => response;
-    public void Before(in R request) { }
+    public void Before(in R request)
+    {
+    }
 }
 
 public sealed record ValidationFailed(int Value);

@@ -27,22 +27,28 @@ internal sealed record Issue(string Id, string Message, string File, TextSpan Sp
 }
 
 internal sealed record SourceFile(string Name, string Body);
-internal enum Family { Send, SendAsync, Stream, Publish, PublishAsync }
+internal enum Family
+{
+    Send, SendAsync, Stream, Publish, PublishAsync
+}
 
+internal sealed record JsonRoot(string Type, string? Declaration);
 internal sealed record Message(string Type, string Name, EquatableArray<string> Bases, EquatableArray<Stage> Stages,
-    int? Strategy, bool Multi, bool RefLike, string? Endpoint, string? JsonBase, bool IsPublic)
+    int? Strategy, bool Multi, bool RefLike, string? Endpoint, JsonRoot? JsonBase, bool IsPublic)
 {
     internal bool Matches(string? type) => type == null || type == Type || Bases.Contains(type);
 }
 
-internal sealed record Service(string Type, int? Lifetime, EquatableArray<string> Dependencies, bool Static, bool ValueType, bool Constructible, bool ExplicitLifetime)
+internal sealed record Service(string Type, int? Lifetime, EquatableArray<string> Dependencies, bool Static, bool ValueType, bool Constructible, bool ExplicitLifetime,
+    EquatableArray<Service> Children = default)
 {
     public bool Shared => Lifetime == null;
+    public bool Boxed => ValueType && !Shared;
 }
 
 internal sealed record Handler(Message Request, Family Family, string Result, Service Service, string Method,
     EquatableArray<string> Arguments, EquatableArray<Stage> Stages, EquatableArray<string> Cases, int Order,
-    EquatableArray<string> ResultTraits, string? Cursor = null, string? Iterator = null, string? Contract = null);
+    EquatableArray<string> ResultTraits, string? Cursor = null, string? Iterator = null, string? Contract = null, bool ReturnsTask = false);
 
 internal sealed record Callback(string Name, bool Static, int Arity, EquatableArray<string> Parameters,
     string Result, bool Awaits, bool Nullable, bool Disposable, bool AsyncDisposable, EquatableArray<string> Constraints, string? Contract);
@@ -50,8 +56,11 @@ internal sealed record Callback(string Name, bool Static, int Arity, EquatableAr
 internal sealed record Stage(Service Service, EquatableArray<Callback> Methods, string? Predicate,
     EquatableArray<string> Constraints, string? ConfigType = null, string? Config = null);
 internal sealed record Union(string Type, EquatableArray<string> Cases, bool Notification, bool Oblivious);
+internal sealed record Options(string Marker, int Cache, bool Plan);
+internal sealed record MiddlewareUse(string Type, string? Predicate, Stage? Definition);
 internal sealed record Composition(string Namespace, string? Marker, int Cache, bool Plan, bool Telemetry,
     EquatableArray<Handler> Handlers, EquatableArray<Message> Notifications, EquatableArray<Stage> Stages,
     EquatableArray<Union> Unions, bool Scan, string Intercept, bool Extension, Issue Site, EquatableArray<Issue> Issues,
-    bool Testing = false);
-internal sealed record Output(EquatableArray<SourceFile> Files, EquatableArray<Issue> Issues);
+    bool Testing = false, EquatableArray<MiddlewareUse> Uses = default, bool AspNet = false);
+internal sealed record Adapter(string Namespace, Issue Site, Message Request, bool Http, bool Void, EquatableArray<string> Cases);
+internal sealed record Output(EquatableArray<SourceFile> Files, EquatableArray<Issue> Issues, EquatableArray<Adapter> Adapters = default);

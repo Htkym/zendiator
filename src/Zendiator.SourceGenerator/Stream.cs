@@ -33,7 +33,7 @@ internal sealed partial class Fusion
         if (composition.Telemetry)
         {
             _body.AppendLine("private ZendiatorTelemetry.Measurement _measurement;");
-            open.AppendLine($"_measurement = ZendiatorTelemetry.Start(\"Zendiator.{route.Request.Name}\", Parent._logger);");
+            open.AppendLine($"_measurement = Parent._telemetry.Start(\"Zendiator.{route.Request.Name}\");");
             clear.AppendLine("_measurement = default;");
         }
         string Resolve(Service service) => service.Static ? service.Type :
@@ -52,7 +52,7 @@ internal sealed partial class Fusion
         {
             if (!step.Stage.Service.Static)
             {
-                _body.AppendLine($"private {step.Stage.Service.Type} {step.Variable} = default!;");
+                _body.AppendLine($"private {(step.Stage.Service.Boxed ? "object" : step.Stage.Service.Type)} {step.Variable} = default!;");
                 open.AppendLine($"{step.Variable} = {Resolve(step.Stage.Service)};");
                 clear.AppendLine($"{step.Variable} = default!;");
             }
@@ -70,6 +70,12 @@ internal sealed partial class Fusion
                 clear.AppendLine(step.Local + " = default!;");
             }
             open.AppendLine(call + ";");
+            if (step.Owned)
+            {
+                _body.AppendLine($"private bool acquired{step.Index};");
+                open.AppendLine($"acquired{step.Index} = true;");
+                clear.AppendLine($"acquired{step.Index} = false;");
+            }
             open.AppendLine("Token.ThrowIfCancellationRequested();");
         }
         if (handler.Iterator != null)
@@ -115,7 +121,10 @@ internal sealed partial class Fusion
                     var next = "item" + step.Index;
                     _body.AppendLine($"var {next} = {Invoke(route, step, step.Map, token: "Token", item: current)};");
                     current = next;
-                    route = route with { Result = step.Map.Result };
+                    route = route with
+                    {
+                        Result = step.Map.Result
+                    };
                 }
             }
             _body.AppendLine($"_item = {current}; return true; }} return false; }}");

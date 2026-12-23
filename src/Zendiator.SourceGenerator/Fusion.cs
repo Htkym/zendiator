@@ -23,6 +23,18 @@ internal sealed partial class Fusion(Composition composition)
 
         """;
 
+    private const string SharedAccessors = """
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private T Get<T>() where T : notnull, new() =>
+            _overrides != null && _overrides.Contains(typeof(T)) ? _sp.GetRequiredService<T>() : Shared<T>.Instance;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private T Get<T>(CT token) where T : class, new()
+        {
+            token.ThrowIfCancellationRequested();
+            return Get<T>();
+        }
+        """;
+
     private readonly StringBuilder _api = new();
     private readonly StringBuilder _body = new();
     private readonly StringBuilder _fields = new();
@@ -52,11 +64,21 @@ internal sealed partial class Fusion(Composition composition)
         fusion.Build(group);
         if (fusion._issues.Any(issue => issue.Id != "ZEN2100"))
             fusion._files.Clear();
-        return new(new(fusion._files), new(fusion._issues));
+        if (fusion._files.Count == 0 || group[0].Testing)
+            return new(new(fusion._files), new(fusion._issues));
+        var adapters = fusion._routes.Where(r => r.Family is Family.Send or Family.SendAsync &&
+            (r.Request.JsonBase != null || group[0].AspNet && r.Request.Endpoint != null && r.Async))
+            .Select(r => new Adapter(group[0].Namespace, group[0].Site, r.Request,
+                group[0].AspNet && r.Request.Endpoint != null && r.Async, r.Void, r.Handlers[0].Cases));
+        return new(new(fusion._files), new(fusion._issues), new(adapters));
     }
 
     private void Reject(string message, string id = "ZEN2000") =>
-        _issues.Add(composition.Site with { Id = id, Message = message });
+        _issues.Add(composition.Site with
+        {
+            Id = id,
+            Message = message
+        });
 
     private void Build(Composition[] group)
     {
@@ -65,7 +87,12 @@ internal sealed partial class Fusion(Composition composition)
         foreach (var item in group)
         {
             _issues.AddRange(item.Issues);
-            if ((item with { Intercept = composition.Intercept, Site = composition.Site, Extension = composition.Extension }) != composition)
+            if ((item with
+            {
+                Intercept = composition.Intercept,
+                Site = composition.Site,
+                Extension = composition.Extension
+            }) != composition)
                 Reject("Registrations for " + composition.Namespace + " must use the same routes and middleware.");
         }
         var handlers = composition.Handlers;
@@ -87,6 +114,9 @@ internal sealed partial class Fusion(Composition composition)
                 Add(message, Family.Publish, "void", matches.Where(h => h.Family == Family.Publish));
             Add(message, Family.PublishAsync, "void", matches);
         }
+        foreach (var service in _routes.SelectMany(Services))
+            if (!service.Static && !_services.Any(s => s.Type == service.Type))
+                _services.Add(service);
         var slots = _services.Where(s => !s.Shared && !s.ValueType && s.Lifetime != 2).ToList();
         var blocks = composition.Cache == 1 || composition.Cache == 2 && slots.Count > 8;
         foreach (var service in _services)
@@ -110,8 +140,9 @@ internal sealed partial class Fusion(Composition composition)
         DynamicDispatch();
         if (composition.Plan)
             EmitPlan();
-        EmitEndpoints();
         var visibility = _routes.All(r => r.Request.IsPublic) ? "public" : "internal";
+        var publishes = _routes.Any(r => r.Publish && r.Request.Strategy == null);
+        var shareable = _services.Any(s => s.Shared && s.Dependencies.Count == 0);
         var ns = composition.Namespace;
         var name = ns.Replace('.', '_');
         var shims = new StringBuilder();
@@ -155,27 +186,20 @@ internal sealed partial class Fusion(Composition composition)
                 {{visibility}} sealed partial class Mediator : IZendiator
                 {
                     private readonly IServiceProvider _sp;
-                    private readonly HashSet<Type>? _overrides, _transients;
-                    private readonly PublishStrategy _strategy;
+                    {{(shareable ? "private readonly HashSet<Type>? _overrides;" : "")}}
+                    {{(slots.Count > 0 ? "private readonly HashSet<Type>? _transients;" : "")}}
+                    {{(publishes ? "private readonly PublishStrategy _strategy;" : "")}}
                     {{_fields}}
-                    {{(composition.Telemetry ? "private global::Microsoft.Extensions.Logging.ILogger? _logger;" : "")}}
+                    {{(composition.Telemetry ? "private readonly ZendiatorTelemetry _telemetry;" : "")}}
                     internal Mediator(IServiceProvider sp, HashSet<Type>? overrides, HashSet<Type>? transients, PublishStrategy strategy)
                     {
                         _sp = sp;
-                        {{(composition.Telemetry ? "_logger = sp.GetService<global::Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger(\"Zendiator\");" : "")}}
-                        _overrides = overrides;
-                        _transients = transients;
-                        _strategy = strategy;
+                        {{(composition.Telemetry ? "_telemetry = new(sp.GetService<global::Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger(\"Zendiator\"));" : "")}}
+                        {{(shareable ? "_overrides = overrides;" : "")}}
+                        {{(slots.Count > 0 ? "_transients = transients;" : "")}}
+                        {{(publishes ? "_strategy = strategy;" : "")}}
                     }
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    private T Get<T>() where T : class, new() =>
-                        _overrides != null && _overrides.Contains(typeof(T)) ? _sp.GetRequiredService<T>() : Shared<T>.Instance;
-                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-                    private T Get<T>(CT token) where T : class, new()
-                    {
-                        token.ThrowIfCancellationRequested();
-                        return Get<T>();
-                    }
+                    {{(shareable ? SharedAccessors : "")}}
                     internal static IServiceCollection Register(IServiceCollection services, Action<ZendiatorConfiguration>? configure)
                     {
                         ArgumentNullException.ThrowIfNull(services);
@@ -197,8 +221,25 @@ internal sealed partial class Fusion(Composition composition)
     {
         var ordered = handlers.OrderBy(h => h.Order).ThenBy(h => h.Service.Type, StringComparer.Ordinal).ToArray();
         var route = new Route(request, family, result, ordered, Array.Empty<Stage>(), _routes.Count);
-        var stages = new List<Stage>();
-        foreach (var stage in composition.Stages.Concat(request.Stages).Concat(ordered.SelectMany(h => h.Stages).Distinct()))
+        var common = composition.Stages.Concat(request.Stages);
+        if (!route.Publish && !request.Multi)
+            common = common.Concat(ordered[0].Stages);
+        var stages = PrepareStages(route, common).ToArray();
+        for (var i = 0; i < ordered.Length; i++)
+            ordered[i] = ordered[i] with
+            {
+                Stages = route.Publish || request.Multi ? new(PrepareStages(route, ordered[i].Stages)) : default
+            };
+        _routes.Add(route with
+        {
+            Stages = stages
+        });
+    }
+
+    private IEnumerable<Stage> PrepareStages(Route route, IEnumerable<Stage> source)
+    {
+        var request = route.Request;
+        foreach (var stage in source)
         {
             if (!request.Matches(stage.Predicate) || !Applies(route, stage.Constraints))
                 continue;
@@ -209,13 +250,10 @@ internal sealed partial class Fusion(Composition composition)
             }
             var closed = stage with
             {
-                Service = stage.Service with
-                {
-                    Type = Close(route, stage.Service.Type),
-                    Dependencies = new(stage.Service.Dependencies.Select(d => Close(route, d)))
-                },
+                Service = Close(route, stage.Service),
                 Methods = new(stage.Methods.Where(m => m.Name is "Invoke" or "InvokeAsync" || Applies(route, m.Constraints))
-                    .Where(m => m.Parameters.Count == 0 || Close(route, m.Parameters[0]).Replace("in ", "") == request.Type))
+                    .Where(m => m.Parameters.Count == 0 || request.Matches(Close(route, m.Parameters[0]).Replace("in ", "").TrimEnd('?')))
+                    .OrderByDescending(m => m.Parameters.Count > 0 && Close(route, m.Parameters[0]).Replace("in ", "") == request.Type))
             };
             if (closed.Methods.Count == 0)
                 continue;
@@ -223,15 +261,24 @@ internal sealed partial class Fusion(Composition composition)
             {
                 var field = "_attribute" + _configs++;
                 _fields.AppendLine($"private static readonly {closed.ConfigType} {field} = {closed.Config};");
-                closed = closed with { Config = field };
+                closed = closed with
+                {
+                    Config = field
+                };
             }
-            stages.Add(closed);
+            yield return closed;
         }
-        foreach (var service in stages.Select(s => s.Service).Concat(ordered.Select(h => h.Service)))
-            if (!service.Static && !_services.Any(s => s.Type == service.Type))
-                _services.Add(service);
-        _routes.Add(route with { Stages = stages.ToArray() });
     }
+
+    private static IEnumerable<Service> Services(Route route) => route.Stages.Select(s => s.Service)
+        .Concat(route.Handlers.SelectMany(h => h.Stages.Select(s => s.Service).Append(h.Service)));
+
+    private static Service Close(Route route, Service service) => service with
+    {
+        Type = Close(route, service.Type),
+        Dependencies = new(service.Dependencies.Select(d => Close(route, d))),
+        Children = new(service.Children.Select(d => Close(route, d)))
+    };
 
     private static string Close(Route route, string type) =>
         type.Replace("$R", route.Request.Type).Replace("$T", route.Void ? "global::Zendiator.Unit" : route.Result);
@@ -243,29 +290,46 @@ internal sealed partial class Fusion(Composition composition)
             constraint == route.Result || route.Handlers.Any(h => h.ResultTraits.Contains(constraint));
     });
 
+    private readonly HashSet<string> _dependencies = new();
+
+    private void RegisterShared(Service service)
+    {
+        if (!_dependencies.Add(service.Type))
+            return;
+        foreach (var child in service.Children)
+            RegisterShared(child);
+        var parameters = string.Join(", ", service.Children.Select(c => $"sp.GetRequiredService<{c.Type}>()"));
+        var factory = service.Children.Count == 0 ? $"Shared<{service.Type}>.Instance" : $"new {service.Type}({parameters})";
+        var types = string.Concat(service.Children.Select(c => $", typeof({c.Type})"));
+        _register.AppendLine($"r.AddShared<{service.Type}>(static sp => {factory}{types});");
+    }
+
     private void Register(Service service, int index, bool blocks)
     {
         var type = service.Type;
         if (!service.Constructible)
             Reject("No accessible public constructor for " + type + ".");
-        var dependencies = string.Join(", ", service.Dependencies.Select(t => $"sp.GetRequiredService<{t}>()"));
+        var dependencies = string.Join(", ", service.Dependencies.Select(t => $"sp.GetRequiredService<{t.TrimEnd('?')}>()"));
         string receiver;
-        if (service.ValueType)
+        var lifetime = service.ExplicitLifetime ? $"(ServiceLifetime){service.Lifetime}" : "options.Lifetime ?? ServiceLifetime.Scoped";
+        if (service.Boxed)
         {
-            receiver = $"new {type}(" + dependencies.Replace("sp.", "_sp.") + ")";
-            _requiresScope |= service.Dependencies.Count != 0;
+            _register.AppendLine($"r.AddValue<{type}>({lifetime}, static sp => new {type}({dependencies}));");
+            receiver = $"_sp.GetRequiredService(typeof({type}))";
         }
         else if (service.Shared && service.Dependencies.Count == 0)
         {
             _register.AppendLine($"r.Stateless<{type}>();");
             receiver = $"Get<{type}>()";
         }
+        else if (service.Shared)
+        {
+            RegisterShared(service);
+            receiver = $"_sp.GetRequiredService<{type}>()";
+        }
         else
         {
-            if (service.Shared)
-                dependencies = string.Join(", ", service.Dependencies.Select(t => $"Shared<{t}>.Instance"));
-            var lifetime = service.ExplicitLifetime || service.Shared ? $"(ServiceLifetime){service.Lifetime ?? 0}" : "options.Lifetime ?? ServiceLifetime.Scoped";
-            if (!service.Shared && service.Dependencies.Count == 1)
+            if (service.Dependencies.Count == 1)
                 _register.AppendLine($"r.Add<{type}, {service.Dependencies[0].TrimEnd('?')}>({lifetime}, static dependency => new {type}(dependency));");
             else
                 _register.AppendLine($"r.Add<{type}>({lifetime}, static sp => new {type}({dependencies}));");
@@ -288,11 +352,13 @@ internal sealed partial class Fusion(Composition composition)
 
     private string Receiver(Service service) => service.Static ? service.Type : _receivers[service.Type];
 
+    private static string Instance(Service service, string receiver) =>
+        service.Boxed ? $"Unsafe.Unbox<{service.Type}>({receiver})" : receiver;
+
     private string Call(Handler handler, string request, string token, string? receiver = null)
     {
         receiver ??= Receiver(handler.Service);
-        if (handler.Contract != null)
-            receiver = $"(({handler.Contract}){receiver})";
+        receiver = handler.Contract != null ? $"(({handler.Contract}){receiver})" : Instance(handler.Service, receiver);
         var args = new List<string> { request };
         foreach (var argument in handler.Arguments)
             if (argument == "global::System.Threading.CancellationToken")
@@ -302,6 +368,9 @@ internal sealed partial class Fusion(Composition composition)
                 _requiresScope = true;
                 args.Add($"_sp.GetRequiredService<{argument.TrimEnd('?')}>()");
             }
-        return $"{receiver}.@{handler.Method}({string.Join(", ", args)})";
+        var call = $"{receiver}.@{handler.Method}({string.Join(", ", args)})";
+        if (!handler.ReturnsTask)
+            return call;
+        return handler.Result == "void" ? $"new ValueTask({call})" : $"new ValueTask<{handler.Result}>({call})";
     }
 }

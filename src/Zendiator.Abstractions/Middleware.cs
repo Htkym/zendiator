@@ -11,7 +11,10 @@ public sealed class MiddlewareAttribute : Attribute
 
     public MiddlewareAttribute(Type middleware) => Middleware = middleware;
 
-    public Type? Middleware { get; }
+    public Type? Middleware
+    {
+        get;
+    }
     public ServiceLifetime Lifetime { get; set; } = ServiceLifetime.Scoped;
 }
 
@@ -31,7 +34,10 @@ public readonly struct UnionOutcome<T>
         HasValue = true;
     }
 
-    public bool HasValue { get; }
+    public bool HasValue
+    {
+        get;
+    }
     public T Value => HasValue ? _value : throw new InvalidOperationException();
     public static implicit operator UnionOutcome<T>(T value) => new(value);
 }

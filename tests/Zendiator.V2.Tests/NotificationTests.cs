@@ -6,7 +6,10 @@ namespace Routes;
 
 public interface IAudited : INotification
 {
-    List<string> Trace { get; }
+    List<string> Trace
+    {
+        get;
+    }
 }
 
 public abstract record Event(List<string> Trace) : IAudited;

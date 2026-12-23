@@ -66,7 +66,15 @@ public sealed partial class GeneratorTests
     [InlineData(true)]
     public void Unrelated_edit_never_rebinds_or_emits_routes_but_contract_edits_do(bool named)
     {
-        var original = SyncCompilation(Imports + TypedRoute + Configure("c.ScanHandlers<Module>();", named), "Input");
+        var original = SyncCompilation(Imports + TypedRoute + Configure("c.ScanHandlers<Module>(); c.UseMiddleware<Audit>();", named), "Input");
+        var audit = CSharpSyntaxTree.ParseText(Imports + """
+            [Middleware]
+            public sealed class Audit
+            {
+                public void Before<T>(in T request) { }
+            }
+            """, SyncParseOptions, "Audit.cs", cancellationToken: TestContext.Current.CancellationToken);
+        original = original.AddSyntaxTrees(audit);
         var unrelated = CSharpSyntaxTree.ParseText("class Unrelated { int Number => 1; }", SyncParseOptions, "Other.cs", cancellationToken: TestContext.Current.CancellationToken);
         original = original.AddSyntaxTrees(unrelated);
         var first = Compile(original);
@@ -82,6 +90,41 @@ public sealed partial class GeneratorTests
         var third = Compile(changed, second);
         Assert.Contains(Sources(third), text => text.Contains("SendAsync(global::App.Another", StringComparison.Ordinal));
         Assert.DoesNotContain(Sources(Compile(edit, third)), text => text.Contains("App.Another", StringComparison.Ordinal));
+        var modified = edit.ReplaceSyntaxTree(audit, CSharpSyntaxTree.ParseText(audit.ToString().Replace("Before<T>", "After<T>"),
+            SyncParseOptions, "Audit.cs", cancellationToken: TestContext.Current.CancellationToken));
+        var rebound = Compile(modified, second);
+        Assert.Contains(Sources(rebound), text => text.Contains(".After<global::App.Message>", StringComparison.Ordinal));
+        Assert.DoesNotContain(Sources(rebound), text => text.Contains(".Before<", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Modules_share_json_metadata_for_a_partial_record_outbox()
+    {
+        var source = Imports + """
+            [GenerateRequestJsonPolymorphism]
+            public abstract partial record Outbox;
+            public sealed record Place : Outbox, IRequest<int>
+            {
+                [Handler] public static ValueTask<int> HandleAsync(Place request) => new(1);
+            }
+            public sealed record Pay : Outbox, IRequest<int>
+            {
+                [Handler] public static ValueTask<int> HandleAsync(Pay request) => new(2);
+            }
+            public sealed class Billing;
+            public sealed class Shipping;
+            public static class Setup
+            {
+                public static void Add(IServiceCollection services)
+                {
+                    services.AddZendiator<Billing>();
+                    services.AddZendiator<Shipping>();
+                }
+            }
+            """;
+        var json = Assert.Single(Sources(Compile(SyncCompilation(source, "Outbox"))), text => text.Contains("JsonDerivedType"));
+        Assert.Equal(2, json.Split("JsonDerivedType").Length - 1);
+        Assert.Contains("partial record Outbox", json);
     }
 
     [Fact]

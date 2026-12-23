@@ -9,6 +9,6 @@ public enum ClosedServiceCacheMode
     /// <summary>Allocates groups of slots after their first successful native resolution.</summary>
     LazyBlocks = 1,
 
-    /// <summary>Shares the open-generic cache in mixed compositions when it saves space for closed dependencies.</summary>
+    /// <summary>Uses inline slots for up to eight cacheable dependencies and lazy blocks above that limit.</summary>
     Auto = 2
 }

@@ -125,7 +125,10 @@ namespace Orders
 
     public interface IQuantity
     {
-        int Quantity { get; }
+        int Quantity
+        {
+            get;
+        }
     }
 
     [Middleware]

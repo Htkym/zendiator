@@ -16,19 +16,58 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
             static (node, _) => node is TypeDeclarationSyntax or MethodDeclarationSyntax,
             static (ctx, ct) => new EquatableArray<Handler>(Discovery.Handlers(ctx.TargetSymbol, ctx.SemanticModel.Compilation, ct)))
             .SelectMany(static (group, _) => group.AsEnumerable()).Collect();
+        var markers = context.SyntaxProvider.ForAttributeWithMetadataName("Zendiator.ZendiatorCompositionAttribute",
+            static (node, _) => node is TypeDeclarationSyntax,
+            static (ctx, _) => Discovery.Settings((INamedTypeSymbol)ctx.TargetSymbol)).Collect();
+        var middleware = context.SyntaxProvider.ForAttributeWithMetadataName("Zendiator.MiddlewareAttribute",
+            static (node, _) => node is TypeDeclarationSyntax,
+            static (ctx, _) => Discovery.Middleware((INamedTypeSymbol)ctx.TargetSymbol, null)).Collect();
         var events = context.SyntaxProvider.CreateSyntaxProvider(
             static (node, _) => node is TypeDeclarationSyntax { BaseList: not null },
             static (ctx, ct) => Discovery.Notification(ctx, ct))
             .Where(static n => n != null).Select(static (n, _) => n!).Collect();
         var registrations = context.SyntaxProvider.CreateSyntaxProvider(
-            static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax
-                { Name.Identifier.ValueText: "AddZendiator" or "Create" } },
+            static (node, _) => node is InvocationExpressionSyntax
+            {
+                Expression: MemberAccessExpressionSyntax
+                { Name.Identifier.ValueText: "AddZendiator" or "Create" }
+            },
             static (ctx, ct) => Discovery.Read(ctx, ct))
             .Where(static x => x != null).Select(static (x, _) => x!);
         var plan = context.AnalyzerConfigOptionsProvider.Select(static (options, _) =>
             options.GlobalOptions.TryGetValue("build_property.ZendiatorEmitExecutionPlan", out var value) &&
             string.Equals(value, "true", StringComparison.OrdinalIgnoreCase));
-        var input = registrations.Combine(handlers).Combine(events).Combine(plan)
+        var resolved = registrations.Combine(markers).Combine(middleware)
+            .Select(static (item, _) =>
+            {
+                var ((composition, modules), definitions) = item;
+                var settings = modules.FirstOrDefault(m => m.Marker == composition.Marker);
+                var stages = new List<Stage>(composition.Stages);
+                var issues = new List<Issue>(composition.Issues);
+                foreach (var usage in composition.Uses)
+                {
+                    var stage = usage.Definition ?? definitions.FirstOrDefault(s => s.Service.Type == usage.Type);
+                    if (stage == null || stage.Methods.Count == 0)
+                        issues.Add(composition.Site with
+                        {
+                            Message = usage.Type + " has no accessible middleware methods."
+                        });
+                    else
+                        stages.Add(stage with
+                        {
+                            Predicate = usage.Predicate
+                        });
+                }
+                return composition with
+                {
+                    Cache = settings?.Cache ?? composition.Cache,
+                    Plan = settings?.Plan ?? composition.Plan,
+                    Stages = new(stages),
+                    Uses = default,
+                    Issues = new(issues)
+                };
+            });
+        var input = resolved.Combine(handlers).Combine(events).Combine(plan)
             .Select(static (item, _) =>
             {
                 var (((composition, local), notifications), emitPlan) = item;
@@ -40,8 +79,17 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
                 };
             }).WithTrackingName("Zendiator.Input");
         var output = input.Collect().SelectMany(static (compositions, _) =>
-            compositions.GroupBy(c => c.Namespace).Select(group => Fusion.Generate(group.ToArray())))
-            .WithTrackingName("Zendiator.Fusion");
+            compositions.GroupBy(c => c.Namespace).Select(group => new EquatableArray<Composition>(group)))
+            .Select(static (group, _) => Fusion.Generate(group.ToArray())).WithTrackingName("Zendiator.Fusion");
+        var adapters = output.SelectMany(static (x, _) => x.Adapters.AsEnumerable()).Collect()
+            .Select(static (items, _) => Fusion.EmitAdapters(items.ToArray()));
+        context.RegisterSourceOutput(adapters, static (ctx, result) =>
+        {
+            foreach (var file in result.Files)
+                ctx.AddSource(file.Name, file.Body);
+            foreach (var issue in result.Issues)
+                issue.Report(ctx);
+        });
         context.RegisterSourceOutput(output.SelectMany(static (x, _) => x.Files.AsEnumerable()).WithTrackingName("Zendiator.Files"),
             static (ctx, source) => ctx.AddSource(source.Name, source.Body));
         context.RegisterSourceOutput(output.SelectMany(static (x, _) => x.Issues.AsEnumerable()).Combine(context.CompilationProvider),

@@ -10,7 +10,10 @@ public enum PublishStrategy
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, Inherited = false)]
 public sealed class NotificationAttribute : Attribute
 {
-    public PublishStrategy Strategy { get; set; }
+    public PublishStrategy Strategy
+    {
+        get; set;
+    }
 }
 
 public interface ISyncNotificationHandler<TNotification> where TNotification : INotification

@@ -11,7 +11,10 @@ public sealed class Portal;
 public sealed class JournalAttribute(int code) : Attribute
 {
     public int Code { get; } = code;
-    public string? Scope { get; set; }
+    public string? Scope
+    {
+        get; set;
+    }
 }
 
 [Journal(7, Scope = "test")]

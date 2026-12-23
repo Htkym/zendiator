@@ -7,6 +7,9 @@ public static class ZendiatorRuntime
 {
     public static ArgumentException UnknownRequest() => new("Unknown request type.", "request");
 
+    public static void Release<T>(T state) where T : IDisposable => state?.Dispose();
+    public static ValueTask ReleaseAsync<T>(T state) where T : IAsyncDisposable => state?.DisposeAsync() ?? default;
+
     public static class Shared<T> where T : new()
     {
         public static readonly T Instance = new();
@@ -40,13 +43,28 @@ public static class ZendiatorRuntime
                 Add<T>(lifetime, sp => create(sp.GetRequiredService<TDependency>()));
         }
 
-        public void Add<T>(ServiceLifetime lifetime, Func<IServiceProvider, T> create) where T : class
+        public void Add<T>(ServiceLifetime lifetime, Func<IServiceProvider, T> create) where T : class =>
+            Add(typeof(T), lifetime, create);
+
+        public void AddValue<T>(ServiceLifetime lifetime, Func<IServiceProvider, object> create) where T : struct =>
+            Add(typeof(T), lifetime, create);
+
+        public void AddShared<T>(Func<IServiceProvider, object> create, params Type[] dependencies)
         {
-            if (_existing.TryGetValue(typeof(T), out var existing))
+            var lifetime = ServiceLifetime.Singleton;
+            foreach (var dependency in dependencies)
+                if (_existing[dependency].Lifetime > lifetime)
+                    lifetime = _existing[dependency].Lifetime;
+            Add(typeof(T), lifetime, create);
+        }
+
+        private void Add(Type type, ServiceLifetime lifetime, Func<IServiceProvider, object> create)
+        {
+            if (_existing.TryGetValue(type, out var existing))
                 lifetime = existing.Lifetime;
             else
-                services.Add(new ServiceDescriptor(typeof(T), create, lifetime));
-            Track(typeof(T), lifetime);
+                services.Add(_existing[type] = new ServiceDescriptor(type, create, lifetime));
+            Track(type, lifetime);
         }
 
         private void Track(Type type, ServiceLifetime lifetime)

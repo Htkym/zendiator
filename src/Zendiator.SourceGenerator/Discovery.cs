@@ -46,7 +46,7 @@ internal static class Discovery
     }
 
     private static bool Implements(ITypeSymbol type, string contract) =>
-        type.ToDisplayString() == contract || type.AllInterfaces.Any(i => i.ToDisplayString() == contract);
+        type.ToDisplayString().TrimEnd('?') == contract || type.AllInterfaces.Any(i => i.ToDisplayString() == contract);
 
     private static bool Public(ITypeSymbol type) => type is not INamedTypeSymbol named ||
         named.DeclaredAccessibility == Accessibility.Public &&
@@ -67,7 +67,8 @@ internal static class Discovery
             Option(Attribute(type, "Notification"), "Strategy"),
             bases.Any(b => b.ContainingNamespace.ToDisplayString() == "Zendiator" && b.Name is "IMultiRequest" or "ISyncMultiRequest"),
             type.IsRefLikeType, endpoint?.ConstructorArguments.FirstOrDefault().Value as string,
-            json == null ? null : Name(json), Public(type));
+            json == null ? null : new JsonRoot(Name(json), json.DeclaringSyntaxReferences.IsEmpty ? null :
+                json.TypeKind == TypeKind.Interface ? "interface" : json.IsRecord ? "record" : "class"), Public(type));
     }
 
     private static EquatableArray<string> Traits(ITypeSymbol type)
@@ -103,7 +104,7 @@ internal static class Discovery
             return false;
         try
         {
-            if (type.IsAbstract || type.IsRefLikeType || type.BaseType?.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType) ||
+            if (type.DeclaringSyntaxReferences.IsEmpty || type.IsAbstract || type.IsRefLikeType || type.BaseType?.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType) ||
                 Implements(type, "System.IDisposable") || Implements(type, "System.IAsyncDisposable") ||
                 Option(Attribute(type, "Handler") ?? Attribute(type, "Middleware"), "Lifetime") is not null)
                 return false;
@@ -112,7 +113,7 @@ internal static class Discovery
                 return false;
             bool Safe(ITypeSymbol field) => field.SpecialType is >= SpecialType.System_Boolean and <= SpecialType.System_Decimal
                 or SpecialType.System_String || field.TypeKind == TypeKind.Enum ||
-                field is INamedTypeSymbol dependency && Has(dependency, "Middleware") && Pure(dependency, path);
+                field is INamedTypeSymbol dependency && (Has(dependency, "Middleware") || Has(dependency, "Handler")) && Pure(dependency, path);
             return type.GetMembers().OfType<IFieldSymbol>().All(f => f.IsStatic || f.IsReadOnly && Safe(f.Type))
                 && constructors[0].Parameters.All(p => p.Type is INamedTypeSymbol child &&
                     (Has(child, "Handler") || Has(child, "Middleware")) && Pure(child, path));
@@ -131,7 +132,8 @@ internal static class Discovery
         var shared = isStatic || Pure(type, new(SymbolEqualityComparer.Default));
         return new(Name(type), shared ? null : lifetime ?? 1,
             ctor == null ? default : new(ctor.Parameters.Select(p => Name(p.Type))), isStatic, type.IsValueType,
-            isStatic || ctor != null && !type.IsAbstract, lifetime.HasValue);
+            isStatic || ctor != null && !type.IsAbstract, lifetime.HasValue,
+            shared && !isStatic && ctor != null ? new(ctor.Parameters.Select(p => Activation((INamedTypeSymbol)p.Type))) : default);
     }
 
     internal static IEnumerable<Handler> Handlers(ISymbol symbol, Compilation compilation, CancellationToken token)
@@ -144,7 +146,7 @@ internal static class Discovery
             if (!method.IsStatic || method.Parameters.Length == 0)
                 yield break;
             var request = method.Parameters[0].Type;
-            var family = method.Name == "HandleAsync" ? Family.SendAsync : Family.Send;
+            var family = Family.Send;
             var result = method.ReturnType;
             if (result is INamedTypeSymbol rt && rt.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks" &&
                 rt.Name is "ValueTask" or "Task")
@@ -161,7 +163,8 @@ internal static class Discovery
                 family = family == Family.Send ? Family.Publish : Family.PublishAsync;
             yield return new(MessageOf(request), family, Name(result), Activation(type, true), method.Name,
                 new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method)), ResponseCases(result, compilation), 0, Traits(result),
-                Iterator: family == Family.Stream ? ConvertIterator(method, compilation, token) : null);
+                Iterator: family == Family.Stream ? ConvertIterator(method, compilation, token) : null,
+                ReturnsTask: method.ReturnType.Name == "Task" && family is Family.SendAsync or Family.PublishAsync);
             yield break;
         }
         foreach (var contract in type.AllInterfaces)
@@ -212,7 +215,11 @@ internal static class Discovery
                 var config = "new " + Name(attribute) + "(" + string.Join(", ", data.ConstructorArguments.Select(Constant)) + ")";
                 if (data.NamedArguments.Length != 0)
                     config += " { " + string.Join(", ", data.NamedArguments.Select(a => "@" + a.Key + " = " + Constant(a.Value))) + " }";
-                yield return Middleware(meta, null) with { Config = config, ConfigType = Name(attribute) };
+                yield return Middleware(meta, null) with
+                {
+                    Config = config,
+                    ConfigType = Name(attribute)
+                };
             }
         }
     }
@@ -249,7 +256,14 @@ internal static class Discovery
             yield return type;
     }
 
-    private static Stage Middleware(INamedTypeSymbol type, string? predicate)
+    internal static Options Settings(ITypeSymbol type)
+    {
+        var attribute = Attribute(type, "ZendiatorComposition");
+        return new(Name(type), Option(attribute, "ClosedServiceCache") ?? 2,
+            attribute?.NamedArguments.Any(p => p.Key == "EmitExecutionPlan" && p.Value.Value is true) == true);
+    }
+
+    internal static Stage Middleware(INamedTypeSymbol type, string? predicate)
     {
         if (type.IsUnboundGenericType)
             type = type.OriginalDefinition;
@@ -346,7 +360,8 @@ internal static class Discovery
                 location.GetInterceptsLocationAttributeSyntax(), false,
                 Issue.At("ZEN2000", "", invocation.GetLocation()), new(issues), true);
         }
-        var options = marker == null ? null : Attribute(marker, "ZendiatorComposition");
+        var options = marker == null || !marker.DeclaringSyntaxReferences.IsEmpty ? null : Settings(marker);
+        var uses = new List<MiddlewareUse>();
         var ns = marker == null ? "Zendiator" :
             (marker.ContainingNamespace.IsGlobalNamespace ? "" : marker.ContainingNamespace.ToDisplayString() + ".") +
             "Generated." + marker.Name;
@@ -430,11 +445,14 @@ internal static class Discovery
                             else
                                 Reject(call, "Use a predicate of the form static r => r.IsAssignableTo<T>().");
                         }
-                        var middleware = Middleware(type, predicate);
-                        if (middleware.Methods.Count == 0)
+                        var definition = type.IsUnboundGenericType ? type.OriginalDefinition : type;
+                        var local = !definition.DeclaringSyntaxReferences.IsEmpty && Has(definition, "Middleware") &&
+                            SymbolEqualityComparer.Default.Equals(definition, definition.OriginalDefinition);
+                        var middleware = local ? null : Middleware(type, predicate);
+                        if (middleware?.Methods.Count == 0)
                             Reject(call, $"{type.Name} has no accessible middleware methods.");
                         else
-                            stages.Add(middleware);
+                            uses.Add(new(Name(definition), predicate, middleware));
                         break;
                     default:
                         Reject(call, "Unknown registration shape.");
@@ -442,10 +460,10 @@ internal static class Discovery
                 }
             }
         }
-        return new(ns, marker == null ? null : Name(marker), Option(options, "ClosedServiceCache") ?? 2,
-            options?.NamedArguments.Any(p => p.Key == "EmitExecutionPlan" && p.Value.Value is true) == true,
+        return new(ns, marker == null ? null : Name(marker), options?.Cache ?? 2, options?.Plan ?? false,
             telemetry, new(handlers.Distinct()), new(notifications), new(stages), new(unions), scan || !selected,
             location.GetInterceptsLocationAttributeSyntax(), root.ReducedFrom != null,
-            Issue.At("ZEN2000", "", invocation.Expression.GetLocation()), new(issues));
+            Issue.At("ZEN2000", "", invocation.Expression.GetLocation()), new(issues), Uses: new(uses),
+            AspNet: compilation.GetTypeByMetadataName("Zendiator.ZendiatorHttp") != null);
     }
 }

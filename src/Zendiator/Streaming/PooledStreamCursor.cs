@@ -55,17 +55,25 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
 
     protected object Owner { get; private set; } = null!;
     protected TRequest Request { get; set; } = default!;
-    protected CancellationToken Token { get; private set; }
+    protected CancellationToken Token
+    {
+        get; private set;
+    }
     internal CancellationToken EffectiveToken => Token;
 
     protected abstract ValueTask OpenAsync();
     protected abstract ValueTask<bool> MoveNextCoreAsync();
-    protected abstract TItem CurrentCore { get; }
+    protected abstract TItem CurrentCore
+    {
+        get;
+    }
     protected abstract ValueTask CloseAsync(Exception? error);
     protected abstract void Clear();
     protected virtual bool WrapsItems => false;
     protected virtual ValueTask DisposeProducerAsync() => default;
-    protected virtual void ClearProducer() { }
+    protected virtual void ClearProducer()
+    {
+    }
     private protected abstract void Return();
 
     internal long Initialize(object owner, TRequest request, CancellationToken api, CancellationToken enumeration)
