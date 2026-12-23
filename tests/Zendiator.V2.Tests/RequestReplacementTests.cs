@@ -6,6 +6,18 @@ using Zendiator;
 namespace Lifecycle;
 
 public sealed class Replacements;
+public sealed class SimpleHooks;
+
+[Middleware]
+public sealed class Stop
+{
+    public void Before(in Step request, CancellationToken token)
+    {
+        request.Log.Add(token.CanBeCanceled ? "active" : "none");
+        request.Cancel?.Cancel();
+    }
+}
+
 public readonly record struct Step(int Number, List<string> Log, bool Fail, CancellationTokenSource? Cancel)
     : IRequest<int>, ISyncRequest<int>, IStreamRequest<int>;
 
@@ -58,6 +70,31 @@ public sealed class Steps : IStreamHandler<Step, int>
 
 public sealed class RequestReplacementTests
 {
+    [Fact]
+    public void Cancellation_in_a_shared_hook_stops_the_next_stage()
+    {
+        var services = new ServiceCollection();
+        services.AddZendiator<SimpleHooks>(c =>
+        {
+            c.AddHandler<CurrentStep>();
+            c.UseMiddleware<Stop>();
+            c.UseMiddleware<Stop>();
+        });
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        var mediator = provider.GetRequiredService<Generated.SimpleHooks.IZendiator>();
+        var request = new Step(7, [], false, null);
+        Assert.Equal(7, mediator.Send(request, CancellationToken.None));
+        Assert.Equal(["none", "none"], request.Log);
+        request.Log.Clear();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var stopped = new Step(7, request.Log, false, source);
+        var error = Assert.ThrowsAny<OperationCanceledException>(() => mediator.Send(stopped, source.Token));
+        Assert.Equal(source.Token, error.CancellationToken);
+        Assert.Equal(["active"], request.Log);
+        Assert.ThrowsAny<OperationCanceledException>(() => mediator.Send(stopped, source.Token));
+        Assert.Equal(["active"], request.Log);
+    }
+
     [Theory]
     [InlineData("sync")]
     [InlineData("async")]
