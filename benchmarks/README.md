@@ -60,22 +60,29 @@ All workloads register services and build the DI provider before timing begins. 
 
 Full stream enumeration reads 1,024 items. Early exit reads the first of 16 items and includes disposal. Zendiator uses a named cursor, which the five middleware stages forward. Competitors use compiler-generated iterators that enumerate and yield items at each stage. The timings include the cost of those different input implementations. Every asynchronous input executes one `Task.Yield()` per item. The Zendiator cursor in this run marks its asynchronous helper with `[GeneratePooledProducer]`, available since 1.0.0. [Producer example](../docs/pooled-producer.md)
 
-## Run the comparison
+## Run the v2 comparison
 
-The driver runs each selected library and workload in its own BenchmarkDotNet process. The comparison profile uses one logical processor, 20 warmups, 12 measurement iterations, a requested iteration time of 500 ms and one launch.
-
-Use Python 3, .NET SDK 10.0.404 and runtime 10.0.14 for the commands below. Start with a clean Git checkout. From its root, run the [representative workloads](representative.json) once in each order. Give each run a new output directory outside the repository.
+Use Python 3.12 or later, .NET SDK 11.0.100 and the x64 .NET 11.0.0 runtime. Start in the root of a clean checkout. Choose a new output directory outside the checkout.
 
 ```powershell
 $driver = 'benchmarks/Zendiator.UseCaseBenchmarks/run_interleaved.py'
-$matrix = 'benchmarks/representative.json'
-python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ../zendiator-forward
-python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ../zendiator-reverse --reverse
+python $driver --paired --output ../zendiator-paired
 ```
 
-For .NET 11, use a separate disposable measurement checkout. Pin SDK 11.0.100 in its root `global.json` and make a local commit containing only that change. Confirm the worktree is clean, then replace `--expect-sdk 10.0.404` in both commands with `--runtime 11.0.0 --expect-sdk 11.0.100`. Both runtime paths restore from the committed lock files. To continue an interrupted run, repeat the original command with `--resume`.
+The driver restores locked packages, builds one BenchmarkDotNet host per suite and checks the compiled binaries before timing. It runs the [83 combinations](representative.json) in six rounds, reversing the order after each round. Each observation uses a fresh process, workstation GC and no CPU affinity. BenchmarkDotNet runs 10 warmup iterations and 12 measurement iterations with a requested duration of 125 ms. Cold hook iterations use 16,384 fresh scopes.
 
-These commands run a fresh matrix using the code in your checkout. The [run provenance](#run-provenance) describes how the published comparison was assembled.
+Read `paired.json` for each round's time and allocation, the mean, the median and the time range. The output directory also contains the compiled programs, validation results, process identities, assembly hashes and raw logs. To resume an interrupted run, repeat the command with `--resume`.
+
+The v2 comparison uses scoped receivers for all six libraries in the hook and short-circuit workloads. Zendiator generates its stream cursor from the same iterator body that peers use. All full and early-exit consumers use the pooled `ValueTask` method builder. The driver also checks the results against Zendiator's hand-written cursor.
+
+For a separate run with per-case builds and retained child artifacts, omit `--paired`. This profile pins one logical processor and uses 20 warmups and 12 measurement iterations at a requested 500 ms each.
+
+```powershell
+python $driver --output ../zendiator-forward
+python $driver --output ../zendiator-reverse --reverse
+```
+
+Select `--runtime 10.0.16` to use .NET 10 with the same SDK. Use `--expect-sdk` to pin a different installed SDK selected by `dotnet --version`.
 
 [1.0.1 results (CSV)](results/f2973af-representative-summary.csv) · [1.0.0 control run (CSV)](results/8140637-allocation-baseline.csv) · [1.0.0 prerelease results (CSV)](results/0d53c53-representative-summary.csv)
 

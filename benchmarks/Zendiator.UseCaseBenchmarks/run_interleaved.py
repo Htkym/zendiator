@@ -2,10 +2,13 @@
 
 import argparse
 import hashlib
+import json
+import math
 import os
 import re
 import shutil
 import signal
+import statistics
 import subprocess
 import sys
 import uuid
@@ -14,15 +17,18 @@ from pathlib import Path
 from interleaved_plan import identity, make_plan, normalize_case, verify_log
 from owned_process import OwnedCommand, process_alive, process_identity
 from measurement_suites import SUITES, suite_name, project_for, consumer_name, gate_count
-from artifact_gate import (PROTOCOL as ARTIFACT_GATE_PROTOCOL, ensure_artifact_gate, check_artifact_binding,
+from artifact_gate import (PROTOCOL as ARTIFACT_GATE_PROTOCOL, ensure_artifact_gate, check_artifact_binding, child_snapshot, tree_hashes, within,
                            filesystem_path, ordinary_path, resolve_path, glob_paths, read, sha, write as write_json)
 
 
 PROJECT = Path(__file__).resolve().parent
 REPO = PROJECT.parent.parent
 PROFILE = "Release; affinity 1; 20 warmup; 12 measurement; 500 ms requested iteration; 1 launch"
-DEFAULT_RUNTIME = "10.0.14"
-RUNTIMES = {"10.0.14": ("net10.0", "10.0.404"), "11.0.0": ("net11.0", "11.0.100")}
+PAIRED_PROFILE = "Release; unpinned; 10 warmup; 12 measurement; 125 ms requested iteration; one precompiled host per suite"
+PAIRED_ROUNDS = 6
+DEFAULT_RUNTIME = "11.0.0"
+RUNTIMES = {"10.0.14": ("net10.0", "10.0.404"), "10.0.16": ("net10.0", "11.0.100"),
+            "11.0.0": ("net11.0", "11.0.100")}
 
 
 def command(args, cwd=REPO):
@@ -215,7 +221,8 @@ def check_resume_ownership(output):
 
 def clean_env(*excluded):
     names = {name.casefold() for name in (
-        "COLD_RUN", "COLD_MATRIX_FILE", "COLD_PINNED", "COLD_EXPECT_CHILD_Z_SHA",
+        "COLD_RUN", "COLD_EVIDENCE_DIR", "COLD_AUDIT_REG", "COLD_CAPTURE_CHILD", "COLD_EXPECT_Z_SHA",
+        "COLD_MATRIX_FILE", "COLD_PINNED", "COLD_EXPECT_CHILD_Z_SHA",
         "COLD_SKIP_GATE", "COLD_GATE_PROOF", "COLD_SINGLE_CASE", "ZendiatorBenchmarkRuntime", *excluded)}
     return {name: value for name, value in os.environ.items() if name.casefold() not in names}
 
@@ -294,14 +301,121 @@ def check_case(row, attempt, session, require_artifact_gate=True):
     return record
 
 
-def completed(row, case_dir, session):
+def prepare_paired_host(project, framework, cases, directory, runtime, saved):
+    bundle = directory / "bundle"
+    if saved:
+        if (tree_hashes(bundle) != saved["hashes"] or sha(directory / "host.json") != saved["hostSha256"]
+                or sha(directory / "program.notcs") != saved["sourceSha256"]):
+            raise ValueError(f"Paired host changed after build: {directory}")
+        return saved
+    matrix = directory / "matrix.json"
+    write_json(matrix, cases)
+    entry = benchmark_output(project, framework) / (consumer_name(project) + ".dll")
+    run_logged(["dotnet", str(entry), "--prepare-paired", str(matrix), str(directory)],
+               directory / "compile.log", measurement_env(runtime), cwd=project)
+    host = read(directory / "host.json")
+    executable = resolve_path(host["executable"])
+    if not within(executable, entry.parent) or not within(host["source"], entry.parent):
+        raise ValueError(f"BenchmarkDotNet generated a host outside the project: {executable}")
+    for index, (case, spec) in enumerate(zip(cases, host["cases"], strict=True)):
+        expected = {"Type": spec["type"], "Method": spec["method"], **spec["parameters"]}
+        if spec["id"] != index or expected != {k: v for k, v in case.items() if k != "Project"}:
+            raise ValueError(f"Generated benchmark differs from selected case: {case}")
+    shutil.copytree(filesystem_path(executable.parent), filesystem_path(bundle))
+    shutil.copyfile(filesystem_path(host["source"]), filesystem_path(directory / "program.notcs"))
+    return {"bundle": str(bundle), "program": executable.name, "cases": host["cases"],
+            "sourceSha256": sha(directory / "program.notcs"), "hostSha256": sha(directory / "host.json"),
+            "hashes": tree_hashes(bundle)}
+
+
+def paired_command(row, session):
+    case = row["Case"]
+    host = session["pairedHosts"][suite_name(case)]
+    spec, = [item for item in host["cases"] if item["type"] == case["Type"] and item["method"] == case["Method"]
+             and item["parameters"] == {k: v for k, v in case.items() if k not in ("Type", "Method", "Project")}]
+    return ["dotnet", str(Path(host["bundle"]) / host["program"]),
+            "--benchmarkName", spec["display"], "--job", "Paired", "--benchmarkId", str(spec["id"])]
+
+
+def paired_metrics(log, method):
+    text = filesystem_path(log).read_text(encoding="utf-8")
+    jobs = re.findall(r"^// Job: Paired\((.+)\)$", text, re.M)
+    expected = ("Server=False", "IterationCount=12", "IterationTime=125ms", "LaunchCount=1", "WarmupCount=10")
+    if len(jobs) != 1 or not all(flag in jobs[0].split(", ") for flag in expected) or not text.strip().endswith("// AfterAll"):
+        raise ValueError(f"Incomplete or incorrect paired job: {log}")
+    counts = {}
+    results = []
+    for stage, index, count, total in re.findall(r"^Workload(Warmup|Actual|Result)\s+(\d+): (\d+) op, ([\d.]+) ns,", text, re.M):
+        counts.setdefault(stage, []).append(int(count))
+        if int(index) != len(counts[stage]) or int(count) == 0:
+            raise ValueError(f"Invalid workload iteration: {log}")
+        if stage == "Result":
+            results.append(float(total) / int(count))
+    if len(counts.get("Warmup", [])) != 10 or len(counts.get("Actual", [])) != 12 or not 1 <= len(results) <= 12:
+        raise ValueError(f"Incomplete workload observations: {log}")
+    memory, = re.findall(r"^// GC:\s+\d+ \d+ \d+ (\d+) (\d+)$", text, re.M)
+    operations = int(memory[1])
+    if any(count != operations for values in counts.values() for count in values):
+        raise ValueError(f"Timing and GC operations differ: {log}")
+    if method in ("FirstSend", "ColdOuterFailure") and (operations != 16384 or "UnrollFactor=1" not in jobs[0]):
+        raise ValueError(f"Fresh scope workload size differs: {log}")
+    mean = statistics.fmean(results)
+    if not math.isfinite(mean) or mean <= 0:
+        raise ValueError(f"Invalid timing: {log}")
+    return {"meanNs": mean, "allocatedBytes": int(memory[0]) / operations, "operations": operations,
+            "allocatedTotal": int(memory[0]), "resultsNs": results}
+
+
+def paired_observation(row, attempt, session):
+    case = row["Case"]
+    host = session["pairedHosts"][suite_name(case)]
+    final, snapshot, loaded = child_snapshot(row, attempt, session["runtime"])
+    command = read(attempt / "run.log.process.json")
+    line, = [line for line in filesystem_path(attempt / "run.log").read_text(encoding="utf-8").splitlines()
+             if line.startswith("Measured process ")]
+    measured = json.loads(line.removeprefix("Measured process "))
+    if (command["command"] != paired_command(row, session) or command["processIdentity"] != measured["launcher"]
+            or final["processIdentity"] != measured["child"] or command["exitCode"] != 0 or command["state"] != "exited" or command["cleanupVerified"] is not True):
+        raise ValueError(f"Paired process differs from the planned case: {attempt}")
+    if Path(host["program"]).stem not in loaded:
+        raise ValueError(f"Missing generated BenchmarkDotNet host: {attempt}")
+    for assembly in loaded.values():
+        path = Path(assembly["path"])
+        if within(path, final["runtimeEvidence"]["frameworkDirectory"]):
+            continue
+        if not within(path, host["bundle"]) or host["hashes"].get(path.name) != assembly["sha256"]:
+            raise ValueError(f"Measured assembly differs from the validated bundle: {path}")
+    return dict(case=case, attempt=attempt.name, finalSnapshotSha256=sha(snapshot), logSha256=sha(attempt / "run.log"),
+                **paired_metrics(attempt / "run.log", case["Method"]))
+
+
+def paired_summary(run, plan, session):
+    groups = {}
+    for ordinal, row in enumerate(plan, 1):
+        record = completed(row, run / "cases" / f"{ordinal:04d}", session, paired=True)
+        if not record:
+            raise ValueError(f"Missing paired observation {ordinal}")
+        groups.setdefault(identity(row["Case"]), (row, []))[1].append(record)
+    results = []
+    for row, records in groups.values():
+        if len(records) != PAIRED_ROUNDS:
+            raise ValueError(f"Missing paired rounds: {row}")
+        times = [record["meanNs"] for record in records]
+        allocations = [record["allocatedBytes"] for record in records]
+        results.append(dict(row, meansNs=times, meanNs=statistics.fmean(times), medianNs=statistics.median(times),
+                            minNs=min(times), maxNs=max(times), allocations=allocations,
+                            meanBytes=statistics.fmean(allocations), medianBytes=statistics.median(allocations)))
+    return results
+
+
+def completed(row, case_dir, session, paired=False):
     marker = case_dir / "complete.json"
     if not filesystem_path(marker).exists():
         return None
     saved = read(marker)
     if identity(saved["case"]) != identity(row["Case"]):
         raise ValueError(f"Completed case differs from plan: {case_dir}")
-    checked = check_case(row, case_dir / saved["attempt"], session)
+    checked = (paired_observation if paired else check_case)(row, case_dir / saved["attempt"], session)
     if saved != checked:
         raise ValueError(f"Completed evidence changed: {case_dir}")
     return saved
@@ -380,6 +494,7 @@ def parse_args(argv=None):
     parser.add_argument("--matrix", type=Path, default=PROJECT.parent / "representative.json", help="Comparison matrix (defaults to the 14 representative cases)")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--paired", action="store_true", help="Use six alternating rounds of precompiled BenchmarkDotNet cases in fresh processes")
     parser.add_argument("--reverse", action="store_true", help="Run the complete case plan in reverse order")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--max-cases", type=int, help="Stop after this many completed cases; leave a resumable partial run")
@@ -400,6 +515,8 @@ def main():
     plan, keys = make_plan(cases)
     if args.reverse:
         plan.reverse()
+    if args.paired:
+        plan = (plan + plan[::-1]) * (PAIRED_ROUNDS // 2)
     print(f"{group}: {len(plan)} cases, {keys} comparison keys; first: {plan[0]['Library']}")
     if args.dry_run:
         return
@@ -428,7 +545,8 @@ def main():
     current = {"revision": command(["git", "rev-parse", "HEAD"]), "sdk": sdk, "runtime": ".NET " + args.runtime,
                "sourceDigest": source_digest(), "groups": [group],
                "matrixSha256": {group: sha(matrix)},
-               "profile": PROFILE, "reverse": args.reverse, "artifactGateProtocol": ARTIFACT_GATE_PROTOCOL,
+               "profile": PAIRED_PROFILE if args.paired else PROFILE, "reverse": args.reverse,
+               "artifactGateProtocol": "paired-prebuilt-v1" if args.paired else ARTIFACT_GATE_PROTOCOL,
                "entryProtocol": "zendiator-shared-measurement-v2", "suites": selected_suites}
     if args.resume:
         session = read(output / "session.json")
@@ -468,22 +586,41 @@ def main():
     else:
         write_json(plan_file, plan)
     proofs = {}
-    for suite in {suite_name(case) for case in cases}:
+    for suite in selected_suites:
         project = selected_projects[suite]
         gate_output = run / "gates" / suite
         proof = gate_output / "correctness.json"
         expected = gate_count(project)
+        built = session["builds"][suite]
+        dll = benchmark_output(project, framework) / (consumer_name(project) + ".dll")
+        if args.paired:
+            hosts = session.setdefault("pairedHosts", {})
+            host = prepare_paired_host(project, framework, [c for c in cases if suite_name(c) == suite],
+                                       output / "builds" / suite, args.runtime, hosts.get(suite))
+            hosts[suite] = host
+            write_json(output / "session.json", session)
+            dll = Path(host["bundle"]) / dll.name
+            built = dict(built, runtimeSha256=host["hashes"]["Zendiator.dll"], benchmarkSha256=host["hashes"][dll.name])
+            if suite == "usecase" and not gate_valid(gate_output / "struct-upstream-correctness.json", 96):
+                run_logged(["dotnet", str(dll), "--validate-struct-upstream", str(gate_output)],
+                           gate_output / "parity.log", measurement_env(args.runtime), cwd=project)
+                if not gate_valid(gate_output / "struct-upstream-correctness.json", 96):
+                    raise ValueError(f"Stream cursor parity failed: {gate_output}")
         if not gate_valid(proof, expected):
             if filesystem_path(proof).exists():
                 raise ValueError(f"Existing gate evidence is invalid: {proof}")
             env = measurement_env(args.runtime)
             env.update(COLD_RUN=str(gate_output), COLD_PINNED="1", COLD_EXPECT_CHILD_Z_SHA="SKIP")
-            dll = benchmark_output(project, framework) / (consumer_name(project) + ".dll")
             run_logged(["dotnet", str(dll), "--validate-only"], gate_output / "gate.log", env, cwd=project)
             if not gate_valid(proof, expected):
                 raise ValueError(f"Correctness gate failed: {gate_output}")
+        if args.paired and suite != "usecase":
+            verified = {(item["type"].split(".")[-1], item["method"], tuple(sorted(item.get("parameters", {}).items())))
+                        for item in read(proof)}
+            for spec in host["cases"]:
+                if (spec["type"], spec["method"], tuple(sorted(spec["parameters"].items()))) not in verified:
+                    raise ValueError(f"Missing correctness evidence for {spec['display']}")
         gate_manifest = read(gate_output / "manifest.json")
-        built = session["builds"][suite]
         if (gate_manifest["runtimeSha256"] != built["runtimeSha256"] or
             gate_manifest["assemblySha256"] != built["benchmarkSha256"] or
             gate_manifest["generatorSha256"] != built["generatorSha256"]):
@@ -499,10 +636,16 @@ def main():
             raise ValueError(f"Gate evidence changed: {proof}")
         session["gateSha256"][gate_key] = proof_sha
         proofs[suite] = proof
+    if args.paired:
+        shared = {}
+        for host in session["pairedHosts"].values():
+            for name, digest in host["hashes"].items():
+                if name.endswith(".dll") and shared.setdefault(name, digest) != digest:
+                    raise ValueError(f"Precompiled {name} differs between measured suites")
     write_json(output / "session.json", session)
     for ordinal, row in enumerate(plan, 1):
         case_dir = run / "cases" / f"{ordinal:04d}"
-        if completed(row, case_dir, session):
+        if completed(row, case_dir, session, paired=args.paired):
             completed_count += 1
             continue
         if args.max_cases is not None and completed_count >= args.max_cases:
@@ -522,19 +665,30 @@ def main():
         suite = suite_name(row["Case"])
         project = selected_projects[suite]
         env = measurement_env(args.runtime)
-        env.update(COLD_RUN=str(attempt), COLD_MATRIX_FILE=str(one_case), COLD_PINNED="1",
-                   COLD_SKIP_GATE="1", COLD_SINGLE_CASE="1", COLD_GATE_PROOF=str(proofs[suite]), COLD_EXPECT_CHILD_Z_SHA="SKIP")
-        dll = benchmark_output(project, framework) / (consumer_name(project) + ".dll")
-        benchmark_args = ["dotnet", str(dll), "--filter", "*"]
-        run_logged(benchmark_args, attempt / "run.log", env, cwd=project)
-        check_case(row, attempt, session, require_artifact_gate=False)
-        ensure_artifact_gate(row, attempt, session, project, run_logged, clean_env)
-        write_json(case_dir / "complete.json", check_case(row, attempt, session))
+        if args.paired:
+            env.update(COLD_EVIDENCE_DIR=str(attempt), COLD_CAPTURE_CHILD="1",
+                       COLD_EXPECT_Z_SHA=session["pairedHosts"][suite]["hashes"]["Zendiator.dll"])
+            run_logged(paired_command(row, session), attempt / "run.log", env, cwd=project)
+            record = paired_observation(row, attempt, session)
+        else:
+            env.update(COLD_RUN=str(attempt), COLD_MATRIX_FILE=str(one_case), COLD_PINNED="1",
+                       COLD_SKIP_GATE="1", COLD_SINGLE_CASE="1", COLD_GATE_PROOF=str(proofs[suite]), COLD_EXPECT_CHILD_Z_SHA="SKIP")
+            dll = benchmark_output(project, framework) / (consumer_name(project) + ".dll")
+            benchmark_args = ["dotnet", str(dll), "--filter", "*"]
+            run_logged(benchmark_args, attempt / "run.log", env, cwd=project)
+            check_case(row, attempt, session, require_artifact_gate=False)
+            ensure_artifact_gate(row, attempt, session, project, run_logged, clean_env)
+            record = check_case(row, attempt, session)
+        write_json(case_dir / "complete.json", record)
         completed_count += 1
         print(f"{group} {ordinal}/{len(plan)}: {row['Library']} {row['Case']['Type']}.{row['Case']['Method']}", flush=True)
-    finish_group(run, plan, cases, session)
     if source_digest() != session["sourceDigest"] or command(["git", "rev-parse", "HEAD"]) != session["revision"]:
         raise ValueError("Source changed during measurement")
+    if args.paired:
+        write_json(output / "paired.json", paired_summary(run, plan, session))
+        print(f"Verified paired run: {output}")
+        return
+    finish_group(run, plan, cases, session)
     analysis = [sys.executable, str(PROJECT / "analyze.py"), str(output), "--matrix", str(matrix)]
     run_logged(analysis, output / "analyze.log", clean_env())
     print(f"Verified interleaved run: {output}")

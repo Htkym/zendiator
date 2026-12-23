@@ -9,6 +9,12 @@ using Perfolizer.Horology;
 using System.Text.Json;
 using System.Runtime.InteropServices;
 
+if (args is ["--prepare-paired", var selectionPath, var buildOutput])
+{
+    MeasurementRuntime.BuildPairedMatrix(selectionPath, buildOutput);
+    return;
+}
+
 if (args is ["--artifact-gate", var requestPath])
 {
     await ArtifactGate.Run(Path.GetFullPath(requestPath));

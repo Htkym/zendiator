@@ -64,22 +64,35 @@ Windows 11 x64とIntel Core Ultra 7 258V上でBenchmarkDotNet 0.15.8を使い、
 
 ストリームの全件列挙では1,024件を読みます。途中終了では入力16件のうち最初の1件を読み、列挙子を破棄するまでを測ります。Zendiatorは名前付きのカーソルを5段のミドルウェアで転送します。比較先はコンパイラが生成したイテレーターを使い、各段で列挙して `yield` します。表の時間には、こうした入力の実装の違いも表れています。非同期入力では全ライブラリが各要素で1回 `Task.Yield()` を実行します。Zendiatorでは入力カーソルの非同期メソッドに1.0.0から利用できる `[GeneratePooledProducer]` を指定しています。[実装例](../docs/pooled-producer.md)
 
-## 手元で測定する
+## v2 の比較を実行する
 
-測定環境はWindows 11 x64、.NET SDK 10.0.404と.NET 10.0.14、.NET SDK 11.0.100と.NET 11.0.0、BenchmarkDotNet 0.15.8です。Releaseビルド、既定のJIT、ワークステーションGCを使い、論理プロセッサを1つに固定しました。ライブラリと処理の組み合わせ83通りをそれぞれ別のプロセスで実行し、20回のウォームアップ後に12回測定しました。1回の反復時間の設定は500 msです。
-
-Python 3と上記の.NET SDK、ランタイムを用意してください。Gitの作業ツリーに未コミットの変更や未追跡ファイルがない状態で、リポジトリのルートから[代表ケース](representative.json)を正順・逆順で1回ずつ実行します。出力先にはリポジトリの外にある未使用のディレクトリを指定してください。
+Python 3.12 以降、.NET SDK 11.0.100、x64 版 .NET 11.0.0 を用意します。未コミットの変更や未追跡ファイルがない状態で、リポジトリのルートから次のコマンドを実行してください。出力先にはリポジトリの外にある未使用のディレクトリを指定してください。
 
 ```powershell
 $driver = 'benchmarks/Zendiator.UseCaseBenchmarks/run_interleaved.py'
-$matrix = 'benchmarks/representative.json'
-python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ../zendiator-forward
-python $driver --group custom --matrix $matrix --expect-sdk 10.0.404 --output ../zendiator-reverse --reverse
+python $driver --paired --output ../zendiator-paired
 ```
 
-.NET 11 で測定する場合は、別の計測用チェックアウトを用意して `global.json` で SDK 11.0.100 を選び、その変更だけをローカルにコミットしてから `--runtime 11.0.0 --expect-sdk 11.0.100` を指定します。`run_interleaved.py` は作業ツリーに未コミットの変更や未追跡ファイルがあると開始前に停止するため、変更を残さないでください。どちらのランタイムでも、コミット済みのロックファイルに従ってパッケージを復元します。中断した測定を再開するには、元のコマンドに `--resume` を加えます。
+ドライバーはロックファイルに従ってパッケージを復元し、比較用のプロジェクトごとに BenchmarkDotNet の実行ファイルを一度だけビルドします。測定に使うバイナリで動作を確認してから、[83 通りの組み合わせ](representative.json)を正順と逆順で交互に 3 回ずつ測定します。
 
-このコマンドはチェックアウトしたコードを新しく測ります。1.1.0の公開表をどう組み立てたかは[測定の来歴と解釈](#測定の来歴と解釈)と[1.1.0の比較データ（JSON）](../docs/benchmarks/1.1.0/comparison.json)にまとめました。1.0.1の測定には、パッケージのバージョンを更新する前に、リリースに含まれる本体とソースジェネレーターのコードを使いました。[測定に使ったソース](https://github.com/Htkym/zendiator/commit/f2973af7aba8726147a7481961f69f424cae3a78)・[1.0.1の測定結果](results/f2973af-representative-summary.csv)・[1.0.0リリース前の測定結果](results/0d53c53-representative-summary.csv)
+組み合わせごとに毎回新しいプロセスを起動します。ワークステーション GC を使い、CPU は固定しません。各プロセスで 10 回のウォームアップ後に 12 回測定します。反復時間の設定は 125 ms です。フックの初回呼び出しでは 1 回の反復に 16,384 個の新しいスコープを使います。
+
+各回の時間と割り当て量、平均値、中央値、時間の範囲を記録するファイルは `paired.json` です。出力先には実行ファイル、検証結果、プロセスの識別情報、アセンブリのハッシュ、ログも残ります。測定を中断した場合は元のコマンドに `--resume` を加えて再開してください。
+
+v2 のフックと短絡の比較では、全ライブラリのハンドラーとミドルウェアを `Scoped` にそろえます。Zendiator は比較先と同じイテレーターの本体からカーソルを生成し、手書きのカーソルと結果が一致することも確認します。
+
+全件列挙と途中終了の測定では、全ライブラリで列挙する側の `ValueTask` にプールを使います。
+
+ケースごとにビルドして子プロセスの成果物を保存する場合は、`--paired` を外します。この方法では論理プロセッサを 1 つに固定し、20 回のウォームアップ後に 12 回測定します。反復時間の設定は 500 ms です。
+
+```powershell
+python $driver --output ../zendiator-forward
+python $driver --output ../zendiator-reverse --reverse
+```
+
+同じ SDK で .NET 10 を使う場合は `--runtime 10.0.16` を指定します。別の SDK を使う場合は `dotnet --version` の出力と同じバージョンを `--expect-sdk` に指定してください。
+
+1.0.1 ではパッケージのバージョンを更新する前に、リリースに含まれる本体とソースジェネレーターのコードを使って測定しました。[測定に使ったソース](https://github.com/Htkym/zendiator/commit/f2973af7aba8726147a7481961f69f424cae3a78)・[1.0.1 の測定結果](results/f2973af-representative-summary.csv)・[1.0.0 の対照測定](results/8140637-allocation-baseline.csv)・[1.0.0 リリース前の測定結果](results/0d53c53-representative-summary.csv)
 
 ## Union の比較を実行する
 

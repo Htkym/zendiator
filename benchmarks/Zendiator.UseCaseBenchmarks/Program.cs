@@ -9,6 +9,12 @@ using Perfolizer.Horology;
 using System.Security.Cryptography;
 using System.Text.Json;
 
+if (args is ["--prepare-paired", var selectionPath, var buildOutput])
+{
+    MeasurementRuntime.BuildPairedMatrix(selectionPath, buildOutput);
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--artifact-gate")
 {
     if (args.Length != 2)
