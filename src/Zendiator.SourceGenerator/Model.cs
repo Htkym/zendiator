@@ -45,7 +45,7 @@ internal sealed record Message(string Type, string Name, EquatableArray<string> 
 }
 
 internal sealed record Service(string Type, int? Lifetime, EquatableArray<string> Dependencies, bool Static, bool ValueType, bool Constructible, bool ExplicitLifetime,
-    EquatableArray<Service> Children = default)
+    EquatableArray<Service> Children = default, bool SingleConstructor = false)
 {
     public bool Shared => Lifetime == null;
     public bool Boxed => ValueType && !Shared;

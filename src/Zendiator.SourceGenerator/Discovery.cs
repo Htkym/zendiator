@@ -126,14 +126,15 @@ internal static class Discovery
 
     private static Service Activation(INamedTypeSymbol type, bool isStatic = false)
     {
-        var ctor = type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public)
-            .OrderByDescending(c => c.Parameters.Length).FirstOrDefault();
+        var constructors = type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).ToArray();
+        var ctor = constructors.OrderByDescending(c => c.Parameters.Length).FirstOrDefault();
         var lifetime = Option(Attribute(type, "Handler") ?? Attribute(type, "Middleware"), "Lifetime");
         var shared = isStatic || Pure(type, new(SymbolEqualityComparer.Default));
         return new(Name(type), shared ? null : lifetime ?? 1,
             ctor == null ? default : new(ctor.Parameters.Select(p => Name(p.Type))), isStatic, type.IsValueType,
             isStatic || ctor != null && !type.IsAbstract, lifetime.HasValue,
-            shared && !isStatic && ctor != null ? new(ctor.Parameters.Select(p => Activation((INamedTypeSymbol)p.Type))) : default);
+            shared && !isStatic && ctor != null ? new(ctor.Parameters.Select(p => Activation((INamedTypeSymbol)p.Type))) : default,
+            constructors.Length == 1 && ctor!.Parameters.All(p => !p.IsOptional && p.GetAttributes().IsEmpty));
     }
 
     internal static IEnumerable<Handler> Handlers(ISymbol symbol, Compilation compilation, CancellationToken token)

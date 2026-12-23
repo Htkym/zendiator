@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -34,10 +35,24 @@ public static class ZendiatorRuntime
             }
         }
 
-        public void Scoped<T>() where T : class, new() => Add<T>(ServiceLifetime.Scoped, static _ => new T());
+        public void Scoped<T>() where T : class, new() => Add(typeof(T), ServiceLifetime.Scoped, static _ => new T());
 
-        public void Add<T>(ServiceLifetime lifetime, Func<IServiceProvider, T> create) where T : class =>
-            Add(typeof(T), lifetime, create);
+        public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] T>(
+            ServiceLifetime lifetime, Func<IServiceProvider, T> create, params ReadOnlySpan<Type> dependencies) where T : class
+        {
+            if (RuntimeFeature.IsDynamicCodeCompiled && services is ServiceCollection && AllInstances(dependencies))
+                Add(typeof(T), lifetime, create, typeof(T));
+            else
+                Add(typeof(T), lifetime, create);
+        }
+
+        private bool AllInstances(ReadOnlySpan<Type> dependencies)
+        {
+            foreach (var type in dependencies)
+                if (!_existing.TryGetValue(type, out var service) || service.ImplementationInstance == null)
+                    return false;
+            return !dependencies.IsEmpty;
+        }
 
         public void AddValue<T>(ServiceLifetime lifetime, Func<IServiceProvider, object> create) where T : struct =>
             Add(typeof(T), lifetime, create);
@@ -51,12 +66,14 @@ public static class ZendiatorRuntime
             Add(typeof(T), lifetime, create);
         }
 
-        private void Add(Type type, ServiceLifetime lifetime, Func<IServiceProvider, object> create)
+        private void Add(Type type, ServiceLifetime lifetime, Func<IServiceProvider, object> create,
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type? implementation = null)
         {
             if (_existing.TryGetValue(type, out var existing))
                 lifetime = existing.Lifetime;
             else
-                services.Add(_existing[type] = new ServiceDescriptor(type, create, lifetime));
+                services.Add(_existing[type] = implementation == null ? new ServiceDescriptor(type, create, lifetime) :
+                    new ServiceDescriptor(type, implementation, lifetime));
             Track(type, lifetime);
         }
 

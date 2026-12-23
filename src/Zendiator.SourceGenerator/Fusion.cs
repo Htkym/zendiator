@@ -333,7 +333,10 @@ internal sealed partial class Fusion(Composition composition)
             if (service.ExplicitLifetime && service.Lifetime == 1 && service.Dependencies.Count == 0)
                 _register.AppendLine($"r.Scoped<{type}>();");
             else
-                _register.AppendLine($"r.Add({lifetime}, static sp => new {type}({dependencies}));");
+            {
+                var inputs = service.SingleConstructor ? string.Concat(service.Dependencies.Select(d => $", typeof({d.TrimEnd('?')})")) : "";
+                _register.AppendLine($"r.Add({lifetime}, static sp => new {type}({dependencies}){inputs});");
+            }
             if (index < 0)
                 receiver = $"_sp.GetRequiredService<{type}>()";
             else if (blocks)
