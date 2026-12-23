@@ -1,6 +1,6 @@
 namespace Zendiator.DiConfiguration.Tests;
 
-// Notifications retain the legacy registration backend, separately from marked native routes.
+[Handler]
 public sealed class MixedNotificationHandler : INotificationHandler<MixedNoteFirst>, INotificationHandler<MixedNoteSecond>
 {
     public int NotificationResult

@@ -1,8 +1,6 @@
-using Zendiator;
-using Zendiator.DependencyInjection;
-
 namespace Zendiator.DiConfiguration.Tests;
 
+[Handler]
 public sealed class WipeHandler : ISyncRequestHandler<Wipe>
 {
     public static List<int> Got { get; } = [];

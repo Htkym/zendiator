@@ -1,8 +1,6 @@
-using Zendiator;
-using Zendiator.DependencyInjection;
-
 namespace Zendiator.DiConfiguration.Tests;
 
+[Handler]
 public sealed class PingAllHandlerA : IRequestHandler<PingAll>
 {
     public static List<string> Got { get; } = [];

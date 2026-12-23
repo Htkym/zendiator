@@ -1,9 +1,7 @@
-using Zendiator;
-using Zendiator.DependencyInjection;
-
 namespace Zendiator.DiConfiguration.Tests;
 
 [HandlerOrder(Order = 0)]
+[Handler]
 public sealed class ChangedSecond : INotificationHandler<Changed>
 {
     public static List<int> Seen { get; } = [];

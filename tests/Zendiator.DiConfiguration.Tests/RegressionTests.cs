@@ -1,4 +1,3 @@
-using Di.Generated;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using NativeMediator = global::Zendiator.DiConfiguration.Tests.Generated.NativeDiStreams.IZendiator;
@@ -14,13 +13,13 @@ public sealed class RegressionTests
         using var provider = DiRuntimeTests.CreateServices(dependencyLifetime: ServiceLifetime.Scoped).BuildServiceProvider();
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<NativeMediator>();
-        Assert.Equal(1, await mediator.SendAsync(new MixedFirst()));
-        Assert.Equal(7, await mediator.SendAsync(new MixedSecond()));
-        Assert.Equal(7, mediator.Send(new MixedSyncSecond()));
-        await scope.ServiceProvider.GetRequiredService<IZendiator>().PublishAsync(new MixedNoteSecond());
+        Assert.Equal(1, await mediator.SendAsync(new MixedFirst(), TestToken));
+        Assert.Equal(7, await mediator.SendAsync(new MixedSecond(), TestToken));
+        Assert.Equal(7, mediator.Send(new MixedSyncSecond(), TestToken));
+        await scope.ServiceProvider.GetRequiredService<IZendiator>().PublishAsync(new MixedNoteSecond(), TestToken);
         Assert.Equal(7, scope.ServiceProvider.GetRequiredService<MixedNotificationHandler>().NotificationResult);
         var items = new List<int>();
-        await foreach (var item in mediator.StreamAsync(new MixedStreamSecond()))
+        await foreach (var item in mediator.StreamAsync(new MixedStreamSecond(), TestToken))
             items.Add(item);
         Assert.Equal([7], items);
     }
@@ -31,7 +30,7 @@ public sealed class RegressionTests
         NewResponseBehavior<Construct<ConstructedItem>, ConstructedItem>.Calls = 0;
         using var provider = DiRuntimeTests.CreateServices().BuildServiceProvider();
         using var scope = provider.CreateScope();
-        Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAsync(new Construct<ConstructedItem>()));
+        Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IZendiator>().SendAsync(new Construct<ConstructedItem>(), TestToken));
         Assert.Equal(1, NewResponseBehavior<Construct<ConstructedItem>, ConstructedItem>.Calls);
     }
 
@@ -42,9 +41,9 @@ public sealed class RegressionTests
         using var provider = DiRuntimeTests.CreateServices(staticForm: true).BuildServiceProvider();
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        Assert.Equal(3, await mediator.SendAsync(new Add(1, 2)));
+        Assert.Equal(3, await mediator.SendAsync(new Add(1, 2), TestToken));
         Assert.Equal(1, ClosedBehavior<Add, int>.Calls);
-        await mediator.PublishAsync(new ClosedNote<int>());
+        await mediator.PublishAsync(new ClosedNote<int>(), TestToken);
     }
 
     [Fact]
@@ -53,10 +52,10 @@ public sealed class RegressionTests
         using var provider = DiRuntimeTests.CreateServices(dependencyLifetime: ServiceLifetime.Scoped).BuildServiceProvider();
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
-        mediator.SendSync(new GenericReset<int>());
+        mediator.Send(new GenericReset<int>(), TestToken);
         Assert.Equal(1, scope.ServiceProvider.GetRequiredService<GenericResetHandler<int>>().Calls);
-        mediator.SendAllSync(new GenericResetAll<int>());
+        mediator.SendAll(new GenericResetAll<int>(), TestToken);
         Assert.Equal(1, scope.ServiceProvider.GetRequiredService<GenericResetAllHandler<int>>().Calls);
-        Assert.Equal(17, mediator.SendSync(new ConstrainedBox<Span<byte>>()));
+        Assert.Equal(17, mediator.Send(new ConstrainedBox<Span<byte>>(), TestToken));
     }
 }

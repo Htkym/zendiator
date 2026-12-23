@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using MiddleStreamValidator = global::Zendiator.DiConfiguration.Tests.EntryValidators<int>.Middle;
 using NativeMediator = global::Zendiator.DiConfiguration.Tests.Generated.NativeDiStreams.IZendiator;
-using NativeConcrete = global::Zendiator.DiConfiguration.Tests.Generated.NativeDiStreams.Zendiator;
 
 namespace Zendiator.DiConfiguration.Tests;
 
@@ -39,30 +38,30 @@ public sealed class StreamValidationTests
         await using var provider = Services().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var trace = scope.ServiceProvider.GetRequiredService<StreamValidationTrace>();
-        var mediator = (NativeConcrete)scope.ServiceProvider.GetRequiredService<NativeMediator>();
+        var mediator = scope.ServiceProvider.GetRequiredService<NativeMediator>();
         trace.FailFirst = true;
-        var firstStream = mediator.StreamAsync(new ValidatedStream(2));
+        var firstStream = mediator.StreamAsync(new ValidatedStream(2), TestToken);
         Assert.Empty(trace.Events);
         Assert.Same(trace.Failure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await Read(firstStream)));
         Assert.Equal(0, trace.MiddleFactories);
         Assert.Equal(0, trace.LastConstructions);
         Assert.Equal(0, trace.BehaviorConstructions);
-        var first = mediator.GetRequiredService<SharedStreamValidator>();
+        var first = scope.ServiceProvider.GetRequiredService<SharedStreamValidator>();
         trace.FailFirst = false;
         trace.FailMiddleActivation = true;
-        Assert.Same(trace.ActivationFailure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await Read(mediator.StreamAsync(new ValidatedStream(2)))));
+        Assert.Same(trace.ActivationFailure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await Read(mediator.StreamAsync(new ValidatedStream(2), TestToken))));
         trace.FailMiddle = true;
-        Assert.Same(trace.Failure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await Read(mediator.StreamAsync(new ValidatedStream(2)))));
+        Assert.Same(trace.Failure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await Read(mediator.StreamAsync(new ValidatedStream(2), TestToken))));
         Assert.Equal(0, trace.LastConstructions);
         trace.FailMiddle = false;
-        var recovered = await Read(mediator.StreamAsync(new ValidatedStream(2)));
+        var recovered = await Read(mediator.StreamAsync(new ValidatedStream(2), TestToken));
         Assert.Equal([0, 1], recovered);
         Assert.Equal(["first:new", "first:validate", "first:validate", "middle:factory", "first:validate", "middle:factory",
-            "middle:new", "middle:validate", "first:validate", "middle:validate", "last:new", "last:validate"], trace.Events);
+            "middle:new", "middle:validate", "first:validate", "middle:factory", "middle:new", "middle:validate", "last:new", "last:validate"], trace.Events);
         Assert.Equal(1, trace.FirstConstructions);
-        Assert.Equal(1, trace.MiddleConstructions);
-        Assert.Equal(2, trace.MiddleFactories);
-        Assert.Same(first, mediator.GetRequiredService<SharedStreamValidator>());
+        Assert.Equal(2, trace.MiddleConstructions);
+        Assert.Equal(3, trace.MiddleFactories);
+        Assert.Same(first, scope.ServiceProvider.GetRequiredService<SharedStreamValidator>());
         Assert.Equal(1, trace.HandlerCalls);
         Assert.Equal(1, trace.BehaviorCalls);
         Assert.Equal(1, trace.IteratorDisposals);
@@ -81,11 +80,11 @@ public sealed class StreamValidationTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await Read(mediator.StreamAsync(new ValidatedStream(2), canceled.Token)));
         Assert.Equal(0, trace.FirstConstructions);
         Assert.Equal(0, trace.HandlerCalls);
-        Assert.Same(trace.Failure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await Read(mediator.StreamAsync(new ValidatedStream(-1)))));
-        var stream = mediator.StreamAsync(new ValidatedStream(2));
+        Assert.Same(trace.Failure, await Assert.ThrowsAsync<InvalidOperationException>(async () => await Read(mediator.StreamAsync(new ValidatedStream(-1), TestToken))));
+        var stream = mediator.StreamAsync(new ValidatedStream(2), TestToken);
         var firstRead = await Read(stream);
         Assert.Equal([0, 1], firstRead);
-        var secondRead = await Task.Run(() => Read(stream));
+        var secondRead = await Task.Run(() => Read(stream), TestToken);
         Assert.Equal([0, 1], secondRead);
         Assert.Equal(3, trace.FirstValidations);
         Assert.Equal(2, trace.LastValidations);
@@ -106,39 +105,40 @@ public sealed class StreamValidationTests
     }
 
     [Fact]
-    public async Task Middleware_handler_public_lookup_and_Send_share_captures_but_DI_owns_their_lifetime()
+    public async Task Middleware_and_Send_share_the_scope_owned_handler_and_validator()
     {
         await using var provider = Services().BuildServiceProvider();
         var scope = provider.CreateAsyncScope();
         var trace = scope.ServiceProvider.GetRequiredService<StreamValidationTrace>();
         try
         {
-            var mediator = (NativeConcrete)scope.ServiceProvider.GetRequiredService<NativeMediator>();
-            var first = mediator.GetRequiredService<SharedStreamValidator>();
-            var handler = mediator.GetRequiredService<ValidatedStreamHandler>();
-            var stream = mediator.StreamAsync(new ValidatedStream(1));
-            var other = mediator.StreamAsync(new OtherValidatedStream(1));
+            var mediator = scope.ServiceProvider.GetRequiredService<NativeMediator>();
+            var first = scope.ServiceProvider.GetRequiredService<SharedStreamValidator>();
+            var handler = scope.ServiceProvider.GetRequiredService<ValidatedStreamHandler>();
+            var stream = mediator.StreamAsync(new ValidatedStream(1), TestToken);
+            var other = mediator.StreamAsync(new OtherValidatedStream(1), TestToken);
             Assert.Equal(0, trace.OtherHandlerConstructions);
             Assert.Equal(0, trace.HandlerCalls);
-            Assert.Same(first, mediator.GetRequiredService<SharedStreamValidator>());
-            Assert.Equal(first.Id, await mediator.SendAsync(new ValidationLookup()));
+            Assert.Same(first, scope.ServiceProvider.GetRequiredService<SharedStreamValidator>());
+            Assert.Equal(first.Id, await mediator.SendAsync(new ValidationLookup(), TestToken));
             var otherItems = await Read(other);
             Assert.Equal([0], otherItems);
             var items = await Read(stream);
             Assert.Equal([0], items);
-            Assert.Same(handler, mediator.GetRequiredService<ValidatedStreamHandler>());
+            Assert.Same(handler, scope.ServiceProvider.GetRequiredService<ValidatedStreamHandler>());
             Assert.Equal(1, trace.FirstConstructions);
             Assert.Equal(1, trace.LastConstructions);
             Assert.Equal(1, trace.OtherValidations);
-            var secondMediator = new NativeConcrete(scope.ServiceProvider);
-            var secondHandler = secondMediator.GetRequiredService<ValidatedStreamHandler>();
+            await using var otherScope = provider.CreateAsyncScope();
+            var secondMediator = otherScope.ServiceProvider.GetRequiredService<NativeMediator>();
+            var secondHandler = otherScope.ServiceProvider.GetRequiredService<ValidatedStreamHandler>();
             Assert.NotSame(handler, secondHandler);
             Assert.Equal(1, trace.MiddleConstructions);
-            var secondFirst = secondMediator.GetRequiredService<SharedStreamValidator>();
+            var secondFirst = otherScope.ServiceProvider.GetRequiredService<SharedStreamValidator>();
             Assert.NotSame(first, secondFirst);
-            var secondItems = await Read(secondMediator.StreamAsync(new ValidatedStream(1)));
+            var secondItems = await Read(secondMediator.StreamAsync(new ValidatedStream(1), TestToken));
             Assert.Equal([0], secondItems);
-            Assert.Same(secondHandler, secondMediator.GetRequiredService<ValidatedStreamHandler>());
+            Assert.Same(secondHandler, otherScope.ServiceProvider.GetRequiredService<ValidatedStreamHandler>());
             Assert.Equal(0, trace.FirstDisposals);
             Assert.Equal(0, trace.LastDisposals);
         }
