@@ -21,10 +21,21 @@ public sealed partial class CodeFixTests
     private static readonly CSharpParseOptions ParseOptions = new CSharpParseOptions(LanguageVersion.Preview)
         .WithFeatures([new("InterceptorsNamespaces", "Zendiator.Generated.Interceptors")]);
 
+    private sealed class GeneratorReference : AnalyzerReference
+    {
+        private readonly ImmutableArray<ISourceGenerator> _generators = [new ZendiatorGenerator().AsSourceGenerator()];
+        public override string FullPath => typeof(ZendiatorGenerator).Assembly.Location;
+        public override object Id => typeof(GeneratorReference);
+        public override ImmutableArray<DiagnosticAnalyzer> GetAnalyzers(string language) => [];
+        public override ImmutableArray<DiagnosticAnalyzer> GetAnalyzersForAllLanguages() => [];
+        public override ImmutableArray<ISourceGenerator> GetGenerators(string language) => _generators;
+    }
+
     private static Project AddProject(AdhocWorkspace workspace, string name, params string[] sources)
     {
         var project = workspace.AddProject(name, LanguageNames.CSharp).WithMetadataReferences(References)
             .WithParseOptions(ParseOptions)
+            .AddAnalyzerReference(new GeneratorReference())
             .WithCompilationOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
                 nullableContextOptions: NullableContextOptions.Enable));
         for (int i = 0; i < sources.Length; i++)
@@ -78,6 +89,15 @@ public sealed partial class CodeFixTests
     }
 
     [Fact]
+    public void EditorCanDiscoverEachDiagnosticFix()
+    {
+        using var exports = new System.Composition.Hosting.ContainerConfiguration()
+            .WithAssembly(typeof(MiddlewareCodeFixProvider).Assembly).CreateContainer();
+        var ids = exports.GetExports<CodeFixProvider>().SelectMany(p => p.FixableDiagnosticIds).Order().ToArray();
+        Assert.Equal(["ZEN0035", "ZEN2001", "ZEN2002"], ids);
+    }
+
+    [Fact]
     public async Task OnlyMissingTypedRoutesOnGeneratedReceiversAreReported()
     {
         using var workspace = new AdhocWorkspace();
@@ -124,6 +144,16 @@ public sealed partial class CodeFixTests
             using System.Threading;
             using Zendiator;
             public record Request(int Value) : IRequest<int>;
+            [Handler]
+            public sealed class Read : IRequestHandler<Request, int>
+            {
+                public System.Threading.Tasks.ValueTask<int> HandleAsync(Request request, CancellationToken token) => new(request.Value);
+            }
+            public static class App
+            {
+                public static void Add(Microsoft.Extensions.DependencyInjection.IServiceCollection services) =>
+                    services.AddZendiator(c => { c.UseMiddleware<Audit>(); c.UseMiddleware<Wrapper>(); });
+            }
             public sealed class Audit : ISendRequestTransform<Request>, ISendExceptionObserver<Request>, IDisposable
             {
                 public Request Before(Request request, CancellationToken token) => request;
@@ -151,6 +181,27 @@ public sealed partial class CodeFixTests
             using System.Threading.Tasks;
             public record Message : IRequest;
             public record Write : ISyncRequest;
+            [Handler]
+            public sealed class Handler : IRequestHandler<Message>, ISyncRequestHandler<Write>
+            {
+                public ValueTask HandleAsync(Message request, CancellationToken token) => default;
+                public void Handle(Write request, CancellationToken token) { }
+            }
+            public static class App
+            {
+                public static void Add(Microsoft.Extensions.DependencyInjection.IServiceCollection services) =>
+                    services.AddZendiator(c =>
+                    {
+                        c.UseMiddleware<Gate>(when: static r => r.IsAssignableTo<Message>());
+                        c.UseMiddleware<Retry>(when: static r => r.IsAssignableTo<Message>());
+                        c.UseMiddleware<Sync>(when: static r => r.IsAssignableTo<Write>());
+                    });
+            }
+            public sealed class Gate : IAsyncSendWrapper<Message>
+            {
+                public ValueTask InvokeAsync<T>(Message request, T next, CancellationToken token)
+                    where T : IAsyncSendContinuation<Message> => token.IsCancellationRequested ? ValueTask.CompletedTask : next.InvokeAsync(request, token);
+            }
             public sealed class Retry : IPipelineBehavior<Message>
             {
                 public async ValueTask HandleAsync<TNext>(Message request, TNext next, CancellationToken token)
@@ -168,7 +219,7 @@ public sealed partial class CodeFixTests
             """);
         one = workspace.CurrentSolution.GetProject(one.Id)!;
         var diagnostics = (await Diagnostics(one)).AddRange(await Diagnostics(two));
-        Assert.Equal(4, diagnostics.Length);
+        Assert.Equal(5, diagnostics.Length);
         var provider = new MiddlewareCodeFixProvider();
         var first = one.Documents.First();
         var tree = await first.GetSyntaxTreeAsync(Token);
@@ -180,7 +231,10 @@ public sealed partial class CodeFixTests
         Assert.NotNull(fixAll);
         await Apply(workspace, fixAll);
         foreach (var project in workspace.CurrentSolution.Projects)
+        {
             await Compiles(project);
+            Assert.Empty(await MarkerDiagnostics(project));
+        }
         var text = (await workspace.CurrentSolution.GetDocument(first.Id)!.GetTextAsync(Token)).ToString();
         Assert.Contains("public void OnError(", text);
         Assert.Contains("global::Zendiator.MiddlewareAttribute", text);

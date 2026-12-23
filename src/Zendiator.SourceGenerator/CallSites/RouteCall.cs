@@ -35,11 +35,13 @@ internal static class RouteCall
                 a.ConstructorArguments.FirstOrDefault().Value as string == "Zendiator"))
             return null;
 
-        var arg = call.ArgumentList.Arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText is "request" or "notification")
+        if (model.GetSymbolInfo(call, ct).Symbol is IMethodSymbol bound &&
+            (bound.IsExtensionMethod || IsTypedRoute(bound)))
+            return null;
+        var arg = call.ArgumentList.Arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText is "request" or "notification" or "input")
             ?? call.ArgumentList.Arguments[0];
         if (model.GetTypeInfo(arg.Expression, ct).Type is not INamedTypeSymbol
-                { TypeKind: TypeKind.Class or TypeKind.Struct, IsAbstract: false } request ||
-            model.GetSymbolInfo(call, ct).Symbol is IMethodSymbol { IsExtensionMethod: true })
+                { TypeKind: TypeKind.Class or TypeKind.Struct, IsAbstract: false } request)
             return null;
         var contract = request.AllInterfaces.FirstOrDefault(i => i.Name == contractName &&
             i.ContainingAssembly.Name == "Zendiator.Abstractions" && i.ContainingNamespace.ToDisplayString() == "Zendiator");
@@ -47,13 +49,14 @@ internal static class RouteCall
             return null;
         foreach (var method in receiver.GetMembers(name!.Identifier.ValueText).OfType<IMethodSymbol>())
         {
-            if (method.Parameters.Length == 0 || method.IsGenericMethod)
-                continue;
-            var target = method.Parameters[0].Type;
-            if (target.SpecialType != SpecialType.System_Object &&
-                model.Compilation.ClassifyConversion(request, target).IsImplicit)
+            if (IsTypedRoute(method) && model.Compilation.ClassifyConversion(request, method.Parameters[0].Type).IsImplicit)
                 return null;
         }
         return (name, receiver, request, contract);
     }
+
+    private static bool IsTypedRoute(IMethodSymbol method) =>
+        !method.IsGenericMethod && method.Parameters.Length != 0 &&
+        method.Parameters[0].Type is not { SpecialType: SpecialType.System_Object } and
+            not { Name: "IRequest" or "ISyncRequest" or "IStreamRequest", ContainingAssembly.Name: "Zendiator.Abstractions" };
 }

@@ -39,7 +39,7 @@ public sealed class MiddlewareCodeFixProvider : CodeFixProvider
     {
         var model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
         var root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
-        if (model == null || root == null || !document.Project.Solution.Workspace.CanApplyChange(ApplyChangesKind.ChangeDocument))
+        if (model == null || root == null || !MissingHandlerAttributeCodeFixProvider.CanChange(document))
             return null;
         var types = diagnostics.Where(d => d.Id == "ZEN2002" && d.Location.SourceTree == model.SyntaxTree)
             .Select(d => root.FindToken(d.Location.SourceSpan.Start).Parent)
@@ -112,7 +112,8 @@ public sealed class MiddlewareCodeFixProvider : CodeFixProvider
                         updated = ReturnUnit(method, updated, isAsync, model);
                 }
                 else if (legacy is "ISendExceptionObserver" or "IScopedSendExceptionObserver" or "IAsyncSendExceptionObserver"
-                    && method.ParameterList.Parameters.Count == 3 && method.Identifier.ValueText is "OnException" or "OnExceptionAsync")
+                    && method.ParameterList.Parameters.Count == 3 && method.Identifier.ValueText is "OnException" or "OnExceptionAsync"
+                    && model.GetTypeInfo(method.ParameterList.Parameters[1].Type!, ct).Type?.ToDisplayString() == "System.Exception")
                 {
                     updated = Rename(updated, method.Identifier.ValueText == "OnException" ? "OnError" : "OnErrorAsync");
                 }
@@ -143,7 +144,25 @@ public sealed class MiddlewareCodeFixProvider : CodeFixProvider
             ? "global::System.Threading.Tasks.ValueTask<global::Zendiator.Unit>" : "global::Zendiator.Unit").WithTriviaFrom(method.ReturnType));
         var hasAsync = method.Modifiers.Any(SyntaxKind.AsyncKeyword);
         if (isAsync && !hasAsync)
-            return result;
+        {
+            ExpressionSyntax ConvertReturn(ExpressionSyntax value)
+            {
+                if (value is ConditionalExpressionSyntax choice)
+                    return choice.WithWhenTrue(ConvertReturn(choice.WhenTrue)).WithWhenFalse(ConvertReturn(choice.WhenFalse));
+                if (value is ThrowExpressionSyntax || value.IsKind(SyntaxKind.DefaultLiteralExpression) ||
+                    value is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax
+                        { Expression: IdentifierNameSyntax receiver, Name.Identifier.ValueText: "InvokeAsync" } } &&
+                    receiver.Identifier.ValueText == method.ParameterList.Parameters[1].Identifier.ValueText)
+                    return value;
+                return InvocationExpression(ParseExpression("global::Zendiator.ZendiatorRuntime.AsUnit"))
+                    .AddArgumentListArguments(Argument(value));
+            }
+            if (result.ExpressionBody is { } arrow)
+                return result.WithExpressionBody(arrow.WithExpression(ConvertReturn(arrow.Expression)));
+            var pending = result.DescendantNodes(n => n is not AnonymousFunctionExpressionSyntax and not LocalFunctionStatementSyntax)
+                .OfType<ReturnStatementSyntax>().Where(r => r.Expression != null);
+            return result.ReplaceNodes(pending, (_, r) => r.WithExpression(ConvertReturn(r.Expression!)));
+        }
         if (method.ExpressionBody is { Expression: { } expression })
         {
             if (expression is ThrowExpressionSyntax)

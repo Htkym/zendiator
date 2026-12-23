@@ -14,7 +14,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.14.0" PrivateAssets="all" />
-    <Compile Include="../Zendiator.SourceGenerator/Diagnostics/MissingHandlerAttribute.cs" Link="MissingHandlerAttribute.cs" />
     <Compile Include="../Zendiator.SourceGenerator/CallSites/LegacyMiddleware.cs" Link="LegacyMiddleware.cs" />
     <Compile Include="../Zendiator.SourceGenerator/CallSites/RouteCall.cs" Link="RouteCall.cs" />
     <None Include="$(TargetPath)" Pack="true" PackagePath="analyzers/dotnet/cs" />
