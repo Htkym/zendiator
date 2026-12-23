@@ -110,9 +110,25 @@ var sync = new (string Name, Func<int> Run, int Count)[]
     }, 100_000),
     ("union-reference", () => mediator.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0, 2_000_000),
     ("union-struct", () => mediator.SendAsync(value).Result.Value is ValueError { Reason: 42 } ? 42 : 0, 1_000_000),
-    ("union-inline", () => mediator.SendAsync(inline).Result is ValueError { Reason: 42 } ? 42 : 0, 5_000_000),
-    ("telemetry-absent", () => baseline.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0, 10_000_000),
-    ("telemetry-disabled", () => traced.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0, 10_000_000)
+    ("union-inline", () => mediator.SendAsync(inline).Result is ValueError { Reason: 42 } ? 42 : 0, 5_000_000)
+};
+const int repetitions = 500_000;
+var telemetry = new (string Name, Func<int> Run)[]
+{
+    ("telemetry-absent", () =>
+    {
+        var sum = 0;
+        for (var i = 0; i < repetitions; i++)
+            sum += baseline.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0;
+        return sum;
+    }),
+    ("telemetry-disabled", () =>
+    {
+        var sum = 0;
+        for (var i = 0; i < repetitions; i++)
+            sum += traced.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0;
+        return sum;
+    })
 };
 var measurements = new List<(string Case, int Round, int Count, double Time, long Bytes)>();
 for (var round = -4; round < 8; round++)
@@ -131,6 +147,24 @@ for (var round = -4; round < 8; round++)
         if (round >= 0)
             measurements.Add((name, round, count, duration.TotalNanoseconds / count, bytes));
     }
+    Array.Reverse(sync);
+    const int pairs = 32;
+    for (var pair = 0; pair < pairs; pair++)
+    {
+        foreach (var (name, run) in telemetry)
+        {
+            var bytes = GC.GetAllocatedBytesForCurrentThread();
+            var start = Stopwatch.GetTimestamp();
+            var check = run();
+            var duration = Stopwatch.GetElapsedTime(start);
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            if (check != repetitions * 42)
+                throw new InvalidOperationException(name);
+            if (round >= 0)
+                measurements.Add((name, round * pairs + pair, repetitions, duration.TotalNanoseconds / repetitions, bytes));
+        }
+        Array.Reverse(telemetry);
+    }
     foreach (var (name, send, expected) in cases)
     {
         const int count = 50_000;
@@ -146,17 +180,16 @@ for (var round = -4; round < 8; round++)
         if (round >= 0)
             measurements.Add((name, round, count, duration.TotalNanoseconds / count, bytes));
     }
-    Array.Reverse(sync);
     Array.Reverse(cases);
 }
-foreach (var group in measurements.GroupBy(row => row.Round))
+if (measurements.Any(row => row.Bytes != 0 && row.Case is "union-reference" or "union-inline" or "telemetry-absent" or "telemetry-disabled"))
+    throw new InvalidOperationException("A non-boxing validation route allocated memory.");
+foreach (var group in measurements.Where(row => row.Case.StartsWith("scope-", StringComparison.Ordinal)).GroupBy(row => row.Round))
 {
     var allocation = group.ToDictionary(row => row.Case, row => (double)row.Bytes / row.Count);
     if (allocation["scope-send"] != allocation["scope-only"] || allocation["scope-send"] > 128 ||
         allocation["scope-mediator"] - allocation["scope-handler"] > 64)
         throw new InvalidOperationException("Scope allocation exceeded the 151-route budget.");
-    if (allocation["union-reference"] != 0 || allocation["union-inline"] != 0 || allocation["telemetry-disabled"] != 0)
-        throw new InvalidOperationException("A non-boxing validation route allocated memory.");
 }
 Console.WriteLine("Case,Round,Count,MeanNs,TotalBytes,BytesPerOp");
 foreach (var row in measurements)
