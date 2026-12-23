@@ -127,12 +127,15 @@ public sealed partial class GeneratorTests
         Assert.Contains("partial record Outbox", json);
     }
 
-    [Fact]
-    public void Large_composition_stays_under_fifty_kilobytes()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Large_composition_stays_under_fifty_kilobytes(bool scoped)
     {
         var input = new StringBuilder(Imports);
+        var route = scoped ? TypedRoute.Replace("[Handler]", "[Handler(Lifetime = ServiceLifetime.Scoped)]") : TypedRoute;
         for (var i = 0; i < 151; i++)
-            input.AppendLine(TypedRoute.Replace("Message", $"Message{i}").Replace("Receiver", $"Handler{i}"));
+            input.AppendLine(route.Replace("Message", $"Message{i}").Replace("Receiver", $"Handler{i}"));
         input.AppendLine(Configure());
         var driver = Compile(SyncCompilation(input.ToString(), "Scale"));
         var file = Assert.Single(driver.GetRunResult().Results.Single().GeneratedSources,

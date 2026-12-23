@@ -44,6 +44,7 @@ internal sealed partial class Fusion(Composition composition)
     private readonly List<Route> _routes = new();
     private readonly List<Service> _services = new();
     private readonly Dictionary<string, string> _receivers = new();
+    private readonly Dictionary<string, int> _blockSlots = new();
     private readonly List<string> _plan = new();
     private int _configs;
     private bool _requiresScope;
@@ -118,7 +119,7 @@ internal sealed partial class Fusion(Composition composition)
             if (!service.Static && !_services.Any(s => s.Type == service.Type))
                 _services.Add(service);
         var slots = _services.Where(s => !s.Shared && !s.ValueType && s.Lifetime != 2).ToList();
-        var blocks = composition.Cache == 1 || composition.Cache == 2 && slots.Count > 8;
+        var blocks = slots.Count > 0 && (composition.Cache == 1 || composition.Cache == 2 && slots.Count > 8);
         foreach (var service in _services)
             Register(service, slots.IndexOf(service), blocks);
         foreach (var route in _routes)
@@ -185,18 +186,18 @@ internal sealed partial class Fusion(Composition composition)
                 {{Generated}}
                 {{visibility}} sealed partial class Mediator : IZendiator
                 {
-                    private readonly IServiceProvider _sp;
+                    {{(blocks ? "private ServiceCache _blocks; private IServiceProvider _sp => _blocks.Services;" : "private readonly IServiceProvider _sp;")}}
                     {{(shareable ? "private readonly HashSet<Type>? _overrides;" : "")}}
-                    {{(slots.Count > 0 ? "private readonly HashSet<Type>? _transients;" : "")}}
+                    {{(!blocks && slots.Count > 0 ? "private readonly HashSet<Type>? _transients;" : "")}}
                     {{(publishes ? "private readonly PublishStrategy _strategy;" : "")}}
                     {{_fields}}
                     {{(composition.Telemetry ? "private readonly ZendiatorTelemetry _telemetry;" : "")}}
                     internal Mediator(IServiceProvider sp, HashSet<Type>? overrides, HashSet<Type>? transients, PublishStrategy strategy)
                     {
-                        _sp = sp;
+                        {{(blocks ? $"_blocks = new(sp, transients, {slots.Count});" : "_sp = sp;")}}
                         {{(composition.Telemetry ? "_telemetry = new(sp.GetService<global::Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger(\"Zendiator\"));" : "")}}
                         {{(shareable ? "_overrides = overrides;" : "")}}
-                        {{(slots.Count > 0 ? "_transients = transients;" : "")}}
+                        {{(!blocks && slots.Count > 0 ? "_transients = transients;" : "")}}
                         {{(publishes ? "_strategy = strategy;" : "")}}
                     }
                     {{(shareable ? SharedAccessors : "")}}
@@ -329,14 +330,16 @@ internal sealed partial class Fusion(Composition composition)
         }
         else
         {
-            _register.AppendLine($"r.Add<{type}>({lifetime}, static sp => new {type}({dependencies}));");
+            if (service.ExplicitLifetime && service.Lifetime == 1 && service.Dependencies.Count == 0)
+                _register.AppendLine($"r.Scoped<{type}>();");
+            else
+                _register.AppendLine($"r.Add({lifetime}, static sp => new {type}({dependencies}));");
             if (index < 0)
                 receiver = $"_sp.GetRequiredService<{type}>()";
             else if (blocks)
             {
-                if (index % 4 == 0)
-                    _fields.AppendLine($"private object?[]? _block{index / 4};");
-                receiver = $"GetOrResolve<{type}>(_sp, ref _block{index / 4}, {index % 4}, _transients)";
+                _blockSlots.Add(type, index);
+                receiver = $"_blocks.GetOrResolve<{type}>({index})";
             }
             else
             {

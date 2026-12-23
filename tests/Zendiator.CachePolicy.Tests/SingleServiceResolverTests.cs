@@ -8,10 +8,10 @@ public sealed class SingleServiceResolverTests
     private static Func<Probe> Resolve(IServiceProvider provider, bool blocks, ServiceLifetime lifetime)
     {
         Probe? slot = null;
-        object?[]? block = null;
         HashSet<Type>? transient = lifetime == ServiceLifetime.Transient ? [typeof(Probe)] : null;
+        var block = new ZendiatorRuntime.ServiceCache(provider, transient, 1);
         return blocks
-            ? () => ZendiatorRuntime.GetOrResolve<Probe>(provider, ref block, 0, transient)
+            ? () => block.GetOrResolve<Probe>(0, TestContext.Current.CancellationToken)
             : () => ZendiatorRuntime.GetOrResolve(provider, ref slot, transient);
     }
 

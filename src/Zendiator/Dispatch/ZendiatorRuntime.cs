@@ -34,6 +34,8 @@ public static class ZendiatorRuntime
             }
         }
 
+        public void Scoped<T>() where T : class, new() => Add<T>(ServiceLifetime.Scoped, static _ => new T());
+
         public void Add<T>(ServiceLifetime lifetime, Func<IServiceProvider, T> create) where T : class =>
             Add(typeof(T), lifetime, create);
 
@@ -92,22 +94,54 @@ public static class ZendiatorRuntime
         return value;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static T GetOrResolve<T>(IServiceProvider sp, ref object?[]? block, int index, HashSet<Type>? transients) where T : class
+    public struct ServiceCache(IServiceProvider services, HashSet<Type>? transients, int count)
     {
-        var slots = Volatile.Read(ref block);
-        if (slots is not null && Volatile.Read(ref slots[index]) is T cached)
-            return cached;
-        var value = sp.GetRequiredService<T>();
-        if (transients?.Contains(typeof(T)) == true)
-            return value;
-        if (slots is null)
+        private object? _first;
+        private int _key;
+        private object?[]?[]? _pages;
+        public readonly IServiceProvider Services => services;
+        public readonly bool IsEmpty => _key == 0;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public T GetOrResolve<T>(int index, CancellationToken token = default) where T : class
         {
-            slots = new object?[4];
-            slots = Interlocked.CompareExchange(ref block, slots, null) ?? slots;
+            token.ThrowIfCancellationRequested();
+            if (Volatile.Read(ref _key) == index + 1 && Volatile.Read(ref _first) is T first)
+                return first;
+            var pages = Volatile.Read(ref _pages);
+            if (pages != null && Volatile.Read(ref pages[index >> 2]) is { } page &&
+                Volatile.Read(ref page[index & 3]) is T cached)
+                return cached;
+            return Resolve<T>(index);
         }
-        Volatile.Write(ref slots[index], value);
-        return value;
+
+        private T Resolve<T>(int index) where T : class
+        {
+            var value = services.GetRequiredService<T>();
+            if (transients?.Contains(typeof(T)) == true)
+                return value;
+            var key = Interlocked.CompareExchange(ref _key, index + 1, 0);
+            if (key == 0 || key == index + 1)
+            {
+                Volatile.Write(ref _first, value);
+                return value;
+            }
+            var pages = Volatile.Read(ref _pages);
+            if (pages is null)
+            {
+                pages = new object?[(count + 3) >> 2][];
+                pages = Interlocked.CompareExchange(ref _pages, pages, null) ?? pages;
+            }
+            ref var slot = ref pages[index >> 2];
+            var page = Volatile.Read(ref slot);
+            if (page is null)
+            {
+                page = new object?[4];
+                page = Interlocked.CompareExchange(ref slot, page, null) ?? page;
+            }
+            Volatile.Write(ref page[index & 3], value);
+            return value;
+        }
     }
 
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]

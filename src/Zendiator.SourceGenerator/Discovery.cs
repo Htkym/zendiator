@@ -100,7 +100,7 @@ internal static class Discovery
 
     private static bool Pure(INamedTypeSymbol type, HashSet<ISymbol> path)
     {
-        if (!path.Add(type))
+        if (!path.Add(type.OriginalDefinition))
             return false;
         try
         {
@@ -120,7 +120,7 @@ internal static class Discovery
         }
         finally
         {
-            path.Remove(type);
+            path.Remove(type.OriginalDefinition);
         }
     }
 

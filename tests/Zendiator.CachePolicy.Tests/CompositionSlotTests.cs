@@ -60,8 +60,8 @@ public sealed class CompositionSlotTests
         var pages = new object[][] { array };
         using var provider = new ServiceCollection().AddSingleton(array).AddSingleton(pages).AddScoped<SlotFirst>().BuildServiceProvider();
         using var scope = provider.CreateScope();
-        object?[]? block = null;
-        T Get<T>(int index) where T : class => ZendiatorRuntime.GetOrResolve<T>(scope.ServiceProvider, ref block, index, null);
+        var block = new ZendiatorRuntime.ServiceCache(scope.ServiceProvider, null, 3);
+        T Get<T>(int index) where T : class => block.GetOrResolve<T>(index, TestContext.Current.CancellationToken);
         var first = arrayFirst ? null : Get<SlotFirst>(0);
         Assert.Same(array, Get<object[]>(1));
         Assert.Same(pages, Get<object[][]>(2));
@@ -74,21 +74,21 @@ public sealed class CompositionSlotTests
     [Fact]
     public void Reentrant_factory_can_fill_the_same_lazy_block_before_the_outer_resolution()
     {
-        object?[]? block = null;
+        ZendiatorRuntime.ServiceCache block = default;
         SlotSecond? second = null;
         SlotThird? third = null;
         using var provider = new ServiceCollection().AddScoped(sp =>
         {
-            second = ZendiatorRuntime.GetOrResolve<SlotSecond>(sp, ref block, 1, null);
-            third = ZendiatorRuntime.GetOrResolve<SlotThird>(sp, ref block, 2, null);
+            second = block.GetOrResolve<SlotSecond>(1, TestContext.Current.CancellationToken);
+            third = block.GetOrResolve<SlotThird>(2, TestContext.Current.CancellationToken);
             return new SlotFirst();
         }).AddScoped<SlotSecond>().AddScoped<SlotThird>().BuildServiceProvider(validateScopes: true);
         using var scope = provider.CreateScope();
-        var sp = scope.ServiceProvider;
-        var first = ZendiatorRuntime.GetOrResolve<SlotFirst>(sp, ref block, 0, null);
-        Assert.Same(first, ZendiatorRuntime.GetOrResolve<SlotFirst>(sp, ref block, 0, null));
-        Assert.Same(second, ZendiatorRuntime.GetOrResolve<SlotSecond>(sp, ref block, 1, null));
-        Assert.Same(third, ZendiatorRuntime.GetOrResolve<SlotThird>(sp, ref block, 2, null));
+        block = new(scope.ServiceProvider, null, 3);
+        var first = block.GetOrResolve<SlotFirst>(0, TestContext.Current.CancellationToken);
+        Assert.Same(first, block.GetOrResolve<SlotFirst>(0, TestContext.Current.CancellationToken));
+        Assert.Same(second, block.GetOrResolve<SlotSecond>(1, TestContext.Current.CancellationToken));
+        Assert.Same(third, block.GetOrResolve<SlotThird>(2, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -100,11 +100,11 @@ public sealed class CompositionSlotTests
             calls++;
             return null!;
         }).BuildServiceProvider();
-        object?[]? block = null;
-        Assert.Throws<InvalidOperationException>(() => ZendiatorRuntime.GetOrResolve<SlotFirst>(provider, ref block, 0, null));
-        Assert.Throws<InvalidOperationException>(() => ZendiatorRuntime.GetOrResolve<SlotSecond>(provider, ref block, 1, null));
+        var block = new ZendiatorRuntime.ServiceCache(provider, null, 2);
+        Assert.Throws<InvalidOperationException>(() => block.GetOrResolve<SlotFirst>(0, TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => block.GetOrResolve<SlotSecond>(1, TestContext.Current.CancellationToken));
         Assert.Equal(1, calls);
-        Assert.Null(block);
+        Assert.True(block.IsEmpty);
     }
 
     [Fact]

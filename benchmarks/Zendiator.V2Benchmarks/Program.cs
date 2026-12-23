@@ -91,6 +91,16 @@ var sync = new (string Name, Func<int> Run, int Count)[]
             throw new InvalidOperationException("Stateless mediator changed across scopes.");
         return active.SendAsync(last).Result;
     }, 100_000),
+    ("scope-handler", () =>
+    {
+        using var scope = provider.CreateAsyncScope();
+        return scope.ServiceProvider.GetRequiredService<ScopedHandler150>().HandleAsync(last, default).Result;
+    }, 100_000),
+    ("scope-mediator", () =>
+    {
+        using var scope = provider.CreateAsyncScope();
+        return scope.ServiceProvider.GetRequiredService<Scale.Generated.Scoped.IZendiator>().SendAsync(last).Result;
+    }, 100_000),
     ("union-reference", () => mediator.SendAsync(failed).Result.Value is Rejected { Reason: -1 } ? 42 : 0, 2_000_000),
     ("union-struct", () => mediator.SendAsync(value).Result.Value is ValueError { Reason: 42 } ? 42 : 0, 1_000_000),
     ("union-inline", () => mediator.SendAsync(inline).Result is ValueError { Reason: 42 } ? 42 : 0, 5_000_000),
@@ -131,6 +141,13 @@ for (var round = -4; round < 8; round++)
     }
     Array.Reverse(sync);
     Array.Reverse(cases);
+}
+foreach (var group in measurements.GroupBy(row => row.Round))
+{
+    var allocation = group.ToDictionary(row => row.Case, row => (double)row.Bytes / row.Count);
+    if (allocation["scope-send"] != allocation["scope-only"] || allocation["scope-send"] > 128 ||
+        allocation["scope-mediator"] - allocation["scope-handler"] > 64)
+        throw new InvalidOperationException("Scope allocation exceeded the 151-route budget.");
 }
 Console.WriteLine("Case,Round,Count,MeanNs,TotalBytes,BytesPerOp");
 foreach (var row in measurements)
