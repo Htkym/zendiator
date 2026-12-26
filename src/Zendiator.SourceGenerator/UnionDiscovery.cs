@@ -68,6 +68,20 @@ internal static class UnionDiscovery
                 : base.VisitIdentifierName(node);
     }
 
+    internal static bool HasValue(INamedTypeSymbol union) =>
+        union.GetMembers("HasValue").OfType<IPropertySymbol>().Any(p => p is
+        {
+            IsStatic: false, Parameters.Length: 0, Type.SpecialType: SpecialType.System_Boolean,
+            GetMethod.DeclaredAccessibility: Accessibility.Public
+        });
+
+    internal static bool TryGetValue(INamedTypeSymbol union, ITypeSymbol type) =>
+        union.GetMembers("TryGetValue").OfType<IMethodSymbol>().Any(m => m is
+        {
+            IsStatic: false, Arity: 0, DeclaredAccessibility: Accessibility.Public,
+            ReturnType.SpecialType: SpecialType.System_Boolean, Parameters.Length: 1
+        } && m.Parameters[0].RefKind == RefKind.Out && Same(m.Parameters[0].Type, type));
+
     internal static IReadOnlyList<ITypeSymbol>? Cases(ITypeSymbol type, Compilation compilation)
     {
         if (type is not INamedTypeSymbol { TypeKind: TypeKind.Struct, IsRefLikeType: false, SpecialType: SpecialType.None } union ||
@@ -92,7 +106,8 @@ internal static class UnionDiscovery
             })
             return default;
         var members = SupportedCaseMembers(compilation, union.OriginalDefinition).ToArray();
-        if (!members.Contains(getter.OriginalDefinition, SymbolEqualityComparer.Default))
+        var inline = HasValue(union) && PublicCaseConstructors(union).All(c => TryGetValue(union, c.Parameters[0].Type));
+        if (!inline && !members.Contains(getter.OriginalDefinition, SymbolEqualityComparer.Default))
         {
             if (!union.DeclaringSyntaxReferences.IsEmpty || compilation.GetMetadataReference(union.ContainingAssembly) is not { } reference)
                 return default;

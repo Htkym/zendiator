@@ -522,7 +522,8 @@ internal static class Discovery
                         var cases = UnionDiscovery.Cases(type, compilation) ?? Array.Empty<ITypeSymbol>();
                         notifications.AddRange(cases.Where(t => Implements(t, "Zendiator.INotification")).Select(t => MessageOf(t, compilation)));
                         unions.Add(new(Name(type), new(cases.Select(Name)), method.Name == "NotificationUnion",
-                            type.TypeArguments.Any(t => t.IsReferenceType && t.NullableAnnotation == NullableAnnotation.None)));
+                            type.TypeArguments.Any(t => t.IsReferenceType && t.NullableAnnotation == NullableAnnotation.None),
+                            UnionDiscovery.HasValue(type), new(cases.Select(t => UnionDiscovery.TryGetValue(type, t)))));
                         break;
                     case "UseOpenTelemetry":
                         telemetry = true;

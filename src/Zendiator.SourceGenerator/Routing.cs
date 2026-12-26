@@ -55,13 +55,22 @@ internal sealed partial class Fusion
             var parameter = union.Oblivious ? $"\n#nullable disable annotations\n{union.Type}\n#nullable enable annotations\n" : union.Type;
             var signature = $"{result} {method}({(route.Async ? "" : "in ")}{parameter} request, CancellationToken token = default{strategy})";
             _api.AppendLine(signature + ";");
-            _body.AppendLine($"public {signature} {{ global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.ThrowIfEmpty(in request); switch (request.Value) {{");
-            foreach (var match in matches)
+            const string invalid = "throw global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.InvalidCase();";
+            _body.AppendLine($"public {signature} {{");
+            _body.AppendLine(union.HasHasValue ? "if (!request.HasValue) " + invalid :
+                "global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.ThrowIfEmpty(in request);");
+            if (!union.NonBoxing)
+                _body.AppendLine("switch (request.Value) {");
+            for (var i = 0; i < matches.Length; i++)
             {
-                var call = $"{method}(value, token{(route.Publish ? ", strategy" : "")})";
-                _body.AppendLine($"case {match.Request.Type} value: " + (result == "void" ? call + "; return;" : "return " + call + ";"));
+                var type = matches[i].Request.Type;
+                var call = $"{method}(v{i}, token{(route.Publish ? ", strategy" : "")})";
+                var dispatch = result == "void" ? call + "; return;" : "return " + call + ";";
+                _body.AppendLine(union.NonBoxing
+                    ? $"if (request.TryGetValue(out {type} v{i})) {{ {dispatch} }}"
+                    : $"case {type} v{i}: {dispatch}");
             }
-            _body.AppendLine("default: throw global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.InvalidCase(); } }");
+            _body.AppendLine(union.NonBoxing ? invalid + " }" : "default: " + invalid + " } }");
             found = true;
         }
         if (!found)
@@ -88,16 +97,37 @@ internal sealed partial class Fusion
             code.AppendLine("throw new ArgumentException(\"Unknown notification type.\", nameof(notification)); }");
         }
         code.AppendLine("public ValueTask<object?> SendObjectAsync(object request, CancellationToken token = default) => TrySendAsync(request, out var result, token) ? result : throw ZendiatorRuntime.UnknownRequest();");
-        code.AppendLine("public bool TrySendAsync(object request, out ValueTask<object?> result, CancellationToken token = default) { switch (request) {");
-        foreach (var route in types)
+        const string trySend = "public bool TrySendAsync(object request, out ValueTask<object?> result, CancellationToken token = default) {";
+        if (types.Length > 16)
         {
-            var call = $"{route.Method}(value, token)";
-            var operation = route.Async ? $"result = Box({call});" : route.Void ?
-                $"{call}; result = default;" : $"result = new((object?){call});";
-            var guard = route.Request.Bases.Contains("sealed") ? "" : $" when request.GetType() == typeof({route.Request.Type})";
-            code.AppendLine($"case {route.Request.Type} value{guard}: {operation} return true;");
+            const string entry = "Func<Mediator, object, CT, ValueTask<object?>>";
+            code.AppendLine($"private static readonly global::System.Collections.Frozen.FrozenDictionary<Type, {entry}> Routes =");
+            code.AppendLine($"global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<Type, {entry}> {{");
+            foreach (var route in types)
+            {
+                var type = route.Request.Type;
+                var call = $"owner.{route.Method}(({type})value, token)";
+                var op = route.Async ? $"Box({call})" : route.Void ? $"{{ {call}; return default; }}" : $"new((object?){call})";
+                code.AppendLine($"[typeof({type})] = static (owner, value, token) => {op},");
+            }
+            code.AppendLine("});");
+            code.AppendLine(trySend);
+            code.AppendLine("if (request != null && Routes.TryGetValue(request.GetType(), out var send)) { result = send(this, request, token); return true; }");
+            code.AppendLine("result = default; return false; }");
         }
-        code.AppendLine("default: result = default; return false; } }");
+        else
+        {
+            code.AppendLine(trySend + " switch (request) {");
+            foreach (var route in types)
+            {
+                var call = $"{route.Method}(value, token)";
+                var operation = route.Async ? $"result = Box({call});" : route.Void ?
+                    $"{call}; result = default;" : $"result = new((object?){call});";
+                var guard = route.Request.Bases.Contains("sealed") ? "" : $" when request.GetType() == typeof({route.Request.Type})";
+                code.AppendLine($"case {route.Request.Type} value{guard}: {operation} return true;");
+            }
+            code.AppendLine("default: result = default; return false; } }");
+        }
         _api.AppendLine("ValueTask<object?> SendObjectAsync(object request, CancellationToken token = default);");
         _api.AppendLine("bool TrySendAsync(object request, out ValueTask<object?> result, CancellationToken token = default);");
         var ns = composition.Namespace;

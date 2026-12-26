@@ -6,6 +6,19 @@ namespace Zendiator.Generator.Tests;
 public sealed partial class GeneratorTests
 {
     [Theory]
+    [InlineData(16, false)]
+    [InlineData(17, true)]
+    public void Object_dispatch_uses_exact_type_lookup_above_sixteen_routes(int count, bool frozen)
+    {
+        var routes = string.Concat(Enumerable.Range(0, count).Select(i =>
+            TypedRoute.Replace("Message", $"Message{i}").Replace("Receiver", $"Handler{i}")));
+        var files = Sources(Compile(SyncCompilation(Imports + routes + Configure(), "ObjectDispatch")));
+        var dispatch = Assert.Single(files, text => text.Contains("public bool TrySendAsync("));
+        Assert.Equal(frozen, dispatch.Contains("FrozenDictionary"));
+        Assert.Equal(!frozen, dispatch.Contains("switch (request)"));
+    }
+
+    [Theory]
     [InlineData("int", "Message, Other", true)]
     [InlineData("string", "Message, Other", false)]
     [InlineData("int", "Message, Other?", false)]
