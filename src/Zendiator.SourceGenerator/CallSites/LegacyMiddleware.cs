@@ -89,16 +89,18 @@ internal static class LegacyMiddleware
             s.ContainingAssembly?.Name == "Zendiator.Abstractions" && s.ContainingNamespace?.ToDisplayString() == "Zendiator");
     }
 
+    internal static bool MayBeLegacyName(string name) => IsLegacy(name, 0);
+
     private static bool IsLegacy(string name, int arity) => name switch
     {
-        "ISendWrapper" or "IAsyncSendWrapper" or "IPipelineBehavior" or "ISyncPipelineBehavior" => arity is 1 or 2,
+        "ISendWrapper" or "IAsyncSendWrapper" or "IPipelineBehavior" or "ISyncPipelineBehavior" => arity is 0 or 1 or 2,
         "ISendRequestTransform" or "IAsyncSendRequestTransform" or "IScopedSendBeforeObserver" or "IAsyncStreamBefore"
             or "ISendSuccessObserver" or "IAsyncSendSuccessObserver" or "IScopedSendSuccessObserver"
             or "ISendExceptionObserver" or "IAsyncSendExceptionObserver" or "IScopedSendExceptionObserver"
-            or "ISendFinallyObserver" or "IAsyncSendFinallyObserver" or "IScopedSendFinallyObserver" => arity == 1,
-        "IStreamItemMap" or "IAsyncStreamItemMap" => arity is 2 or 3,
+            or "ISendFinallyObserver" or "IAsyncSendFinallyObserver" or "IScopedSendFinallyObserver" => arity is 0 or 1,
+        "IStreamItemMap" or "IAsyncStreamItemMap" => arity is 0 or 2 or 3,
         "ISendResponseTransform" or "IAsyncSendResponseTransform" or "IScopedSendResponseObserver"
-            or "IStreamItemFilter" or "IAsyncStreamItemFilter" or "IStreamMiddleware" or "IStructStreamMiddleware" => arity == 2,
+            or "IStreamItemFilter" or "IAsyncStreamItemFilter" or "IStreamMiddleware" or "IStructStreamMiddleware" => arity is 0 or 2,
         _ => false
     };
 }

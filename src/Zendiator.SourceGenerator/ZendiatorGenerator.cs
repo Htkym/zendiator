@@ -10,12 +10,36 @@ namespace Zendiator.SourceGenerator;
 [Generator(LanguageNames.CSharp)]
 public sealed class ZendiatorGenerator : IIncrementalGenerator
 {
+    private static bool MayMatch(BaseListSyntax bases, bool migration)
+    {
+        foreach (var item in bases.Types)
+        {
+            var name = item.Type switch
+            {
+                SimpleNameSyntax simple => simple.Identifier.ValueText,
+                QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+                AliasQualifiedNameSyntax alias => alias.Name.Identifier.ValueText,
+                _ => ""
+            };
+            if (migration ? LegacyMiddleware.MayBeLegacyName(name) :
+                name is not ("IEquatable" or "IComparable" or "IDisposable" or "IAsyncDisposable" or "IFormattable" or
+                    "ISpanFormattable" or "IUtf8SpanFormattable" or "IParsable" or "ISpanParsable" or "IUtf8SpanParsable" or
+                    "IEnumerable" or "IReadOnlyList" or "IReadOnlyCollection" or "ICollection" or "IList"))
+                return true;
+        }
+        return false;
+    }
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         PooledProducerGeneration.Register(context);
+        var modules = context.SyntaxProvider.CreateSyntaxProvider(
+            static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "AddModule" } },
+            static (ctx, ct) => Discovery.ModuleInterceptor(ctx, ct)).Where(static file => file != null);
+        context.RegisterSourceOutput(modules, static (ctx, file) => ctx.AddSource(file!.Name, file.Body));
         var migrations = context.SyntaxProvider.CreateSyntaxProvider(
             static (node, _) => node is UsingDirectiveSyntax { Name: QualifiedNameSyntax { Right.Identifier.ValueText: "DependencyInjection" } }
-                or TypeDeclarationSyntax { BaseList: not null },
+                || node is TypeDeclarationSyntax { BaseList: { } bases } && MayMatch(bases, true),
             static (ctx, token) =>
             {
                 var node = ctx.Node;
@@ -38,7 +62,7 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
             static (node, _) => node is TypeDeclarationSyntax,
             static (ctx, _) => Discovery.Middleware((INamedTypeSymbol)ctx.TargetSymbol, null)).Collect();
         var events = context.SyntaxProvider.CreateSyntaxProvider(
-            static (node, _) => node is TypeDeclarationSyntax { BaseList: not null },
+            static (node, _) => node is TypeDeclarationSyntax { BaseList: { } bases } && MayMatch(bases, false),
             static (ctx, ct) => Discovery.Notification(ctx, ct))
             .Where(static n => n != null).Select(static (n, _) => n!).Collect();
         var registrations = context.SyntaxProvider.CreateSyntaxProvider(

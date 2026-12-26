@@ -6,6 +6,9 @@ public readonly struct Route
 {
     /// <summary>Matches concrete messages assignable to T. Use this expression only in a registration predicate.</summary>
     public bool IsAssignableTo<T>() => throw new InvalidOperationException("Route predicates run at compile time.");
+
+    /// <summary>Matches messages annotated with TAttribute.</summary>
+    public bool HasAttribute<TAttribute>() where TAttribute : Attribute => throw new InvalidOperationException("Route predicates run at compile time.");
 }
 
 /// <summary>Declares routes at a direct AddZendiator call. The generator reads unconditional statements in the configuration lambda.</summary>
@@ -25,6 +28,10 @@ public sealed class ZendiatorConfiguration
         set => field = (uint)value > 2 ? throw new ArgumentOutOfRangeException(nameof(value)) : value;
     }
 
+    /// <summary>Imports unconditional registrations from TModule.Configure(ZendiatorConfiguration).</summary>
+    public void AddModule<TModule>()
+    {
+    }
     /// <summary>Selects accessible handlers marked with HandlerAttribute in the assembly containing T.</summary>
     public void ScanHandlers<T>()
     {

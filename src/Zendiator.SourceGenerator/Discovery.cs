@@ -68,7 +68,8 @@ internal static class Discovery
             bases.Any(b => b.ContainingNamespace.ToDisplayString() == "Zendiator" && b.Name is "IMultiRequest" or "ISyncMultiRequest"),
             type.IsRefLikeType, endpoint?.ConstructorArguments.FirstOrDefault().Value as string,
             json == null ? null : new JsonRoot(Name(json), json.DeclaringSyntaxReferences.IsEmpty ? null :
-                json.TypeKind == TypeKind.Interface ? "interface" : json.IsRecord ? "record" : "class"), Public(type));
+                json.TypeKind == TypeKind.Interface ? "interface" : json.IsRecord ? "record" : "class"), Public(type),
+            new(type.GetAttributes().Where(a => a.AttributeClass != null).Select(a => Name(a.AttributeClass!))));
     }
 
     private static EquatableArray<string> Traits(ITypeSymbol type)
@@ -289,7 +290,13 @@ internal static class Discovery
                 new(m.Parameters.Select(p => (p.RefKind == RefKind.In ? "in " : "") + Name(p.Type))),
                 noResult ? "void" : Name(result), awaits, nullable, Implements(result, "System.IDisposable"),
                 Implements(result, "System.IAsyncDisposable"), Constraints(m.TypeParameters),
-                implementation == null ? null : Name(implementation.ContainingType)));
+                implementation == null ? null : Name(implementation.ContainingType),
+                new(m.Parameters.Select(p => p.Type.SpecialType is not (SpecialType.System_Object or SpecialType.System_String
+                    or SpecialType.System_ValueType or SpecialType.System_Enum or SpecialType.System_Delegate or SpecialType.System_MulticastDelegate
+                    or >= SpecialType.System_Boolean and <= SpecialType.System_Decimal or SpecialType.System_IntPtr or SpecialType.System_UIntPtr
+                    or SpecialType.System_Nullable_T) && !p.Type.IsRefLikeType && p.Type.TypeKind != TypeKind.Enum)),
+                new(m.Parameters.Select(p => p.Type.IsReferenceType && p.NullableAnnotation == NullableAnnotation.Annotated)),
+                awaits && m.ReturnType.Name == "Task"));
         }
         return new(Activation(type, methods.All(m => m.Static)), new(methods.OrderByDescending(m => m.Contract != null)), predicate, Constraints(type.TypeParameters));
     }
@@ -315,6 +322,59 @@ internal static class Discovery
             else if (member is IMethodSymbol method && method.IsStatic && Has(method, "Handler") &&
                 compilation.IsSymbolAccessibleWithin(method, compilation.Assembly))
                 yield return method;
+        }
+    }
+
+    internal static SourceFile? ModuleInterceptor(GeneratorSyntaxContext context, CancellationToken token)
+    {
+        var call = (InvocationExpressionSyntax)context.Node;
+        var model = context.SemanticModel;
+        if (model.GetSymbolInfo(call, token).Symbol is not IMethodSymbol { Arity: 1 } method ||
+            method.ContainingType.ToDisplayString() != "Zendiator.ZendiatorConfiguration" ||
+            method.TypeArguments[0] is not INamedTypeSymbol module || !Has(module, "ZendiatorModule") ||
+            !model.Compilation.IsSymbolAccessibleWithin(module, model.Compilation.Assembly) ||
+            model.GetInterceptableLocation(call, token) is not { } location)
+            return null;
+        return new("Module" + PooledProducerGeneration.Id(location.Data) + ".g.cs", $$"""
+            namespace System.Runtime.CompilerServices
+            {
+                [global::System.AttributeUsage(global::System.AttributeTargets.Method)]
+                file sealed class InterceptsLocationAttribute : global::System.Attribute
+                {
+                    public InterceptsLocationAttribute(int version, string data) { }
+                }
+            }
+            namespace Zendiator.Generated.Interceptors
+            {
+                file static class ModuleRegistration
+                {
+                    {{location.GetInterceptsLocationAttributeSyntax()}}
+                    internal static void Configure<T>(this global::Zendiator.ZendiatorConfiguration c) => {{Name(module)}}.Configure(c);
+                }
+            }
+            """);
+    }
+
+    private static string? Predicate(ExpressionSyntax expression, SemanticModel model, IMethodSymbol? lambda, CancellationToken token)
+    {
+        string? Read(ExpressionSyntax nested) => Predicate(nested, model, lambda, token);
+        switch (expression)
+        {
+            case ParenthesizedExpressionSyntax group:
+                return Read(group.Expression);
+            case PrefixUnaryExpressionSyntax unary when unary.IsKind(SyntaxKind.LogicalNotExpression) && Read(unary.Operand) is { } operand:
+                return "!(" + operand + ")";
+            case BinaryExpressionSyntax binary when binary.Kind() is SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression &&
+                Read(binary.Left) is { } left && Read(binary.Right) is { } right:
+                return (binary.IsKind(SyntaxKind.LogicalAndExpression) ? "&(" : "|(") + left + ";" + right + ")";
+            case InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call
+                when model.GetSymbolInfo(access.Expression, token).Symbol is IParameterSymbol parameter &&
+                SymbolEqualityComparer.Default.Equals(parameter.ContainingSymbol, lambda) &&
+                model.GetSymbolInfo(call, token).Symbol is IMethodSymbol { Name: "IsAssignableTo" or "HasAttribute", Arity: 1 } method &&
+                method.ContainingType.ToDisplayString() == "Zendiator.Route":
+                return (method.Name == "IsAssignableTo" ? "A:" : "H:") + Name(method.TypeArguments[0]);
+            default:
+                return null;
         }
     }
 
@@ -372,10 +432,14 @@ internal static class Discovery
         void Reject(SyntaxNode node, string message) => issues.Add(Issue.At("ZEN2000", message, node.GetLocation()));
         if (config != null && config is not LambdaExpressionSyntax)
             Reject(config, "Use a direct configuration lambda.");
+        var modules = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         if (config is LambdaExpressionSyntax lambda)
+            ReadBody(lambda.Body, semantic);
+
+        void ReadBody(SyntaxNode syntax, SemanticModel semantic)
         {
             var expressions = new List<ExpressionSyntax>();
-            if (lambda.Body is BlockSyntax body)
+            if (syntax is BlockSyntax body)
             {
                 foreach (var statement in body.Statements)
                     if (statement is ExpressionStatementSyntax expression)
@@ -383,7 +447,7 @@ internal static class Discovery
                     else
                         Reject(statement, "Configuration must contain unconditional registration calls.");
             }
-            else if (lambda.Body is ExpressionSyntax expression)
+            else if (syntax is ExpressionSyntax expression)
                 expressions.Add(expression);
             foreach (var item in expressions)
             {
@@ -401,6 +465,23 @@ internal static class Discovery
                 var type = method.TypeArguments.FirstOrDefault() as INamedTypeSymbol;
                 switch (method.Name)
                 {
+                    case "AddModule" when type != null:
+                        var methods = type.GetMembers("Configure").OfType<IMethodSymbol>().Where(m =>
+                            m.IsStatic && m.DeclaredAccessibility == Accessibility.Public && m.ReturnsVoid && m.Arity == 0 &&
+                            m.Parameters.Length == 1 && m.Parameters[0].RefKind == RefKind.None &&
+                            m.Parameters[0].Type.ToDisplayString() == "Zendiator.ZendiatorConfiguration").ToArray();
+                        if (!Has(type, "ZendiatorModule") || methods.Length != 1 ||
+                            methods[0].DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(token) is not MethodDeclarationSyntax declaration ||
+                            ((SyntaxNode?)declaration.Body ?? declaration.ExpressionBody?.Expression) is not { } moduleBody)
+                            Reject(call, $"{type.Name} must be a local [ZendiatorModule] with one public static void Configure(ZendiatorConfiguration) method.");
+                        else if (!modules.Add(type))
+                            Reject(call, $"Circular module reference to {type.Name}.");
+                        else
+                        {
+                            ReadBody(moduleBody, compilation.GetSemanticModel(moduleBody.SyntaxTree));
+                            modules.Remove(type);
+                        }
+                        break;
                     case "ScanHandlers" when type != null:
                         selected = true;
                         if (SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly))
@@ -443,12 +524,10 @@ internal static class Discovery
                         string? predicate = null;
                         if (arguments.Count > (method.Name == "UseMiddleware" ? 0 : 1))
                         {
-                            if (arguments.Last().Expression is LambdaExpressionSyntax { Body: InvocationExpressionSyntax test } &&
-                                semantic.GetSymbolInfo(test, token).Symbol is IMethodSymbol { Name: "IsAssignableTo", Arity: 1 } filter &&
-                                filter.ContainingType.ToDisplayString() == "Zendiator.Route")
-                                predicate = Name(filter.TypeArguments[0]);
-                            else
-                                Reject(call, "Use a predicate of the form static r => r.IsAssignableTo<T>().");
+                            if (arguments.Last().Expression is LambdaExpressionSyntax { Body: ExpressionSyntax condition } filter)
+                                predicate = Predicate(condition, semantic, semantic.GetSymbolInfo(filter, token).Symbol as IMethodSymbol, token);
+                            if (predicate == null)
+                                Reject(call, "Use IsAssignableTo<T>(), HasAttribute<T>(), !, && or || on the route parameter.");
                         }
                         var definition = type.IsUnboundGenericType ? type.OriginalDefinition : type;
                         var local = !definition.DeclaringSyntaxReferences.IsEmpty && Has(definition, "Middleware") &&
