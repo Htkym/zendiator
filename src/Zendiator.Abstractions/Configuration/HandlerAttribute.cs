@@ -6,4 +6,8 @@ namespace Zendiator;
 public sealed class HandlerAttribute : Attribute
 {
     public ServiceLifetime Lifetime { get; set; } = ServiceLifetime.Scoped;
+    public bool RequirePooledStream
+    {
+        get; set;
+    }
 }

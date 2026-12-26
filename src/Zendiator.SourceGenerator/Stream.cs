@@ -9,6 +9,8 @@ internal sealed partial class Fusion
     private Route Stream(Route route)
     {
         var handler = route.Handlers.Single();
+        if (handler.RequirePooledStream && handler.IteratorFallbackReason != null)
+            Reject($"Cannot pool {handler.Service.Type}.{handler.Method}: {handler.IteratorFallbackReason}", "ZEN2020");
         var name = "Cursor" + route.Index;
         var steps = BindStages(route);
         var request = route.Request.Type;
@@ -105,26 +107,35 @@ internal sealed partial class Fusion
             _body.AppendLine($"private {item} IteratorCurrent => _source.Current;");
             _body.AppendLine("private ValueTask<bool> IteratorNextAsync() => _source.MoveNextAsync();");
         }
+        var synchronous = transforms.All(s => s.Filter?.Awaits != true && s.Map?.Awaits != true);
+        if (handler.ContextFree && synchronous && transforms.All(s => s.Map?.ContextFree != false && s.Filter?.ContextFree != false))
+            _body.AppendLine("protected override bool IsolatesExecutionContext => false;");
+        if (synchronous)
+            _body.AppendLine("protected override ValueTask<bool> MoveNextCoreAsync() => IteratorNextAsync();");
         if (transforms.Count == 0)
         {
             _body.AppendLine($"protected override {item} CurrentCore => IteratorCurrent;");
-            _body.AppendLine("protected override ValueTask<bool> MoveNextCoreAsync() => IteratorNextAsync();");
         }
         else
         {
-            if (handler.Iterator != null)
-                _body.AppendLine("protected override bool WrapsItems => true;");
             _body.AppendLine($"private {output} _item = default!;");
             clear.AppendLine("_item = default!;");
             _body.AppendLine($"protected override {output} CurrentCore => _item;");
-            _body.AppendLine(Pool(false));
-            _body.AppendLine("protected override async ValueTask<bool> MoveNextCoreAsync() { var request = Request;");
-            _body.AppendLine("while (await IteratorNextAsync().ConfigureAwait(false)) { var item = IteratorCurrent;");
+            if (synchronous)
+                _body.AppendLine("protected override bool TryAcceptCurrent() { var request = Request; var item = IteratorCurrent;");
+            else
+            {
+                if (handler.Iterator != null)
+                    _body.AppendLine("protected override bool WrapsItems => true;");
+                _body.AppendLine(Pool(false));
+                _body.AppendLine("protected override async ValueTask<bool> MoveNextCoreAsync() { var request = Request;");
+                _body.AppendLine("while (await IteratorNextAsync().ConfigureAwait(false)) { var item = IteratorCurrent;");
+            }
             var current = "item";
             foreach (var step in transforms)
             {
                 if (step.Filter != null)
-                    _body.AppendLine($"if (!({Invoke(route, step, step.Filter, token: "Token", item: current)})) continue;");
+                    _body.AppendLine($"if (!({Invoke(route, step, step.Filter, token: "Token", item: current)})) {(synchronous ? "return false" : "continue")};");
                 if (step.Map != null)
                 {
                     var next = "item" + step.Index;
@@ -136,7 +147,9 @@ internal sealed partial class Fusion
                     };
                 }
             }
-            _body.AppendLine($"_item = {current}; return true; }} return false; }}");
+            _body.AppendLine($"_item = {current}; return true; }}");
+            if (!synchronous)
+                _body.AppendLine("return false; }");
         }
         if (lifecycle.Length != 0)
         {

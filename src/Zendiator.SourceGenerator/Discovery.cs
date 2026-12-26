@@ -55,15 +55,15 @@ internal static class Discovery
     internal static Message? Notification(GeneratorSyntaxContext ctx, CancellationToken token) =>
         ctx.SemanticModel.GetDeclaredSymbol(ctx.Node, token) is INamedTypeSymbol { IsGenericType: false, IsAbstract: false } type &&
         Implements(type, "Zendiator.INotification") && ctx.SemanticModel.Compilation.IsSymbolAccessibleWithin(type, ctx.SemanticModel.Compilation.Assembly)
-            ? MessageOf(type) : null;
+            ? MessageOf(type, ctx.SemanticModel.Compilation) : null;
 
-    private static Message MessageOf(ITypeSymbol type)
+    private static Message MessageOf(ITypeSymbol type, Compilation compilation)
     {
         var bases = Bases(type).ToList();
         var endpoint = type.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() is
             "Zendiator.MapPostAttribute" or "Microsoft.AspNetCore.Mvc.HttpPostAttribute");
         var json = bases.FirstOrDefault(t => Has(t, "GenerateRequestJsonPolymorphism"));
-        return new(Name(type), type.Name, Traits(type), new(Attributes(type)),
+        return new(Name(type), type.Name, Traits(type), new(Attributes(type, compilation)),
             Option(Attribute(type, "Notification"), "Strategy"),
             bases.Any(b => b.ContainingNamespace.ToDisplayString() == "Zendiator" && b.Name is "IMultiRequest" or "ISyncMultiRequest"),
             type.IsRefLikeType, endpoint?.ConstructorArguments.FirstOrDefault().Value as string,
@@ -164,10 +164,10 @@ internal static class Discovery
             }
             if (Implements(request, "Zendiator.INotification"))
                 family = family == Family.Send ? Family.Publish : Family.PublishAsync;
-            yield return new(MessageOf(request), family, Name(result), Activation(type, true), method.Name,
-                new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method)), ResponseCases(result, compilation), 0, Traits(result),
-                Iterator: family == Family.Stream ? ConvertIterator(method, compilation, token) : null,
+            var handler = new Handler(MessageOf(request, compilation), family, Name(result), Activation(type, true), method.Name,
+                new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method, compilation)), ResponseCases(result, compilation), 0, Traits(result),
                 ReturnsTask: method.ReturnType.Name == "Task" && family is Family.SendAsync or Family.PublishAsync);
+            yield return ConvertIterator(handler, method, method, compilation, token);
             yield break;
         }
         foreach (var contract in type.AllInterfaces)
@@ -190,20 +190,33 @@ internal static class Discovery
             var args = contract.TypeArguments;
             var result = args.Length > 1 ? args[1] : compilation.GetSpecialType(SpecialType.System_Void);
             var order = Attribute(type, "HandlerOrder");
-            yield return new(MessageOf(args[0]), family.Value, Name(result), Activation(type), member.Name,
-                new(member.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(type)), ResponseCases(result, compilation),
+            var handler = new Handler(MessageOf(args[0], compilation), family.Value, Name(result), Activation(type), member.Name,
+                new(member.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(type, compilation)), ResponseCases(result, compilation),
                 Option(order, "Order") ?? order?.ConstructorArguments.FirstOrDefault().Value as int? ?? 0,
                 Traits(result),
                 args.Length == 3 ? Name(args[2]) : null,
-                family == Family.Stream && implementation != null && args.Length == 2 ? ConvertIterator(implementation, compilation, token) : null,
-                implementation?.ExplicitInterfaceImplementations.Length > 0 ? Name(contract) : null);
+                Contract: implementation?.ExplicitInterfaceImplementations.Length > 0 ? Name(contract) : null);
+            yield return ConvertIterator(handler, type, implementation, compilation, token);
         }
     }
 
-    private static string? ConvertIterator(IMethodSymbol method, Compilation compilation, CancellationToken token) =>
-        method.DeclaringSyntaxReferences.Length == 0 ? null : StreamIterator.TryConvert(method, compilation, token);
+    private static Handler ConvertIterator(Handler handler, ISymbol target, IMethodSymbol? method, Compilation compilation, CancellationToken token)
+    {
+        if (handler.Family != Family.Stream || handler.Cursor != null)
+            return handler;
+        string? reason = "The iterator body is unavailable.";
+        var contextFree = false;
+        var iterator = method == null ? null : StreamIterator.TryConvert(method, compilation, out reason, out contextFree, token);
+        return handler with
+        {
+            Iterator = iterator,
+            IteratorFallbackReason = reason,
+            RequirePooledStream = Attribute(target, "Handler")?.NamedArguments.Any(k => k.Key == "RequirePooledStream" && k.Value.Value is true) == true,
+            ContextFree = contextFree
+        };
+    }
 
-    private static IEnumerable<Stage> Attributes(ISymbol symbol)
+    private static IEnumerable<Stage> Attributes(ISymbol symbol, Compilation compilation)
     {
         foreach (var data in symbol.GetAttributes())
         {
@@ -212,13 +225,13 @@ internal static class Discovery
                 continue;
             if (attribute is { Name: "UseMiddlewareAttribute", Arity: 1 } && attribute.ContainingNamespace.ToDisplayString() == "Zendiator" &&
                 attribute.TypeArguments[0] is INamedTypeSymbol stage)
-                yield return Middleware(stage, null);
+                yield return Middleware(stage, null, compilation);
             else if (Attribute(attribute, "Middleware")?.ConstructorArguments.FirstOrDefault().Value is INamedTypeSymbol meta)
             {
                 var config = "new " + Name(attribute) + "(" + string.Join(", ", data.ConstructorArguments.Select(Constant)) + ")";
                 if (data.NamedArguments.Length != 0)
                     config += " { " + string.Join(", ", data.NamedArguments.Select(a => "@" + a.Key + " = " + Constant(a.Value))) + " }";
-                yield return Middleware(meta, null) with
+                yield return Middleware(meta, null, compilation) with
                 {
                     Config = config,
                     ConfigType = Name(attribute)
@@ -266,7 +279,7 @@ internal static class Discovery
             attribute?.NamedArguments.Any(p => p.Key == "EmitExecutionPlan" && p.Value.Value is true) == true);
     }
 
-    internal static Stage Middleware(INamedTypeSymbol type, string? predicate)
+    internal static Stage Middleware(INamedTypeSymbol type, string? predicate, Compilation compilation)
     {
         if (type.IsUnboundGenericType)
             type = type.OriginalDefinition;
@@ -297,7 +310,8 @@ internal static class Discovery
                     or >= SpecialType.System_Boolean and <= SpecialType.System_Decimal or SpecialType.System_IntPtr or SpecialType.System_UIntPtr
                     or SpecialType.System_Nullable_T) && !p.Type.IsRefLikeType && p.Type.TypeKind != TypeKind.Enum)),
                 new(m.Parameters.Select(p => p.Type.IsReferenceType && p.NullableAnnotation == NullableAnnotation.Annotated)),
-                awaits && m.ReturnType.Name == "Task"));
+                awaits && m.ReturnType.Name == "Task",
+                !awaits && name is "Accept" or "Map" && StreamIterator.ContextFreeCallback(m, compilation)));
         }
         return new(Activation(type, methods.All(m => m.Static)), new(methods.OrderByDescending(m => m.Contract != null)), predicate, Constraints(type.TypeParameters));
     }
@@ -316,7 +330,7 @@ internal static class Discovery
                 if (Has(type, "Handler"))
                     yield return type;
                 if (!type.IsGenericType && !type.IsAbstract && Implements(type, "Zendiator.INotification"))
-                    notifications.Add(MessageOf(type));
+                    notifications.Add(MessageOf(type, compilation));
                 foreach (var child in Scan(type, compilation, notifications))
                     yield return child;
             }
@@ -411,7 +425,7 @@ internal static class Discovery
                 {
                     foreach (var element in collection.Elements)
                         if (element is ExpressionElementSyntax e && semantic.GetTypeInfo(e.Expression, token).Type is INamedTypeSymbol stage)
-                            stages.Add(Middleware(stage, null));
+                            stages.Add(Middleware(stage, null, compilation));
                         else
                             issues.Add(Issue.At("ZEN2000", "Expected a concrete middleware instance.", element.GetLocation()));
                 }
@@ -502,11 +516,11 @@ internal static class Discovery
                             handlers.AddRange(Handlers(type, compilation, token));
                         break;
                     case "AddNotification" when type != null:
-                        notifications.Add(MessageOf(type));
+                        notifications.Add(MessageOf(type, compilation));
                         break;
                     case "RequestUnion" or "NotificationUnion" when type != null:
                         var cases = UnionDiscovery.Cases(type, compilation) ?? Array.Empty<ITypeSymbol>();
-                        notifications.AddRange(cases.Where(t => Implements(t, "Zendiator.INotification")).Select(MessageOf));
+                        notifications.AddRange(cases.Where(t => Implements(t, "Zendiator.INotification")).Select(t => MessageOf(t, compilation)));
                         unions.Add(new(Name(type), new(cases.Select(Name)), method.Name == "NotificationUnion",
                             type.TypeArguments.Any(t => t.IsReferenceType && t.NullableAnnotation == NullableAnnotation.None)));
                         break;
@@ -533,7 +547,7 @@ internal static class Discovery
                         var definition = type.IsUnboundGenericType ? type.OriginalDefinition : type;
                         var local = !definition.DeclaringSyntaxReferences.IsEmpty && Has(definition, "Middleware") &&
                             SymbolEqualityComparer.Default.Equals(definition, definition.OriginalDefinition);
-                        var middleware = local ? null : Middleware(type, predicate);
+                        var middleware = local ? null : Middleware(type, predicate, compilation);
                         if (middleware?.Methods.Count == 0)
                             Reject(call, $"{type.Name} has no accessible middleware methods.");
                         else
