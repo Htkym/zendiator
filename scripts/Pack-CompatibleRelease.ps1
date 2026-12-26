@@ -50,9 +50,9 @@ if ($sameMajor) {
     Write-Host "Major version changed. API and binary compatibility checks against $tag do not apply."
 }
 
-foreach ($id in 'Zendiator.Abstractions','Zendiator','Zendiator.AspNetCore','Zendiator.Testing','Zendiator.CodeFixes') {
+foreach ($id in 'Zendiator.Abstractions','Zendiator','Zendiator.PubSub','Zendiator.AspNetCore','Zendiator.Testing','Zendiator.CodeFixes') {
     $validation = @()
-    if ($sameMajor -and $id -ne 'Zendiator.CodeFixes') {
+    if ($sameMajor -and $id -ne 'Zendiator.CodeFixes' -and (Test-Path -LiteralPath "$source/src/$id/$id.csproj" -PathType Leaf)) {
         dotnet pack "$source/src/$id/$id.csproj" -c Release -o $feed "-p:RestoreSources=$DependencySource" -p:ContinuousIntegrationBuild=false
         if ($LASTEXITCODE -ne 0) { throw "Failed to pack $id from $tag." }
         $validation = @("-p:PackageValidationBaselineVersion=$baseline", "-p:PackageValidationBaselinePath=$feed/$id.$baseline.nupkg",

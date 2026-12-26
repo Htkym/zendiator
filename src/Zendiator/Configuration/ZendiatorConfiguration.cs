@@ -62,6 +62,10 @@ public sealed class ZendiatorConfiguration
     public void NotificationUnion<T>()
     {
     }
+    /// <summary>Forwards notifications to in-process subscribers after static handlers finish.</summary>
+    public void UsePubSub()
+    {
+    }
     /// <summary>Enables dispatch instrumentation when a listener subscribes to the Zendiator activity source.</summary>
     public void UseOpenTelemetry()
     {

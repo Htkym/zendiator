@@ -143,11 +143,11 @@ jobs:
           if ($manifest.Verification.Consumer -ne 'Passed' -or $manifest.Verification.DI -ne 'Passed' -or $manifest.Verification.AOT -ne 'linux-x64 matrix and Minimal API passed') {
             throw 'Manifest consumer verification missing'
           }
-          $expected = foreach ($id in @('Zendiator.Abstractions', 'Zendiator', 'Zendiator.AspNetCore', 'Zendiator.Testing', 'Zendiator.CodeFixes')) {
+          $expected = foreach ($id in @('Zendiator.Abstractions', 'Zendiator', 'Zendiator.PubSub', 'Zendiator.AspNetCore', 'Zendiator.Testing', 'Zendiator.CodeFixes')) {
             $extensions = if ($id -notin 'Zendiator', 'Zendiator.Abstractions') { @('nupkg') } else { @('nupkg', 'snupkg') }
             foreach ($extension in $extensions) { "$id.$($manifest.Version).$extension" }
           }
-          if ($manifest.Files.Count -ne 7 -or (Compare-Object ($manifest.Files.Name | Sort-Object) ($expected | Sort-Object))) {
+          if ($manifest.Files.Count -ne 8 -or (Compare-Object ($manifest.Files.Name | Sort-Object) ($expected | Sort-Object))) {
             throw 'Manifest package set mismatch'
           }
           foreach ($entry in $manifest.Files) {
@@ -170,7 +170,7 @@ jobs:
         run: |
           # Pushing a .nupkg also pushes the adjacent .snupkg to the symbol server.
           $version = $env:RELEASE_TAG.TrimStart('v')
-          foreach ($id in 'Zendiator.Abstractions', 'Zendiator', 'Zendiator.AspNetCore', 'Zendiator.Testing', 'Zendiator.CodeFixes') {
+          foreach ($id in 'Zendiator.Abstractions', 'Zendiator', 'Zendiator.PubSub', 'Zendiator.AspNetCore', 'Zendiator.Testing', 'Zendiator.CodeFixes') {
             dotnet nuget push "artifacts/packages/$id.$version.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }

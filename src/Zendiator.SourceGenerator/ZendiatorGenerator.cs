@@ -140,6 +140,7 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
                     Notifications = new(composition.Notifications.Concat(eventsInScope).Distinct())
                 };
             }).WithTrackingName("Zendiator.Input");
+        PubSubGeneration.Register(context, input);
         var output = input.Collect().SelectMany(static (compositions, _) =>
             compositions.GroupBy(c => c.Namespace).Select(group => new EquatableArray<Composition>(group)))
             .Select(static (group, _) => Fusion.Generate(group.ToArray())).WithTrackingName("Zendiator.Fusion");

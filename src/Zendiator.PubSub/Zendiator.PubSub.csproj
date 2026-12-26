@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Typed in-process publish and subscribe for Zendiator. Filter messages, stream updates by key, and bind subscriptions to DI scopes.</Description>
+    <PackageTags>$(PackageTags);pubsub;notifications;async-streams;dependency-injection</PackageTags>
+    <PackageIcon>icon.png</PackageIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Zendiator/Zendiator.csproj" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../docs/icon/icon.png" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

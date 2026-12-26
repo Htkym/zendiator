@@ -413,6 +413,7 @@ internal static class Discovery
         var unions = new List<Union>();
         var selections = new List<UnionSelection>();
         var telemetry = false;
+        var pubSub = false;
         var scan = false;
         var selected = false;
         var compilation = semantic.Compilation;
@@ -551,6 +552,12 @@ internal static class Discovery
                             type.TypeArguments.Any(t => t.IsReferenceType && t.NullableAnnotation == NullableAnnotation.None),
                             inline != null || UnionDiscovery.HasValue(type), new(cases.Select(t => inline != null || UnionDiscovery.TryGetValue(type, t)))));
                         break;
+                    case "UsePubSub":
+                        if (compilation.GetTypeByMetadataName("Zendiator.ZendiatorPubSubOptions") == null)
+                            Reject(call, "Reference Zendiator.PubSub to use dynamic subscriptions.");
+                        else
+                            pubSub = true;
+                        break;
                     case "UseOpenTelemetry":
                         telemetry = true;
                         break;
@@ -584,6 +591,6 @@ internal static class Discovery
             telemetry, new(handlers.Distinct()), new(notifications), new(stages), new(unions), scan || !selected,
             location.GetInterceptsLocationAttributeSyntax(), root.ReducedFrom != null,
             Issue.At("ZEN2000", "", invocation.Expression.GetLocation()), new(issues), Uses: new(uses),
-            AspNet: compilation.GetTypeByMetadataName("Zendiator.ZendiatorHttp") != null, UnionSelections: new(selections));
+            AspNet: compilation.GetTypeByMetadataName("Zendiator.ZendiatorHttp") != null, PubSub: pubSub, UnionSelections: new(selections));
     }
 }
