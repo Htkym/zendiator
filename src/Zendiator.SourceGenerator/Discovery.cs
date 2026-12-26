@@ -175,8 +175,8 @@ internal static partial class Discovery
                 family = family == Family.Send ? Family.Publish : Family.PublishAsync;
             var message = MessageOf(request, compilation);
             var handler = new Handler(message, family, Name(result), Activation(type, true), method.Name,
-                new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method, compilation)), ResponseCases(result, compilation, message, out var responses), 0, Traits(result),
-                ReturnsTask: method.ReturnType.Name == "Task" && family is Family.SendAsync or Family.PublishAsync, Responses: responses);
+                new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method, compilation)), ResponseCases(result, compilation, message, out var responses), responses, 0, Traits(result),
+                ReturnsTask: method.ReturnType.Name == "Task" && family is Family.SendAsync or Family.PublishAsync);
             yield return ConvertIterator(handler, method, method, compilation, token);
             yield break;
         }
@@ -202,11 +202,11 @@ internal static partial class Discovery
             var order = Attribute(type, "HandlerOrder");
             var message = MessageOf(args[0], compilation);
             var handler = new Handler(message, family.Value, Name(result), Activation(type), member.Name,
-                new(member.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(type, compilation)), ResponseCases(result, compilation, message, out var responses),
+                new(member.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(type, compilation)), ResponseCases(result, compilation, message, out var responses), responses,
                 Option(order, "Order") ?? order?.ConstructorArguments.FirstOrDefault().Value as int? ?? 0,
                 Traits(result),
                 args.Length == 3 ? Name(args[2]) : null,
-                Contract: implementation?.ExplicitInterfaceImplementations.Length > 0 ? Name(contract) : null, Responses: responses);
+                Contract: implementation?.ExplicitInterfaceImplementations.Length > 0 ? Name(contract) : null);
             yield return ConvertIterator(handler, type, implementation, compilation, token);
         }
     }

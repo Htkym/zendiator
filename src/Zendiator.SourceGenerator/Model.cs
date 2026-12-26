@@ -83,10 +83,10 @@ internal sealed record Service(string Type, int? Lifetime, EquatableArray<string
 }
 
 internal sealed record Handler(Message Request, Family Family, string Result, Service Service, string Method,
-    EquatableArray<string> Arguments, EquatableArray<Stage> Stages, EquatableArray<string> Cases, int Order,
+    EquatableArray<string> Arguments, EquatableArray<Stage> Stages, EquatableArray<string> Cases,
+    EquatableArray<HttpResponse> Responses, int Order,
     EquatableArray<string> ResultTraits, string? Cursor = null, string? Iterator = null, string? Contract = null, bool ReturnsTask = false,
-    string? IteratorFallbackReason = null, bool RequirePooledStream = false, bool ContextFree = false,
-    EquatableArray<HttpResponse> Responses = default);
+    string? IteratorFallbackReason = null, bool RequirePooledStream = false, bool ContextFree = false);
 
 internal sealed record Callback(string Name, bool Static, int Arity, EquatableArray<string> Parameters,
     string Result, bool Awaits, bool Nullable, bool Disposable, bool AsyncDisposable, EquatableArray<string> Constraints, string? Contract,
