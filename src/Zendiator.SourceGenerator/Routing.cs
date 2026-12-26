@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Zendiator.SourceGenerator;
 
@@ -204,16 +203,7 @@ internal sealed partial class Fusion
             json.AppendLine("info.PolymorphismOptions = options; } }");
             files.Add(new(type + ".Json.g.cs", json.ToString()));
         }
-        var endpoints = adapters.Where(a => a.Http).ToArray();
-        var duplicate = endpoints.GroupBy(r => r.Request.Endpoint, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault(group => group.Count() > 1);
-        if (duplicate != null)
-            issues.Add(duplicate.First().Site with
-            {
-                Message = $"Duplicate HTTP POST endpoint {duplicate.Key}."
-            });
-        else if (endpoints.Length > 0)
-            files.Add(EmitEndpoints(endpoints));
+        EmitEndpoints(adapters, files, issues);
         return new(new(files), new(issues));
     }
 
@@ -253,40 +243,4 @@ internal sealed partial class Fusion
 
     private void Telemetry(Route route, StringBuilder body) =>
         body.AppendLine($"using var measurement = _telemetry.Start(\"Zendiator.{route.Request.Name}\");");
-
-    private static SourceFile EmitEndpoints(Adapter[] routes)
-    {
-        var code = new StringBuilder(Header);
-        code.AppendLine("using global::Microsoft.AspNetCore.Builder;");
-        code.AppendLine("using global::Microsoft.AspNetCore.Routing;");
-        code.AppendLine("namespace Zendiator; internal static class ZendiatorEndpoints {");
-        code.AppendLine("public static IEndpointRouteBuilder MapZendiatorEndpoints(this IEndpointRouteBuilder app) {");
-        foreach (var route in routes)
-        {
-            var path = SymbolDisplay.FormatLiteral(route.Request.Endpoint!, true);
-            code.AppendLine($"app.MapPost({path}, async context => {{");
-            code.AppendLine($"var mediator = context.RequestServices.GetRequiredService<global::{route.Namespace}.IZendiator>();");
-            code.AppendLine($"var request = await ZendiatorHttp.ReadAsync<{route.Request.Type}>(context);");
-            code.AppendLine((route.Void ? "" : "var result = ") + "await mediator.SendAsync(request, context.RequestAborted);");
-            if (route.Void)
-                code.AppendLine("context.Response.StatusCode = 204;");
-            else if (route.Cases.Count == 0)
-                code.AppendLine("await ZendiatorHttp.WriteAsync(context, result, 200);");
-            else
-            {
-                code.AppendLine("switch (result.Value) {");
-                foreach (var type in route.Cases)
-                {
-                    var status = type.EndsWith("Created", StringComparison.Ordinal) ? 201 :
-                        type.EndsWith("ValidationFailed", StringComparison.Ordinal) ? 400 :
-                        type.EndsWith("UnauthorizedError", StringComparison.Ordinal) ? 403 : 200;
-                    code.AppendLine($"case {type} value: await ZendiatorHttp.WriteAsync(context, value, {status}); break;");
-                }
-                code.AppendLine("default: throw new InvalidOperationException(\"Uninitialized response union.\"); }");
-            }
-            code.AppendLine("});");
-        }
-        code.AppendLine("return app; } }");
-        return new("Zendiator.Endpoints.g.cs", code.ToString());
-    }
 }

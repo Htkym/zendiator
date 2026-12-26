@@ -3,8 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <Description>Generate ASP.NET Core Minimal API POST endpoints for Zendiator requests. Map typed results to HTTP responses and Problem Details with System.Text.Json and Native AOT.</Description>
-    <PackageTags>$(PackageTags);aspnetcore;minimal-apis;http;problem-details</PackageTags>
+    <Description>Generate ASP.NET Core Minimal API endpoints and server-sent events for Zendiator requests. Map typed results to HTTP responses and Problem Details with System.Text.Json and Native AOT.</Description>
+    <PackageTags>$(PackageTags);aspnetcore;minimal-apis;http;problem-details;sse;openapi</PackageTags>
     <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
   <ItemGroup>

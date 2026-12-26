@@ -81,11 +81,7 @@ internal sealed partial class Fusion(Composition composition)
             fusion._files.Clear();
         if (fusion._files.Count == 0 || group[0].Testing)
             return new(new(fusion._files), new(fusion._issues));
-        var adapters = fusion._routes.Where(r => r.Family is Family.Send or Family.SendAsync &&
-            (r.Request.JsonBase != null || group[0].AspNet && r.Request.Endpoint != null && r.Async))
-            .Select(r => new Adapter(group[0].Namespace, group[0].Site, r.Request,
-                group[0].AspNet && r.Request.Endpoint != null && r.Async, r.Void, r.Handlers[0].Cases));
-        return new(new(fusion._files), new(fusion._issues), new(adapters), group[0].Plan ? fusion.EmitPlan() : null);
+        return new(new(fusion._files), new(fusion._issues), new(fusion.Adapters()), group[0].Plan ? fusion.EmitPlan() : null);
     }
 
     private void Reject(string message, string id = "ZEN2000") =>
