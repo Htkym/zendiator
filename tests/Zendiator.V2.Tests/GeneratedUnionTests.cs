@@ -67,11 +67,11 @@ public sealed class GeneratedUnionTests
         Assert.True(recent.TryGetValue(out Recent item));
         Assert.Equal(42, item.Id);
         Assert.Equal(item, ((IUnion)recent).Value);
-        Assert.False(recent.TryGetValue(out Archived other));
+        Assert.False(recent.TryGetValue(out Archived? other));
         Assert.Null(other);
         var archive = new Archived(21);
         MixedHistory history = archive;
-        Assert.True(history.TryGetValue(out Archived saved));
+        Assert.True(history.TryGetValue(out Archived? saved));
         Assert.Same(archive, saved);
         Assert.Same(saved, history.Value);
         Assert.False(history.TryGetValue(out Recent _));

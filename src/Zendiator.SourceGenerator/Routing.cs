@@ -91,11 +91,13 @@ internal sealed partial class Fusion
                 _body.AppendLine("switch (request.Value) {");
             for (var i = 0; i < matches.Length; i++)
             {
-                var type = matches[i].Request.Type;
+                var request = matches[i].Request;
+                var type = request.Type;
+                var output = request.Bases.Contains("class") ? type + "?" : type;
                 var call = $"{method}(v{i}, token{(route.Publish ? ", strategy" : "")})";
                 var dispatch = result == "void" ? call + "; return;" : "return " + call + ";";
                 _body.AppendLine(union.NonBoxing
-                    ? $"if (request.TryGetValue(out {type} v{i})) {{ {dispatch} }}"
+                    ? $"if (request.TryGetValue(out {output} v{i})) {{ {dispatch} }}"
                     : $"case {type} v{i}: {dispatch}");
             }
             _body.AppendLine(union.NonBoxing ? invalid + " }" : "default: " + invalid + " } }");

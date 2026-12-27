@@ -56,7 +56,9 @@ internal static class InlineUnions
     internal static bool Available(Compilation compilation, string ns, string name)
     {
         if (!SyntaxFacts.IsValidIdentifier(name) || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ||
-            Reserved(name) || name is "Mediator" or "IZendiator" or "TestMediatorProxy" or "CancellationToken" or "ValueTask" or "CT")
+            Reserved(name) || name is "Mediator" or "IZendiator" or "TestMediatorProxy" or "CancellationToken" or "ValueTask" or "CT" or
+                "IServiceCollection" or "IServiceProvider" or "ServiceLifetime" or "Type" or "PublishStrategy" or
+                "ZendiatorConfiguration" or "ZendiatorRuntime" or "Exception" or "ArgumentException" or "ArgumentNullException")
             return false;
         var scope = compilation.GlobalNamespace;
         foreach (var segment in ns.Split('.'))
@@ -116,13 +118,14 @@ internal static class InlineUnions
         for (var i = 0; i < cases.Length; i++)
         {
             var (type, reference) = cases[i];
+            var annotation = reference ? "[global::System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] " : "";
             code.AppendLine($"private readonly {type}{(reference ? "?" : "")} _case{i};")
                 .AppendLine($"public @{name}({type} value) {{ this = default;");
             if (reference)
                 code.AppendLine("global::System.ArgumentNullException.ThrowIfNull(value);");
             code.AppendLine($"_tag = {i + 1}; _case{i} = value; }}")
                 .AppendLine($"public static implicit operator @{name}({type} value) => new(value);")
-                .AppendLine($"public bool TryGetValue(out {type} value) {{ value = _case{i}!; return _tag == {i + 1}; }}");
+                .AppendLine($"public bool TryGetValue({annotation}out {type} value) {{ value = _case{i}!; return _tag == {i + 1}; }}");
         }
         code.AppendLine("}");
         return new((ns.Length == 0 ? "" : ns + ".") + name + ".InlineUnion.g.cs", code.ToString());

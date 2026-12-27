@@ -134,6 +134,8 @@ public sealed partial class GeneratorTests
     [InlineData("c.GenerateRequestUnion(\"Choice\"); c.GenerateRequestUnion(\"Choice\");")]
     [InlineData("c.GenerateRequestUnion(\"Mediator\");")]
     [InlineData("c.GenerateRequestUnion(\"Value\");")]
+    [InlineData("c.GenerateRequestUnion(\"Type\");")]
+    [InlineData("c.GenerateRequestUnion(\"IServiceProvider\");")]
     [InlineData("c.GenerateRequestUnion(\"a.b\");")]
     [InlineData("c.GenerateRequestUnion(Environment.MachineName);")]
     public void Invalid_request_union_registrations_are_rejected(string registration)
@@ -208,6 +210,29 @@ public sealed partial class GeneratorTests
                 """), "Consumer").AddReferences(MetadataReference.CreateFromImage(bytes.ToArray()));
         var files = Sources(Compile(consumer));
         Assert.DoesNotContain(files, body => body.Contains("switch (request.Value)"));
+    }
+
+    [Fact]
+    public void Reference_case_is_non_null_only_after_successful_extraction()
+    {
+        var code = Imports + MoreRequests + """
+            public static class Use
+            {
+                public static int Read(Generated.Module.Choice request)
+                {
+                    if (request.TryGetValue(out Remove? item))
+                        return item.Id;
+                    return item.Id;
+                }
+            }
+            """ + Configure("c.GenerateRequestUnion(\"Choice\");");
+        var input = SyncCompilation(code, "NullableCases");
+        SyncDriver().RunGeneratorsAndUpdateCompilation(input, out var result, out var issues, TestContext.Current.CancellationToken);
+        Assert.Empty(issues);
+        var diagnostics = result.GetDiagnostics(TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var warning = Assert.Single(diagnostics, d => d.Id == "CS8602");
+        Assert.Equal(code.LastIndexOf("item.Id", StringComparison.Ordinal), warning.Location.SourceSpan.Start);
     }
 
     [Theory]
