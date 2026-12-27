@@ -1,4 +1,20 @@
-# Zendiator 2.0.0 と他の .NET メディエーターの性能比較
+# Zendiator のベンチマーク
+
+[English](README.md) · [2.1.0 の測定結果](../docs/benchmarks/2.1.0/report.ja.md) · [全ペアの測定値](../docs/benchmarks/2.1.0/measurements.json)
+
+## バージョン 2.1.0 と 2.0.0 の比較
+
+Windows x64 で .NET SDK 11.0.100 と .NET ランタイム 11.0.0 を使います。リポジトリのルートから実行し、CPU を使う他の処理が並行している場合はその条件も記録してください。比較対象は `v2.0.0` のクリーンなチェックアウトです。出力先には新しいディレクトリを指定します。
+
+```powershell
+git worktree add --detach ../zendiator-base v2.0.0
+./benchmarks/Zendiator.V21Benchmarks/Run.ps1 -BaselineRoot ../zendiator-base -OutputDir ../zendiator-pairs
+python -I -B ./benchmarks/Zendiator.V21Benchmarks/analyze.py ../zendiator-pairs
+```
+
+動作だけを確かめる場合は、`Run.ps1` に `-ValidateOnly` を追加し、集計は省きます。共通の 14 ケースと Pub/Sub の 8 ケースを検査します。本測定は 8 ペアです。`builds.json` にコミットと DLL のハッシュ、`samples.csv` に各回の計測値、各プロセスの JSON にウォームアップと割り当ての分布を記録します。`analyze.py` は DLL のハッシュと測定値を照合し、各項目の中央値と目標の達成状況を `measurements.json` にまとめます。
+
+## Zendiator 2.0.0 と他の .NET メディエーターの性能比較
 
 [English](README.md) · [リリース時の測定結果](../docs/benchmarks/2.0.0/report.md) · [各回の測定値とビルドのハッシュ](../docs/benchmarks/2.0.0/comparison.json) · [測定項目の定義](representative.json)
 

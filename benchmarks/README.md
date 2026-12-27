@@ -1,4 +1,20 @@
-# Zendiator 2.0.0 mediator benchmarks for .NET 10 and .NET 11
+# Zendiator benchmarks
+
+[日本語](README.ja.md) · [2.1.0 results](../docs/benchmarks/2.1.0/report.md) · [All paired measurements](../docs/benchmarks/2.1.0/measurements.json)
+
+## Compare 2.1.0 with 2.0.0
+
+Use Windows x64, .NET SDK 11.0.100 and .NET runtime 11.0.0. Record any competing CPU load. Run from the repository root with a clean checkout of `v2.0.0` and a new output directory.
+
+```powershell
+git worktree add --detach ../zendiator-base v2.0.0
+./benchmarks/Zendiator.V21Benchmarks/Run.ps1 -BaselineRoot ../zendiator-base -OutputDir ../zendiator-pairs
+python -I -B ./benchmarks/Zendiator.V21Benchmarks/analyze.py ../zendiator-pairs
+```
+
+For a correctness check, add `-ValidateOnly` to `Run.ps1` and skip the analysis. This checks 14 common cases and eight Pub/Sub cases. A full run measures eight pairs. `builds.json` records commits and DLL hashes, `samples.csv` contains the measurements, and the per-process JSON files include warmups and allocation distributions. `analyze.py` verifies the DLL hashes and samples, then writes medians and target results to `measurements.json`.
+
+## Zendiator 2.0.0 mediator benchmarks for .NET 10 and .NET 11
 
 [日本語](README.ja.md) · [Release measurements](../docs/benchmarks/2.0.0/report.md) · [Six observations per case and build hashes](../docs/benchmarks/2.0.0/comparison.json) · [Workload matrix](representative.json)
 
