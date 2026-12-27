@@ -14,9 +14,7 @@ using Zendiator.SourceGenerator;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 using Routes = Probes21.Generated;
 
-if (args is not ([] or ["--validate-only"]))
-    throw new ArgumentException("Expected --validate-only or no arguments.");
-var validate = args.Length != 0;
+var validate = args is ["--validate-only"];
 using var process = Process.GetCurrentProcess();
 if (OperatingSystem.IsWindows())
 {
@@ -25,6 +23,16 @@ if (OperatingSystem.IsWindows())
         throw new InvalidOperationException("Unexpected processor affinity.");
 }
 var measurements = new Measurements(validate);
+#if !BASELINE
+if (args is ["--generated-unions"])
+{
+    GeneratedUnionChecks.Run(measurements);
+    WriteResults();
+    return;
+}
+#endif
+if (!validate && args.Length != 0)
+    throw new ArgumentException("Expected --validate-only or no arguments.");
 var services = new ServiceCollection();
 Scale.Setup.Register(services);
 Inputs.Register(services);
@@ -142,7 +150,9 @@ ScopeBudget(provider, measurements);
 PubSubChecks.Run(measurements);
 #endif
 IncrementalEdits(measurements);
-Console.WriteLine(JsonSerializer.Serialize(new
+WriteResults();
+
+void WriteResults() => Console.WriteLine(JsonSerializer.Serialize(new
 {
     Runtime = Environment.Version.ToString(),
     OS = RuntimeInformation.OSDescription,

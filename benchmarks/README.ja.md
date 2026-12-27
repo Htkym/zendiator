@@ -14,6 +14,12 @@ python -I -B ./benchmarks/Zendiator.V21Benchmarks/analyze.py ../zendiator-pairs
 
 動作だけを確かめる場合は、`Run.ps1` に `-ValidateOnly` を追加し、集計は省きます。共通の 14 ケースと Pub/Sub の 8 ケースを検査します。本測定は 8 ペアです。`builds.json` にコミットと DLL のハッシュ、`samples.csv` に各回の計測値、各プロセスの JSON にウォームアップと割り当ての分布を記録します。`analyze.py` は DLL のハッシュと測定値を照合し、各項目の中央値と目標の達成状況を `measurements.json` にまとめます。
 
+[入力 Union の生成と送信](Zendiator.V21Benchmarks/GeneratedUnionChecks.cs) を調べるには、2.1.0 側の測定プログラムに `--generated-unions` を指定します。登録方式と属性方式について、それぞれ 1,600 万回、左右のケースを交互に使い、毎回異なる値で生成して `Send` を呼びます。合計は各方式とも −16,000,000 です。既存の手書き Union の計測では、作成済みの入力を使います。
+
+```powershell
+dotnet ../zendiator-pairs/candidate/bin/Zendiator.V21Benchmarks/release/Zendiator.V21Benchmarks.dll --generated-unions
+```
+
 ## Zendiator 2.0.0 と他の .NET メディエーターの性能比較
 
 [English](README.md) · [リリース時の測定結果](../docs/benchmarks/2.0.0/report.md) · [各回の測定値とビルドのハッシュ](../docs/benchmarks/2.0.0/comparison.json) · [測定項目の定義](representative.json)
