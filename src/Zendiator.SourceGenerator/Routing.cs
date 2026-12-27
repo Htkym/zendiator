@@ -28,6 +28,33 @@ internal sealed partial class Fusion
         code.AppendLine("return root; }");
     }
 
+    private EquatableArray<Union> RequestUnions()
+    {
+        if (composition.UnionSelections.Count == 0)
+            return composition.Unions;
+        var unions = composition.Unions.ToList();
+        foreach (var selection in composition.UnionSelections)
+        {
+            var type = "global::" + composition.Namespace + "." + selection.Name;
+            var routes = _routes.Where(r => !r.Publish && r.Request.Matches(selection.Predicate)).ToArray();
+            if (unions.Any(u => u.Type == type) || _routes.Any(r => r.Request.Type == type))
+            {
+                Reject($"Union {type} conflicts with an existing registration.");
+                continue;
+            }
+            if (routes.Length < 2 || routes.Any(r => !r.Request.IsPublic || !r.Request.UnionCase ||
+                    r.Method != routes[0].Method) || !UnionDiscovery.EquivalentResults(routes.Select(r => r.Return)))
+            {
+                Reject($"GenerateRequestUnion for {type} needs at least two public, non-nullable request types with the same dispatch method and result type. Use a route predicate to select compatible cases.");
+                continue;
+            }
+            _files.Add(InlineUnions.Emit(composition.Namespace, selection.Name,
+                routes.Select(r => (r.Request.Type, r.Request.Bases.Contains("class"))).ToArray()));
+            unions.Add(new(type, new(routes.Select(r => r.Request.Type)), false, false, true, new(routes.Select(_ => true)), routes[0].Family));
+        }
+        return new(unions);
+    }
+
     private void EmitUnion(Union union)
     {
         if (union.Cases.Count < 2 || union.Cases.Any(c => c.EndsWith("?", StringComparison.Ordinal)))
@@ -38,7 +65,8 @@ internal sealed partial class Fusion
         var found = false;
         foreach (var family in _routes.GroupBy(r => r.Family))
         {
-            if (union.Notification && family.Key is not (Family.Publish or Family.PublishAsync))
+            if (union.SelectedFamily is { } selected && selected != family.Key ||
+                union.Notification && family.Key is not (Family.Publish or Family.PublishAsync))
                 continue;
             var matches = family.Where(r => UnionDiscovery.Matches(union.Cases, r.Request.Type)).ToArray();
             if (matches.Length != union.Cases.Count || !UnionDiscovery.EquivalentResults(matches.Select(r => r.Return)))

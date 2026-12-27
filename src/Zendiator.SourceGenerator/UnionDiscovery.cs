@@ -127,17 +127,17 @@ internal static class UnionDiscovery
                     Type: INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct, IsRefLikeType: false } current
                 } || current.NullableAnnotation == NullableAnnotation.Annotated ||
                 current.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T || !Visible(current, compilation) ||
-                cases.Any(previous => Overlaps(current, previous) || Overlaps(previous, current)))
+                cases.Any(previous => OverlappingCases(csharp, current, previous)))
                 return default;
             cases.Add(current);
         }
         return cases;
+    }
 
-        bool Overlaps(ITypeSymbol from, ITypeSymbol to)
-        {
-            var conversion = csharp.ClassifyConversion(from, to);
-            return conversion.IsImplicit && (conversion.IsIdentity || conversion.IsReference || conversion.IsBoxing);
-        }
+    internal static bool OverlappingCases(CSharpCompilation compilation, ITypeSymbol left, ITypeSymbol right)
+    {
+        static bool Overlaps(Conversion c) => c.IsImplicit && (c.IsIdentity || c.IsReference || c.IsBoxing);
+        return Overlaps(compilation.ClassifyConversion(left, right)) || Overlaps(compilation.ClassifyConversion(right, left));
     }
 
     private static bool Same(ISymbol? left, ISymbol? right) => SymbolEqualityComparer.Default.Equals(left, right);
@@ -151,7 +151,7 @@ internal static class UnionDiscovery
             : type.ContainingNamespace.ToDisplayString() + "." + type.MetadataName;
     }
 
-    private static bool Visible(ITypeSymbol type, Compilation compilation) => type switch
+    internal static bool Visible(ITypeSymbol type, Compilation compilation) => type switch
     {
         IDynamicTypeSymbol => true,
         IArrayTypeSymbol array => Visible(array.ElementType, compilation),

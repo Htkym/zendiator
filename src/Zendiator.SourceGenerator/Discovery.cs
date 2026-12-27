@@ -69,7 +69,8 @@ internal static class Discovery
             type.IsRefLikeType, endpoint?.ConstructorArguments.FirstOrDefault().Value as string,
             json == null ? null : new JsonRoot(Name(json), json.DeclaringSyntaxReferences.IsEmpty ? null :
                 json.TypeKind == TypeKind.Interface ? "interface" : json.IsRecord ? "record" : "class"), Public(type),
-            new(type.GetAttributes().Where(a => a.AttributeClass != null).Select(a => Name(a.AttributeClass!))));
+            new(type.GetAttributes().Where(a => a.AttributeClass != null).Select(a => Name(a.AttributeClass!))),
+            InlineUnions.ValidCase(type));
     }
 
     private static EquatableArray<string> Traits(ITypeSymbol type)
@@ -410,6 +411,7 @@ internal static class Discovery
         var stages = new List<Stage>();
         var notifications = new List<Message>();
         var unions = new List<Union>();
+        var selections = new List<UnionSelection>();
         var telemetry = false;
         var scan = false;
         var selected = false;
@@ -477,6 +479,17 @@ internal static class Discovery
                     Reject(item, "Unsupported registration. Use ZendiatorConfiguration methods.");
                     continue;
                 }
+                string? ReadPredicate(ExpressionSyntax? expression)
+                {
+                    if (expression == null)
+                        return null;
+                    if (expression is LambdaExpressionSyntax { Body: ExpressionSyntax condition } filter &&
+                        Predicate(condition, semantic, semantic.GetSymbolInfo(filter, token).Symbol as IMethodSymbol, token) is { } result)
+                        return result;
+                    Reject(expression, "Use IsAssignableTo<T>(), HasAttribute<T>(), !, && or || on the route parameter.");
+                    return null;
+                }
+
                 var type = method.TypeArguments.FirstOrDefault() as INamedTypeSymbol;
                 switch (method.Name)
                 {
@@ -518,12 +531,25 @@ internal static class Discovery
                     case "AddNotification" when type != null:
                         notifications.Add(MessageOf(type, compilation));
                         break;
+                    case "GenerateRequestUnion":
+                        var args = call.ArgumentList.Arguments;
+                        var key = args.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText is null or "name");
+                        if (key == null || semantic.GetConstantValue(key.Expression, token) is not { HasValue: true, Value: string name } ||
+                            !InlineUnions.Available(compilation, ns, name))
+                        {
+                            Reject(call, $"GenerateRequestUnion needs a constant, unused type name in {ns}.");
+                            break;
+                        }
+                        var when = args.FirstOrDefault(a => a != key);
+                        selections.Add(new(name, ReadPredicate(when?.Expression)));
+                        break;
                     case "RequestUnion" or "NotificationUnion" when type != null:
-                        var cases = UnionDiscovery.Cases(type, compilation) ?? Array.Empty<ITypeSymbol>();
+                        var inline = InlineUnions.Cases(type, compilation);
+                        var cases = inline ?? UnionDiscovery.Cases(type, compilation) ?? Array.Empty<ITypeSymbol>();
                         notifications.AddRange(cases.Where(t => Implements(t, "Zendiator.INotification")).Select(t => MessageOf(t, compilation)));
                         unions.Add(new(Name(type), new(cases.Select(Name)), method.Name == "NotificationUnion",
                             type.TypeArguments.Any(t => t.IsReferenceType && t.NullableAnnotation == NullableAnnotation.None),
-                            UnionDiscovery.HasValue(type), new(cases.Select(t => UnionDiscovery.TryGetValue(type, t)))));
+                            inline != null || UnionDiscovery.HasValue(type), new(cases.Select(t => inline != null || UnionDiscovery.TryGetValue(type, t)))));
                         break;
                     case "UseOpenTelemetry":
                         telemetry = true;
@@ -537,14 +563,8 @@ internal static class Discovery
                             Reject(call, "Use a concrete middleware type or typeof(Middleware<,>).");
                             break;
                         }
-                        string? predicate = null;
-                        if (arguments.Count > (method.Name == "UseMiddleware" ? 0 : 1))
-                        {
-                            if (arguments.Last().Expression is LambdaExpressionSyntax { Body: ExpressionSyntax condition } filter)
-                                predicate = Predicate(condition, semantic, semantic.GetSymbolInfo(filter, token).Symbol as IMethodSymbol, token);
-                            if (predicate == null)
-                                Reject(call, "Use IsAssignableTo<T>(), HasAttribute<T>(), !, && or || on the route parameter.");
-                        }
+                        var predicate = arguments.Count > (method.Name == "UseMiddleware" ? 0 : 1)
+                            ? ReadPredicate(arguments.Last().Expression) : null;
                         var definition = type.IsUnboundGenericType ? type.OriginalDefinition : type;
                         var local = !definition.DeclaringSyntaxReferences.IsEmpty && Has(definition, "Middleware") &&
                             SymbolEqualityComparer.Default.Equals(definition, definition.OriginalDefinition);
@@ -564,6 +584,6 @@ internal static class Discovery
             telemetry, new(handlers.Distinct()), new(notifications), new(stages), new(unions), scan || !selected,
             location.GetInterceptsLocationAttributeSyntax(), root.ReducedFrom != null,
             Issue.At("ZEN2000", "", invocation.Expression.GetLocation()), new(issues), Uses: new(uses),
-            AspNet: compilation.GetTypeByMetadataName("Zendiator.ZendiatorHttp") != null);
+            AspNet: compilation.GetTypeByMetadataName("Zendiator.ZendiatorHttp") != null, UnionSelections: new(selections));
     }
 }
