@@ -107,7 +107,7 @@ The memory diagnoser includes worker-thread activity. The [measurement file](../
 
 ## Reproduce the comparison
 
-Use Python 3.12 or later and a clean checkout of measured commit `61ef8b6f4f7b96a278ed2f7eeef7b62a0005b6ab`. Run from the repository root and choose unused output paths outside the checkout.
+Use Python 3.12 or later and a clean checkout of the `v2.1.0` tag. The measurement files identify the pre-release source commit `61ef8b6f4f7b96a278ed2f7eeef7b62a0005b6ab`. Run from the repository root and choose unused output paths outside the checkout.
 
 | Target runtime | SDK | Expected cases |
 | --- | --- | ---: |

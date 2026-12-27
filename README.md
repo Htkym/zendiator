@@ -76,7 +76,19 @@ The [integration guide](docs/aspnetcore.md) shows how to replay an outbox messag
 
 ## .NET mediator benchmarks
 
-See the [benchmark guide](benchmarks/README.md) for paired 2.1.0 and 2.0.0 measurements, including new Pub/Sub workloads.
+### Pub/Sub
+
+| In-process Pub/Sub operation | .NET 10.0.16 | .NET 11.0.0 |
+| --- | ---: | ---: |
+| Publish to 16 async subscribers that complete synchronously | 23.53 ns / 0 B | 22.05 ns / 0 B |
+| Publish to four subscribers by string key | 9.91 ns / 0 B | 9.58 ns / 0 B |
+| Subscribe, publish and dispose one subscription | 38.47 ns / 0 B | 38.72 ns / 0 B |
+
+The table shows the median time and managed allocation per operation after warmup. See the [.NET 10](docs/benchmarks/2.1.0/report-net10.md) and [.NET 11](docs/benchmarks/2.1.0/report.md) reports for the eight runs and conditions. These measurements exclude console output, HTTP and SSE.
+
+### Mediator dispatch
+
+[All workloads and reproduction steps](benchmarks/README.md)
 
 On this machine, Zendiator 2.1.0 had the lowest mean time and the smallest managed allocation in all 14 workloads on [.NET 10.0.16](benchmarks/README.md#net-10016) and .NET 11.0.1. It tied on allocation in 7 workloads on .NET 10 and 7 on .NET 11. The first two rows measure `SendAsync` with synchronous completion. See union construction and dispatch on [.NET 10](docs/benchmarks/2.1.0/report-net10.md) and [.NET 11](docs/benchmarks/2.1.0/report.md).
 

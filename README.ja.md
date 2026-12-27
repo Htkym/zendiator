@@ -76,7 +76,19 @@ public readonly record struct Add(int Left, int Right) : IRequest<int>
 
 ## .NET メディエーターの性能比較
 
-2.1.0 と 2.0.0 の差や Pub/Sub の測定値は、[バージョン間の比較](benchmarks/README.ja.md)で確認できます。
+### Pub/Sub
+
+| プロセス内の Pub/Sub 操作 | .NET 10.0.16 | .NET 11.0.0 |
+| --- | ---: | ---: |
+| 同期完了する非同期の購読者 16 人に配信 | 23.53 ns / 0 B | 22.05 ns / 0 B |
+| 文字列キーで購読者 4 人に配信 | 9.91 ns / 0 B | 9.58 ns / 0 B |
+| 1 人分の購読、配信、解除 | 38.47 ns / 0 B | 38.72 ns / 0 B |
+
+表はウォームアップ後の 1 操作当たりの時間と割り当て量の中央値です。コンソール出力、HTTP 通信、SSE は含みません。8 回分の測定値と条件は [.NET 10](docs/benchmarks/2.1.0/report-net10.ja.md) と [.NET 11](docs/benchmarks/2.1.0/report.ja.md) のレポートにまとめました。
+
+### メディエーターの呼び出し
+
+[全項目の測定結果と再現手順](benchmarks/README.ja.md)
 
 この環境では、Zendiator 2.1.0 は [.NET 10.0.16](benchmarks/README.ja.md#net-10016) と .NET 11.0.1 の両方で全 14 項目の平均処理時間が最短、割り当て量が最小でした。割り当て量が同率最小だったのは .NET 10 で 7 項目、.NET 11 で 7 項目です。最初の 2 行は同期的に完了する `SendAsync` です。 Union の生成と送信は [.NET 10](docs/benchmarks/2.1.0/report-net10.ja.md) と [.NET 11](docs/benchmarks/2.1.0/report.ja.md) で別に測定しました。
 
