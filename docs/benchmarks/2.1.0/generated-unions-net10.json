@@ -396,7 +396,7 @@
     }
   },
   {
-    "primary": true,
+    "primary": false,
     "start": "2026-12-28T00:49:36.909597+09:00",
     "commit": "a2d896c20c1e2538ce0c8bbd7c34f87ec0ef3d00",
     "runtime": "10.0.16",
@@ -488,6 +488,402 @@
           ]
         ],
         "medianNs": 1.27009375,
+        "maxTotalBytes": 0,
+        "meetsTime": true,
+        "meetsAllocation": true
+      }
+    }
+  },
+  {
+    "primary": false,
+    "start": "2026-12-28T03:04:17.668753+09:00",
+    "commit": "30fcbb37b01d115653efcbba5b235c5aaf06ea12",
+    "runtime": "10.0.16",
+    "architecture": "X64",
+    "affinity": 15,
+    "priority": "AboveNormal",
+    "timerFrequency": 10000000,
+    "sha256": "EF857E0B42CD34C184127BA4D9F892EC35877EAF1EB9E1E7ECF46457C41819A3",
+    "processes": 8,
+    "warmupsPerProcessPerCase": 8,
+    "countPerProcessPerCase": 16000000,
+    "checksum": -16000000,
+    "limitNs": 1.66,
+    "maxTotalBytes": 0,
+    "measurements": {
+      "registered-union-create-send": {
+        "ticksBytes": [
+          [
+            183338,
+            0
+          ],
+          [
+            187959,
+            0
+          ],
+          [
+            193258,
+            0
+          ],
+          [
+            192563,
+            0
+          ],
+          [
+            188832,
+            0
+          ],
+          [
+            190394,
+            0
+          ],
+          [
+            185611,
+            0
+          ],
+          [
+            185430,
+            0
+          ]
+        ],
+        "medianNs": 1.177471875,
+        "maxTotalBytes": 0,
+        "meetsTime": true,
+        "meetsAllocation": true
+      },
+      "attributed-union-create-send": {
+        "ticksBytes": [
+          [
+            182082,
+            0
+          ],
+          [
+            197032,
+            0
+          ],
+          [
+            189652,
+            0
+          ],
+          [
+            191651,
+            0
+          ],
+          [
+            185571,
+            0
+          ],
+          [
+            188646,
+            0
+          ],
+          [
+            184610,
+            0
+          ],
+          [
+            192745,
+            0
+          ]
+        ],
+        "medianNs": 1.18218125,
+        "maxTotalBytes": 0,
+        "meetsTime": true,
+        "meetsAllocation": true
+      }
+    }
+  },
+  {
+    "primary": false,
+    "start": "2026-12-28T03:12:52.645786+09:00",
+    "commit": "30fcbb37b01d115653efcbba5b235c5aaf06ea12",
+    "runtime": "10.0.16",
+    "architecture": "X64",
+    "affinity": 15,
+    "priority": "High",
+    "timerFrequency": 10000000,
+    "sha256": "EF857E0B42CD34C184127BA4D9F892EC35877EAF1EB9E1E7ECF46457C41819A3",
+    "processes": 8,
+    "warmupsPerProcessPerCase": 8,
+    "countPerProcessPerCase": 16000000,
+    "checksum": -16000000,
+    "limitNs": 1.66,
+    "maxTotalBytes": 0,
+    "measurements": {
+      "registered-union-create-send": {
+        "ticksBytes": [
+          [
+            186480,
+            0
+          ],
+          [
+            186501,
+            0
+          ],
+          [
+            183780,
+            0
+          ],
+          [
+            181622,
+            0
+          ],
+          [
+            180477,
+            0
+          ],
+          [
+            180296,
+            0
+          ],
+          [
+            180171,
+            0
+          ],
+          [
+            183520,
+            0
+          ]
+        ],
+        "medianNs": 1.14106875,
+        "maxTotalBytes": 0,
+        "meetsTime": true,
+        "meetsAllocation": true
+      },
+      "attributed-union-create-send": {
+        "ticksBytes": [
+          [
+            181478,
+            0
+          ],
+          [
+            180683,
+            0
+          ],
+          [
+            181698,
+            0
+          ],
+          [
+            181406,
+            0
+          ],
+          [
+            182375,
+            0
+          ],
+          [
+            180302,
+            0
+          ],
+          [
+            178591,
+            0
+          ],
+          [
+            178769,
+            0
+          ]
+        ],
+        "medianNs": 1.131528125,
+        "maxTotalBytes": 0,
+        "meetsTime": true,
+        "meetsAllocation": true
+      }
+    }
+  },
+  {
+    "primary": false,
+    "start": "2026-12-28T03:35:59.303135+09:00",
+    "commit": "61ef8b6f4f7b96a278ed2f7eeef7b62a0005b6ab",
+    "runtime": "10.0.16",
+    "architecture": "X64",
+    "affinity": 15,
+    "priority": "AboveNormal",
+    "timerFrequency": 10000000,
+    "sha256": "CCA13C119EC2AE91280A0C656C07EB91469E60BE1BE1C9A3A4E56677ADDCC8C7",
+    "processes": 8,
+    "warmupsPerProcessPerCase": 8,
+    "countPerProcessPerCase": 16000000,
+    "checksum": -16000000,
+    "limitNs": 1.66,
+    "maxTotalBytes": 0,
+    "measurements": {
+      "registered-union-create-send": {
+        "ticksBytes": [
+          [
+            182595,
+            0
+          ],
+          [
+            183919,
+            0
+          ],
+          [
+            184013,
+            0
+          ],
+          [
+            182481,
+            0
+          ],
+          [
+            189256,
+            0
+          ],
+          [
+            182190,
+            0
+          ],
+          [
+            181477,
+            0
+          ],
+          [
+            182568,
+            0
+          ]
+        ],
+        "medianNs": 1.141134375,
+        "maxTotalBytes": 0,
+        "meetsTime": true,
+        "meetsAllocation": true
+      },
+      "attributed-union-create-send": {
+        "ticksBytes": [
+          [
+            185189,
+            0
+          ],
+          [
+            181376,
+            0
+          ],
+          [
+            181185,
+            0
+          ],
+          [
+            186909,
+            0
+          ],
+          [
+            185861,
+            0
+          ],
+          [
+            182594,
+            0
+          ],
+          [
+            184051,
+            0
+          ],
+          [
+            191458,
+            0
+          ]
+        ],
+        "medianNs": 1.153875,
+        "maxTotalBytes": 0,
+        "meetsTime": true,
+        "meetsAllocation": true
+      }
+    }
+  },
+  {
+    "primary": true,
+    "start": "2026-12-28T03:44:23.911705+09:00",
+    "commit": "61ef8b6f4f7b96a278ed2f7eeef7b62a0005b6ab",
+    "runtime": "10.0.16",
+    "architecture": "X64",
+    "affinity": 15,
+    "priority": "High",
+    "timerFrequency": 10000000,
+    "sha256": "CCA13C119EC2AE91280A0C656C07EB91469E60BE1BE1C9A3A4E56677ADDCC8C7",
+    "processes": 8,
+    "warmupsPerProcessPerCase": 8,
+    "countPerProcessPerCase": 16000000,
+    "checksum": -16000000,
+    "limitNs": 1.66,
+    "maxTotalBytes": 0,
+    "measurements": {
+      "registered-union-create-send": {
+        "ticksBytes": [
+          [
+            204859,
+            0
+          ],
+          [
+            186772,
+            0
+          ],
+          [
+            185329,
+            0
+          ],
+          [
+            185284,
+            0
+          ],
+          [
+            187184,
+            0
+          ],
+          [
+            185638,
+            0
+          ],
+          [
+            188593,
+            0
+          ],
+          [
+            187360,
+            0
+          ]
+        ],
+        "medianNs": 1.1686125,
+        "maxTotalBytes": 0,
+        "meetsTime": true,
+        "meetsAllocation": true
+      },
+      "attributed-union-create-send": {
+        "ticksBytes": [
+          [
+            189038,
+            0
+          ],
+          [
+            203112,
+            0
+          ],
+          [
+            186492,
+            0
+          ],
+          [
+            198345,
+            0
+          ],
+          [
+            187675,
+            0
+          ],
+          [
+            187179,
+            0
+          ],
+          [
+            186361,
+            0
+          ],
+          [
+            187384,
+            0
+          ]
+        ],
+        "medianNs": 1.172059375,
         "maxTotalBytes": 0,
         "meetsTime": true,
         "meetsAllocation": true
