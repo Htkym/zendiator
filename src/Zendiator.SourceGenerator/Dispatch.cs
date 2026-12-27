@@ -81,7 +81,7 @@ internal sealed partial class Fusion
         return step;
     }
 
-    private string Invoke(Route route, Step step, Callback method, string token = "token", string? item = null)
+    private string Invoke(Route route, Step step, Callback method, string token = "token", string? item = null, bool raw = false)
     {
         var request = method == step.Before ? "request" : step.Saved ?? "request";
         var args = new List<string>();
@@ -132,7 +132,7 @@ internal sealed partial class Fusion
         };
         var receiver = method.Static ? step.Stage.Service.Type : Instance(step.Stage.Service, step.Variable);
         var expression = $"{receiver}.{method.Name}{generic}({string.Join(", ", args)})";
-        return method.Awaits ? $"await {expression}.ConfigureAwait(false)" : expression;
+        return method.Awaits && !raw ? $"await {expression}.ConfigureAwait(false)" : expression;
     }
 
     private int _branch;
@@ -194,6 +194,11 @@ internal sealed partial class Fusion
                 var receiver = service.Shared ? $"Get<{service.Type}>(token)" : $"_blocks.GetOrResolve<{service.Type}>({slot}, token)";
                 var call = Call(route.Handlers[0], Argument(route, route.Handlers[0]), "token", receiver);
                 _body.AppendLine((wrapped || measured || branch != null ? "private " : "public ") + signature + " => " + call + ";");
+                break;
+            }
+            if (CanSplit(route, hooks, around, awaits))
+            {
+                Split(route, hooks, (wrapped || measured || branch != null ? "private " : "public ") + signature);
                 break;
             }
             if (awaits)
@@ -268,24 +273,35 @@ internal sealed partial class Fusion
 
     private void Enter(Route route, Step step, bool awaits, bool shared = false)
     {
-        if (!step.Stage.Service.Static)
+        BeginStep(route, step, shared);
+        if (step.Before != null)
+            ApplyBefore(route, step, Invoke(route, step, step.Before), awaits, shared);
+    }
+
+    private void BeginStep(Route route, Step step, bool shared = false, bool split = false, bool resumed = false, bool acquired = false)
+    {
+        if (!resumed && !step.Stage.Service.Static)
             _body.AppendLine($"var {step.Variable} = {(shared ? SharedReceiver(step.Stage.Service) : Receiver(step.Stage.Service))};");
         var before = step.Before;
-        if (step.Saved != null)
+        if (!resumed && step.Saved != null)
             _body.AppendLine($"var {step.Saved} = request;");
-        if (step.State && before!.Result != route.Request.Type)
-            _body.AppendLine($"{before.Result} {step.Local} = default!;");
+        if (!acquired && step.State)
+            _body.AppendLine($"{before!.Result} {step.Local} = default!;");
         if (step.Owned)
-            _body.AppendLine($"bool acquired{step.Index} = false;");
+            _body.AppendLine($"bool acquired{step.Index} = {(acquired ? "true" : "false")};");
+        if (split && (step.Finally != null || step.Owned))
+            _body.AppendLine($"var handedOff{step.Index} = false;");
         if (step.Protected)
         {
             if (step.Finally != null || step.Error != null)
                 _body.AppendLine($"Exception? {step.Exception} = null;");
             _body.AppendLine("try {");
         }
-        if (before == null)
-            return;
-        var call = Invoke(route, step, before);
+    }
+
+    private void ApplyBefore(Route route, Step step, string call, bool awaits, bool shared = false, bool split = false)
+    {
+        var before = step.Before!;
         if (IsOutcome(before.Result) || before.Nullable && !step.State)
         {
             var outcome = IsOutcome(before.Result);
@@ -313,10 +329,10 @@ internal sealed partial class Fusion
                 _body.AppendLine("ArgumentNullException.ThrowIfNull(request);");
         }
         if (!shared)
-            _body.AppendLine("token.ThrowIfCancellationRequested();");
+            _body.AppendLine((split ? "if (cancellable) " : "") + "token.ThrowIfCancellationRequested();");
     }
 
-    private void Exit(Route route, Step step)
+    private void Exit(Route route, Step step, bool split = false)
     {
         if (!step.Protected)
             return;
@@ -338,6 +354,8 @@ internal sealed partial class Fusion
         if (step.Finally == null && dispose == null)
             return;
         _body.AppendLine("finally {");
+        if (split)
+            _body.AppendLine($"if (!handedOff{step.Index}) {{");
         if (step.Finally != null)
         {
             if (dispose != null)
@@ -352,7 +370,7 @@ internal sealed partial class Fusion
             if (step.Finally != null)
                 _body.AppendLine("}");
         }
-        _body.AppendLine("}");
+        _body.AppendLine(split ? "} }" : "}");
     }
 
     private string? DisposeState(Route route, Step step)

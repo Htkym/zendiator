@@ -135,7 +135,8 @@ internal static class Discovery
             ctor == null ? default : new(ctor.Parameters.Select(p => Name(p.Type))), isStatic, type.IsValueType,
             isStatic || ctor != null && !type.IsAbstract, lifetime.HasValue,
             shared && !isStatic && ctor != null ? new(ctor.Parameters.Select(p => Activation((INamedTypeSymbol)p.Type))) : default,
-            constructors.Length == 1 && ctor!.Parameters.All(p => !p.IsOptional && p.GetAttributes().IsEmpty));
+            constructors.Length == 1 && ctor!.Parameters.All(p => !p.IsOptional && p.GetAttributes().IsEmpty),
+            Implements(type, "System.IDisposable") || Implements(type, "System.IAsyncDisposable"));
     }
 
     internal static IEnumerable<Handler> Handlers(ISymbol symbol, Compilation compilation, CancellationToken token)

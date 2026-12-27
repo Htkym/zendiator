@@ -44,6 +44,7 @@ internal sealed partial class Fusion(Composition composition)
     private readonly List<Route> _routes = new();
     private readonly List<Service> _services = new();
     private readonly Dictionary<string, int> _slots = new();
+    private readonly Dictionary<string, int> _fused = new();
     private bool _blocks;
     private readonly List<string> _plan = new();
     private int _configs;
@@ -125,6 +126,14 @@ internal sealed partial class Fusion(Composition composition)
             if (!service.Shared && !service.ValueType && service.Lifetime != 2)
                 _slots.Add(service.Type, _slots.Count);
         _blocks = _slots.Count > 0 && (composition.Cache == 1 || composition.Cache == 2 && _slots.Count > 8);
+        if (!_blocks && !composition.Testing)
+        {
+            foreach (var service in _services)
+                if (service is { Static: false, Shared: false, ValueType: false, Lifetime: 1, Disposable: false, Constructible: true, SingleConstructor: true })
+                    _fused.Add(service.Type, _slots[service.Type]);
+            if (_fused.Count != 0)
+                _fields.AppendLine("private readonly object _sync = new();");
+        }
         foreach (var service in _services)
             Register(service);
         for (var i = 0; i < _routes.Count; ++i)
@@ -191,7 +200,7 @@ internal sealed partial class Fusion(Composition composition)
                 {{visibility}} sealed partial class Mediator : IZendiator
                 {
                     {{(_blocks ? "private ServiceCache _blocks; private IServiceProvider _sp => _blocks.Services;" : "private readonly IServiceProvider _sp;")}}
-                    {{(shareable ? "private readonly HashSet<Type>? _overrides;" : "")}}
+                    {{(shareable || _fused.Count != 0 ? "private readonly HashSet<Type>? _overrides;" : "")}}
                     {{(!_blocks && _slots.Count > 0 ? "private readonly HashSet<Type>? _transients;" : "")}}
                     {{(publishes ? "private readonly PublishStrategy _strategy;" : "")}}
                     {{_fields}}
@@ -200,7 +209,7 @@ internal sealed partial class Fusion(Composition composition)
                     {
                         {{(_blocks ? $"_blocks = new(sp, transients, {_slots.Count});" : "_sp = sp;")}}
                         {{(composition.Telemetry ? "_telemetry = new(sp.GetService<global::Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger(\"Zendiator\"));" : "")}}
-                        {{(shareable ? "_overrides = overrides;" : "")}}
+                        {{(shareable || _fused.Count != 0 ? "_overrides = overrides;" : "")}}
                         {{(!_blocks && _slots.Count > 0 ? "_transients = transients;" : "")}}
                         {{(publishes ? "_strategy = strategy;" : "")}}
                     }
@@ -329,7 +338,30 @@ internal sealed partial class Fusion(Composition composition)
             RegisterShared(service);
         else
         {
-            if (service.ExplicitLifetime && service.Lifetime == 1 && service.Dependencies.Count == 0)
+            if (_fused.TryGetValue(type, out var slot))
+            {
+                _register.AppendLine($"r.Fused<{type}>(options.Lifetime, {lifetime}, static sp => ((Mediator)sp.GetRequiredService<IZendiator>()).GetFused{slot}(), static sp => new {type}({dependencies}));");
+                var inputs = string.Join(", ", service.Dependencies.Select(d => _fused.TryGetValue(d.TrimEnd('?'), out var child)
+                    ? $"GetFused{child}()" : $"_sp.GetRequiredService<{d.TrimEnd('?')}>()"));
+                _fields.AppendLine($$"""
+                    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                    private {{type}} GetFused{{slot}}() => Volatile.Read(ref _slot{{slot}}) ?? CreateFused{{slot}}();
+                    [MethodImpl(MethodImplOptions.NoInlining)]
+                    private {{type}} CreateFused{{slot}}()
+                    {
+                        if (_overrides?.Contains(typeof({{type}})) == true || _transients?.Contains(typeof({{type}})) == true)
+                            return GetOrResolve(_sp, ref _slot{{slot}}, _transients);
+                        lock (_sync)
+                        {
+                            if (_slot{{slot}} is { } existing) return existing;
+                            var created = new {{type}}({{inputs}});
+                            Volatile.Write(ref _slot{{slot}}, created);
+                            return created;
+                        }
+                    }
+                    """);
+            }
+            else if (service.ExplicitLifetime && service.Lifetime == 1 && service.Dependencies.Count == 0)
                 _register.AppendLine($"r.Scoped<{type}>();");
             else
             {
@@ -351,6 +383,8 @@ internal sealed partial class Fusion(Composition composition)
         if (service.Shared)
             return service.Dependencies.Count == 0 ? $"{owner}Get<{type}>()" :
                 $"({owner}_overrides?.Contains(typeof({type})) == true ? {owner}_sp.GetRequiredService<{type}>() : {_shared[type]})";
+        if (_fused.TryGetValue(type, out var fused))
+            return $"{owner}GetFused{fused}()";
         if (!_slots.TryGetValue(type, out var index))
             return $"{owner}_sp.GetRequiredService<{type}>()";
         return _blocks ? $"{owner}_blocks.GetOrResolve<{type}>({index})" :

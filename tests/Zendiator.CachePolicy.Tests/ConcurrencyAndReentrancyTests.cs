@@ -5,6 +5,30 @@ namespace Zendiator.CachePolicy.Tests;
 
 public sealed class ConcurrencyAndReentrancyTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Inline_activation_shares_a_scoped_instance_with_direct_resolution(bool directFirst)
+    {
+        var services = new ServiceCollection();
+        services.AddZendiator<ConcurrencyAndReentrancyTests>(c => c.AddHandler<Guid0Handler>());
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        await using var scope = provider.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var direct = directFirst ? sp.GetRequiredService<Guid0Handler>() : null;
+        var mediator = sp.GetRequiredService<Generated.ConcurrencyAndReentrancyTests.IZendiator>();
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tasks = Enumerable.Range(0, 4).Select(async _ =>
+        {
+            await start.Task;
+            return await mediator.SendAsync(new Guid0(), TestContext.Current.CancellationToken);
+        }).ToArray();
+        start.SetResult();
+        var results = await Task.WhenAll(tasks);
+        direct ??= sp.GetRequiredService<Guid0Handler>();
+        Assert.All(results, value => Assert.Equal(direct.Id, value));
+    }
+
     [Fact]
     public async Task External_monitor_on_mediator_does_not_block_dispatch()
     {

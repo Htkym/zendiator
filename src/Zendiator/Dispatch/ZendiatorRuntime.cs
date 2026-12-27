@@ -87,11 +87,26 @@ public static class ZendiatorRuntime
             Add(typeof(T), lifetime, custom ? create : shared);
         }
 
+        public void Fused<T>(ServiceLifetime? mediatorLifetime, ServiceLifetime lifetime, Func<IServiceProvider, T> resolve,
+            Func<IServiceProvider, T> create) where T : class
+        {
+            if (mediatorLifetime is null or ServiceLifetime.Scoped)
+                Add(typeof(T), ServiceLifetime.Scoped, resolve);
+            else
+            {
+                (_overrides ??= []).Add(typeof(T));
+                Add(typeof(T), lifetime, create);
+            }
+        }
+
         private void Add(Type type, ServiceLifetime lifetime, Func<IServiceProvider, object> create,
             [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type? implementation = null)
         {
             if (_existing.TryGetValue(type, out var existing))
+            {
+                (_overrides ??= []).Add(type);
                 lifetime = existing.Lifetime;
+            }
             else
                 _services.Add(_existing[type] = implementation == null ? new ServiceDescriptor(type, create, lifetime) :
                     new ServiceDescriptor(type, implementation, lifetime));
