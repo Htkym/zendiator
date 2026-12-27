@@ -112,13 +112,15 @@ python $driver --paired --runtime 10.0.16 --affinity 0xF --output ../paired-10
 
 ## 実際に処理が中断する場合の時間と割り当て量を測る
 
-[V2 の測定プログラム](Zendiator.V2Benchmarks/Program.cs)は .NET 11 で動作します。`--allocations` を付けると、中断した処理を同じスレッドで再開して結果の合計値を検査します。引数なしで実行すると、スレッドプールを使って測定し、結果を CSV に出力します。151 ルートの構成、入力検証と応答の Union、リスナーがないときの計測負荷も対象です。
+[V2 の測定プログラム](Zendiator.V2Benchmarks/Program.cs)は .NET 10 と .NET 11 で動作します。`--allocations` を付けると、中断した処理を同じスレッドで再開して結果の合計値を検査します。引数なしで実行すると、スレッドプールを使って測定し、結果を CSV に出力します。151 ルートの構成、入力検証と応答の Union、リスナーがないときの計測負荷も対象です。
 
 ```powershell
 $project = 'benchmarks/Zendiator.V2Benchmarks'
 dotnet build $project -c Release
-dotnet "$project/bin/Release/net11.0/Zendiator.V2Benchmarks.dll" --allocations
-dotnet "$project/bin/Release/net11.0/Zendiator.V2Benchmarks.dll"
+foreach ($framework in 'net10.0', 'net11.0') {
+    dotnet "$project/bin/Release/$framework/Zendiator.V2Benchmarks.dll" --allocations
+    dotnet "$project/bin/Release/$framework/Zendiator.V2Benchmarks.dll"
+}
 ```
 
 [割り当て量の検査](Zendiator.V2Benchmarks/AllocationChecks.cs) · [検査結果](../docs/benchmarks/2.0.0/allocations.csv) · [処理時間の測定値](../docs/benchmarks/2.0.0/probes.csv)

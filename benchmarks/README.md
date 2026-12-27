@@ -112,13 +112,15 @@ Keep `paired.json`, the plan, process identities, binary hashes, validation trac
 
 ## Measure suspending calls and allocations
 
-Use .NET 11 for the [V2 probes](Zendiator.V2Benchmarks/Program.cs). The `--allocations` run resumes each suspended operation on the same thread and verifies the checksum. The second invocation uses the thread pool and reports CSV. The probes also cover 151 routes, validation unions and disabled telemetry.
+Use .NET 10 and .NET 11 for the [V2 probes](Zendiator.V2Benchmarks/Program.cs). The `--allocations` run resumes each suspended operation on the same thread and verifies the checksum. The second invocation uses the thread pool and reports CSV. The probes also cover 151 routes, validation unions and disabled telemetry.
 
 ```powershell
 $project = 'benchmarks/Zendiator.V2Benchmarks'
 dotnet build $project -c Release
-dotnet "$project/bin/Release/net11.0/Zendiator.V2Benchmarks.dll" --allocations
-dotnet "$project/bin/Release/net11.0/Zendiator.V2Benchmarks.dll"
+foreach ($framework in 'net10.0', 'net11.0') {
+    dotnet "$project/bin/Release/$framework/Zendiator.V2Benchmarks.dll" --allocations
+    dotnet "$project/bin/Release/$framework/Zendiator.V2Benchmarks.dll"
+}
 ```
 
 [Allocation checks](Zendiator.V2Benchmarks/AllocationChecks.cs) · [Measured counts](../docs/benchmarks/2.0.0/allocations.csv) · [Timing observations](../docs/benchmarks/2.0.0/probes.csv)
