@@ -3,11 +3,13 @@ param(
     [Parameter(Mandatory)][string]$BaselineRoot,
     [Parameter(Mandatory)][string]$OutputDir,
     [string]$CandidateRoot = (Join-Path $PSScriptRoot '../..'),
+    [ValidateSet('net10.0', 'net11.0')][string]$Framework = 'net11.0',
     [switch]$ValidateOnly
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+$runtime = if ($Framework -eq 'net10.0') { '10.0.16' } else { '11.0.0' }
 $roots = [ordered]@{
     baseline = (Resolve-Path -LiteralPath $BaselineRoot).Path
     candidate = (Resolve-Path -LiteralPath $CandidateRoot).Path
@@ -22,11 +24,12 @@ foreach ($name in $roots.Keys) {
     $root = $roots[$name]
     $artifacts = Join-Path $out $name
     $baseline = $name -eq 'baseline'
-    dotnet build "$PSScriptRoot/Zendiator.V21Benchmarks.csproj" -c Release --artifacts-path $artifacts `
+    $bin = "$artifacts/bin/Zendiator.V21Benchmarks/release"
+    dotnet build "$PSScriptRoot/Zendiator.V21Benchmarks.csproj" -c Release -f $Framework --artifacts-path $artifacts -o $bin `
         "-p:ZendiatorRoot=$root" "-p:BenchmarkBaseline=$baseline"
     if ($LASTEXITCODE) { throw "Failed to build $name." }
-    $bin = "$artifacts/bin/Zendiator.V21Benchmarks/release"
     $builds[$name] = @{
+        Framework = $Framework
         SourceCommit = git -C $root rev-parse HEAD
         Dirty = [bool](git -C $root status --porcelain)
         Binary = "$bin/Zendiator.V21Benchmarks.dll"
@@ -44,7 +47,7 @@ for ($pair = 1; $pair -le $pairs; ++$pair) {
         $json = dotnet ($builds[$name].Binary) @arguments
         if ($LASTEXITCODE) { throw "Pair $pair failed for $name." }
         $run = $json | ConvertFrom-Json
-        if ($run.Runtime -ne '11.0.0' -or ($IsWindows -and $run.Affinity -ne 15) -or $run.ValidateOnly -ne $ValidateOnly.IsPresent) {
+        if ($run.Runtime -ne $runtime -or ($IsWindows -and $run.Affinity -ne 15) -or $run.ValidateOnly -ne $ValidateOnly.IsPresent) {
             throw "Unexpected runtime, affinity or mode for $name."
         }
         $json | Set-Content -Encoding utf8 "$out/$pair-$name.json"

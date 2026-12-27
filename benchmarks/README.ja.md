@@ -4,12 +4,15 @@
 
 ## バージョン 2.1.0 と 2.0.0 の比較
 
-Windows x64 で .NET SDK 11.0.100 と .NET ランタイム 11.0.0 を使います。リポジトリのルートから実行し、CPU を使う他の処理が並行している場合はその条件も記録してください。比較対象は `v2.0.0` のクリーンなチェックアウトです。出力先には新しいディレクトリを指定します。
+Windows x64 で .NET SDK 11.0.100 と .NET ランタイム 10.0.16、11.0.0 を使います。各ランタイムで同じ上限を適用し、結果を別々に集計します。リポジトリのルートから実行し、CPU を使う他の処理が並行している場合はその条件も記録してください。比較対象は `v2.0.0` のクリーンなチェックアウトです。出力先には新しいディレクトリを指定します。
 
 ```powershell
 git worktree add --detach ../zendiator-base v2.0.0
-./benchmarks/Zendiator.V21Benchmarks/Run.ps1 -BaselineRoot ../zendiator-base -OutputDir ../zendiator-pairs
-python -I -B ./benchmarks/Zendiator.V21Benchmarks/analyze.py ../zendiator-pairs
+foreach ($framework in 'net10.0', 'net11.0') {
+    $out = "../zendiator-pairs-$framework"
+    ./benchmarks/Zendiator.V21Benchmarks/Run.ps1 -Framework $framework -BaselineRoot ../zendiator-base -OutputDir $out
+    python -I -B ./benchmarks/Zendiator.V21Benchmarks/analyze.py $out
+}
 ```
 
 動作だけを確かめる場合は、`Run.ps1` に `-ValidateOnly` を追加し、集計は省きます。共通の 14 ケースと Pub/Sub の 8 ケースを検査します。本測定は 8 ペアです。`builds.json` にコミットと DLL のハッシュ、`samples.csv` に各回の計測値、各プロセスの JSON にウォームアップと割り当ての分布を記録します。`analyze.py` は DLL のハッシュと測定値を照合し、各項目の中央値と目標の達成状況を `measurements.json` にまとめます。
@@ -17,7 +20,9 @@ python -I -B ./benchmarks/Zendiator.V21Benchmarks/analyze.py ../zendiator-pairs
 [入力 Union の生成と送信](Zendiator.V21Benchmarks/GeneratedUnionChecks.cs) を調べるには、2.1.0 側の測定プログラムに `--generated-unions` を指定します。登録方式と属性方式について、それぞれ 1,600 万回、左右のケースを交互に使い、毎回異なる値で生成して `Send` を呼びます。合計は各方式とも −16,000,000 です。既存の手書き Union の計測では、作成済みの入力を使います。
 
 ```powershell
-dotnet ../zendiator-pairs/candidate/bin/Zendiator.V21Benchmarks/release/Zendiator.V21Benchmarks.dll --generated-unions
+foreach ($framework in 'net10.0', 'net11.0') {
+    dotnet "../zendiator-pairs-$framework/candidate/bin/Zendiator.V21Benchmarks/release/Zendiator.V21Benchmarks.dll" --generated-unions
+}
 ```
 
 ## Zendiator 2.0.0 と他の .NET メディエーターの性能比較

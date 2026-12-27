@@ -38,10 +38,12 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def builds(root):
+def builds(root, runtime):
     result = {}
     for name, build in read(root / "builds.json").items():
         require(not build["Dirty"], f"{name} has uncommitted changes")
+        framework = "net10.0" if runtime == "10.0.16" else "net11.0"
+        require(build.get("Framework", "net11.0") == framework, f"Unexpected target for {name}")
         hashes = {}
         for entry in build["Hashes"]:
             filename = entry["Path"].replace("\\", "/").split("/")[-1]
@@ -69,7 +71,8 @@ def summarize(root):
                 baseline = name == "baseline"
                 platform = [run[key] for key in ("Runtime", "Architecture", "Affinity", "OS", "Frequency")]
                 environment = environment or platform
-                require(environment == platform and platform[:3] == ["11.0.0", "X64", 15], path)
+                require(environment == platform and platform[0] in ("10.0.16", "11.0.0") and
+                        platform[1:3] == ["X64", 15], path)
                 require(not run["ValidateOnly"] and run["Version"] == ("2.0.0.0" if baseline else "2.1.0.0"), path)
                 expected = BASELINE if baseline else CASES
                 samples = run["Samples"]
@@ -110,7 +113,7 @@ def summarize(root):
             data.update(targetNs=ns, targetBytes=limit, meetsTime=candidate["medianNs"] <= ns,
                         meetsAllocation=limit is None or candidate["medianBytes"] <= limit)
     return dict(runtime=runtime, os=os, architecture=architecture, affinity=affinity, timerFrequency=frequency,
-                order=order, builds=builds(root), scopeDistributions=scopes, measurements=results)
+                order=order, builds=builds(root, runtime), scopeDistributions=scopes, measurements=results)
 
 
 def main():

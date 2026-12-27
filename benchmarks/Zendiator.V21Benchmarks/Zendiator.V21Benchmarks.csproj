@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>15</LangVersion>
-    <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion>
+    <RuntimeFrameworkVersion Condition="'$(TargetFramework)' == 'net10.0'">10.0.16</RuntimeFrameworkVersion>
+    <RuntimeFrameworkVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.0</RuntimeFrameworkVersion>
     <RollForward>Disable</RollForward>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <InterceptorsNamespaces>$(InterceptorsNamespaces);Zendiator.Generated.Interceptors</InterceptorsNamespaces>
@@ -12,12 +13,14 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="../Measurement/BenchmarkJob.cs" />
-    <ProjectReference Include="$(ZendiatorRoot)/benchmarks/Zendiator.V2Benchmarks/Zendiator.V2Benchmarks.csproj" />
+    <Compile Include="../../tests/Zendiator.RequestUnion.Tests/UnionSupport.cs" Link="UnionSupport.cs" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <ProjectReference Include="$(ZendiatorRoot)/src/Zendiator/Zendiator.csproj" />
     <ProjectReference Include="$(ZendiatorRoot)/src/Zendiator.SourceGenerator/Zendiator.SourceGenerator.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="$(ZendiatorRoot)/src/Zendiator.AspNetCore/Zendiator.AspNetCore.csproj" />
     <ProjectReference Include="$(ZendiatorRoot)/src/Zendiator.PubSub/Zendiator.PubSub.csproj" Condition="'$(BenchmarkBaseline)' != 'true'" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
   </ItemGroup>
+  <Import Project="../Zendiator.V2Benchmarks/Scale.targets" />
   <Target Name="GenerateObjectRoutes" BeforeTargets="CoreCompile">
     <ItemGroup>
       <RouteIndex Include="0;1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16;17;18;19;20;21;22;23;24;25;26;27;28;29;30;31;32;33;34;35;36;37;38;39;40;41;42;43;44;45;46;47;48;49;50;51;52;53;54;55;56;57;58;59;60;61;62;63" />

@@ -4,12 +4,15 @@
 
 ## Compare 2.1.0 with 2.0.0
 
-Use Windows x64, .NET SDK 11.0.100 and .NET runtime 11.0.0. Record any competing CPU load. Run from the repository root with a clean checkout of `v2.0.0` and a new output directory.
+Use Windows x64, .NET SDK 11.0.100 and runtimes 10.0.16 and 11.0.0. Check the same limits separately on each runtime. Record any competing CPU load. Run from the repository root with a clean checkout of `v2.0.0` and a new output directory.
 
 ```powershell
 git worktree add --detach ../zendiator-base v2.0.0
-./benchmarks/Zendiator.V21Benchmarks/Run.ps1 -BaselineRoot ../zendiator-base -OutputDir ../zendiator-pairs
-python -I -B ./benchmarks/Zendiator.V21Benchmarks/analyze.py ../zendiator-pairs
+foreach ($framework in 'net10.0', 'net11.0') {
+    $out = "../zendiator-pairs-$framework"
+    ./benchmarks/Zendiator.V21Benchmarks/Run.ps1 -Framework $framework -BaselineRoot ../zendiator-base -OutputDir $out
+    python -I -B ./benchmarks/Zendiator.V21Benchmarks/analyze.py $out
+}
 ```
 
 For a correctness check, add `-ValidateOnly` to `Run.ps1` and skip the analysis. This checks 14 common cases and eight Pub/Sub cases. A full run measures eight pairs. `builds.json` records commits and DLL hashes, `samples.csv` contains the measurements, and the per-process JSON files include warmups and allocation distributions. `analyze.py` verifies the DLL hashes and samples, then writes medians and target results to `measurements.json`.
@@ -17,7 +20,9 @@ For a correctness check, add `-ValidateOnly` to `Run.ps1` and skip the analysis.
 Pass `--generated-unions` to the 2.1.0 executable to measure [construction and dispatch](Zendiator.V21Benchmarks/GeneratedUnionChecks.cs). Each generated form constructs a new value and calls `Send` 16 million times, alternating cases with a different payload each time. Each checksum is −16,000,000. The existing hand-written union case uses prebuilt inputs.
 
 ```powershell
-dotnet ../zendiator-pairs/candidate/bin/Zendiator.V21Benchmarks/release/Zendiator.V21Benchmarks.dll --generated-unions
+foreach ($framework in 'net10.0', 'net11.0') {
+    dotnet "../zendiator-pairs-$framework/candidate/bin/Zendiator.V21Benchmarks/release/Zendiator.V21Benchmarks.dll" --generated-unions
+}
 ```
 
 ## Zendiator 2.0.0 mediator benchmarks for .NET 10 and .NET 11
