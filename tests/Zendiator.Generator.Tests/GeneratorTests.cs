@@ -97,6 +97,27 @@ public sealed partial class GeneratorTests
         Assert.DoesNotContain(Sources(rebound), text => text.Contains(".Before<", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("c.AddModule<Bad>();", "Circular")]
+    [InlineData("c.UseMiddleware<Stage>();", "Unsupported parameter")]
+    [InlineData("c.UseMiddleware<Stage>(r => r.IsAssignableTo<Message>() || true);", "HasAttribute")]
+    public void Invalid_module_content_is_diagnosed(string registration, string message)
+    {
+        var source = SyncCompilation(Imports + TypedRoute + $$"""
+            [ZendiatorModule]
+            public sealed class Bad
+            {
+                public static void Configure(ZendiatorConfiguration c) { {{registration}} }
+            }
+            public sealed class Stage
+            {
+                public static void Before(Message request, int unsupported) { }
+            }
+            """ + Configure("c.AddModule<Bad>();"), "InvalidModule");
+        var diagnostics = SyncDriver().RunGenerators(source, TestContext.Current.CancellationToken).GetRunResult().Diagnostics;
+        Assert.Contains(diagnostics, d => d.Id == "ZEN2000" && d.GetMessage().Contains(message));
+    }
+
     [Fact]
     public void Modules_share_json_metadata_for_a_partial_record_outbox()
     {
@@ -146,6 +167,7 @@ public sealed partial class GeneratorTests
     }
 
     [Theory]
+    [InlineData("c.AddModule<Module>();", "ZEN2000")]
     [InlineData("c.AddHandler<Receiver>();", "ZEN0035")]
     [InlineData("if (DateTime.UtcNow.Year > 0) c.ScanHandlers<Module>();", "ZEN2000")]
     [InlineData("c.UseMiddleware<Module>();", "ZEN2000")]

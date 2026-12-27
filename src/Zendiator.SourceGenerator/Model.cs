@@ -39,9 +39,33 @@ internal enum Family
 
 internal sealed record JsonRoot(string Type, string? Declaration);
 internal sealed record Message(string Type, string Name, EquatableArray<string> Bases, EquatableArray<Stage> Stages,
-    int? Strategy, bool Multi, bool RefLike, string? Endpoint, JsonRoot? JsonBase, bool IsPublic)
+    int? Strategy, bool Multi, bool RefLike, string? Endpoint, JsonRoot? JsonBase, bool IsPublic, EquatableArray<string> AttributeTypes = default)
 {
-    internal bool Matches(string? type) => type == null || type == Type || Bases.Contains(type);
+    internal bool Matches(string? type)
+    {
+        if (type == null || type.Length < 2)
+            return type == null;
+        if (type[1] == ':')
+            return type[0] == 'H' ? AttributeTypes.Contains(type.Substring(2)) : Matches(type.Substring(2));
+        if (type[0] == '!')
+            return !Matches(type.Substring(2, type.Length - 3));
+        if (type[0] is not ('&' or '|'))
+            return type == Type || Bases.Contains(type);
+        var depth = 0;
+        for (var i = 2; i < type.Length; ++i)
+        {
+            if (type[i] == '(')
+                ++depth;
+            else if (type[i] == ')')
+                --depth;
+            else if (type[i] == ';' && depth == 0)
+            {
+                var left = Matches(type.Substring(2, i - 2));
+                return left == (type[0] == '|') ? left : Matches(type.Substring(i + 1, type.Length - i - 2));
+            }
+        }
+        return false;
+    }
 }
 
 internal sealed record Service(string Type, int? Lifetime, EquatableArray<string> Dependencies, bool Static, bool ValueType, bool Constructible, bool ExplicitLifetime,
@@ -56,7 +80,8 @@ internal sealed record Handler(Message Request, Family Family, string Result, Se
     EquatableArray<string> ResultTraits, string? Cursor = null, string? Iterator = null, string? Contract = null, bool ReturnsTask = false);
 
 internal sealed record Callback(string Name, bool Static, int Arity, EquatableArray<string> Parameters,
-    string Result, bool Awaits, bool Nullable, bool Disposable, bool AsyncDisposable, EquatableArray<string> Constraints, string? Contract);
+    string Result, bool Awaits, bool Nullable, bool Disposable, bool AsyncDisposable, EquatableArray<string> Constraints, string? Contract,
+    EquatableArray<bool> Injectable, EquatableArray<bool> Optional, bool ReturnsTask);
 
 internal sealed record Stage(Service Service, EquatableArray<Callback> Methods, string? Predicate,
     EquatableArray<string> Constraints, string? ConfigType = null, string? Config = null);

@@ -75,6 +75,59 @@ public sealed class DiRuntimeTests
             c.Lifetime = lifetime;
         });
 
+    [ZendiatorModule]
+    public sealed class Routes
+    {
+        public static void Configure(ZendiatorConfiguration c)
+        {
+            c.AddHandler<AddHandler>();
+            c.AddHandler<DiNumbersHandler>();
+            c.AddModule<Filters>();
+        }
+    }
+
+    [ZendiatorModule]
+    public sealed class Filters
+    {
+        public static void Configure(ZendiatorConfiguration c)
+        {
+            c.UseMiddleware<Adjust>(when: static r => (r.IsAssignableTo<Add>() || r.IsAssignableTo<IStreamRequest<int>>()) && !r.HasAttribute<ObsoleteAttribute>());
+            c.UseMiddleware<Adjust>(when: static r => r.HasAttribute<ObsoleteAttribute>());
+        }
+    }
+
+    public sealed class Adjustment
+    {
+        public int Value
+        {
+            get; set;
+        }
+    }
+
+    public sealed class Adjust
+    {
+        public static int After(Add request, int result, Adjustment adjustment, IDisposable? optional) =>
+            result + adjustment.Value + (optional == null ? 0 : 1);
+
+        public static int Map(DiNumbers request, int item, Adjustment adjustment) => item + adjustment.Value;
+    }
+
+    [Fact]
+    public async Task Nested_modules_filter_callbacks_and_resolve_arguments_in_the_current_scope()
+    {
+        var services = new ServiceCollection().AddScoped<Adjustment>();
+        services.AddZendiator<Routes>(static c => c.AddModule<Routes>());
+        await using var provider = services.BuildServiceProvider(true);
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<Adjustment>().Value = 6;
+        var mediator = scope.ServiceProvider.GetRequiredService<Generated.Routes.IZendiator>();
+        Assert.Equal(9, await mediator.SendAsync(new Add(1, 2), TestToken));
+        var items = new List<int>();
+        await foreach (var item in mediator.StreamAsync(new DiNumbers(2), TestToken))
+            items.Add(item);
+        Assert.Equal([6, 7], items);
+    }
+
     [Fact]
     public async Task Di_scans_marked_handlers_and_dispatches_through_the_generated_interface()
     {

@@ -107,8 +107,16 @@ internal sealed partial class Fusion
                 resultUsed = true;
                 value = item ?? "result";
             }
-            else if (step.Before?.Result.TrimEnd('?') == type)
+            else if (step.State && step.Before?.Result.TrimEnd('?') == type)
                 value = step.Local;
+            else if (i > 0 && method.Injectable[i] && type != route.Result.TrimEnd('?') && type != step.Before?.Result.TrimEnd('?'))
+            {
+                _requiresScope = true;
+                var owner = route.Family == Family.Stream ? "Parent." : "";
+                var resolve = method.Optional[i] ? "GetService" : "GetRequiredService";
+                args.Add($"{owner}_sp.{resolve}<{type}>()");
+                continue;
+            }
             else
             {
                 Reject($"Unsupported parameter {parameter} in {step.Stage.Service.Type}.{method.Name}.");

@@ -39,6 +39,8 @@ if (args.Length > 0 && args[0] == "--validate-struct-upstream")
     return;
 }
 
+if (args is ["--validate-only"] && File.Exists("benchmarks/Zendiator.UseCaseBenchmarks/Zendiator.UseCaseBenchmarks.csproj"))
+    Directory.SetCurrentDirectory("benchmarks/Zendiator.UseCaseBenchmarks");
 if (!File.Exists("Zendiator.UseCaseBenchmarks.csproj"))
     throw new InvalidOperationException("Run from the use-case benchmark directory.");
 if (args.Contains("--help"))

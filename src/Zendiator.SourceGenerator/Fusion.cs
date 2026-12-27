@@ -8,7 +8,7 @@ namespace Zendiator.SourceGenerator;
 
 internal sealed partial class Fusion(Composition composition)
 {
-    private const string Generated = "[global::System.CodeDom.Compiler.GeneratedCode(\"Zendiator\", \"2.0.0\")]";
+    private const string Generated = "[global::System.CodeDom.Compiler.GeneratedCode(\"Zendiator\", \"2.1.0\")]";
     private const string Header = """
         #nullable enable
         using global::System;
