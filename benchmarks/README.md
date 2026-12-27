@@ -1,6 +1,6 @@
 # Zendiator benchmarks
 
-[日本語](README.ja.md) · [2.1.0 results](../docs/benchmarks/2.1.0/report.md) · [All paired measurements](../docs/benchmarks/2.1.0/measurements.json)
+[日本語](README.ja.md) · [.NET 10 results](../docs/benchmarks/2.1.0/report-net10.md) · [Raw data](../docs/benchmarks/2.1.0/measurements-net10.json) · [.NET 11 results](../docs/benchmarks/2.1.0/report.md) · [Raw data](../docs/benchmarks/2.1.0/measurements.json)
 
 ## Compare 2.1.0 with 2.0.0
 
@@ -25,55 +25,73 @@ foreach ($framework in 'net10.0', 'net11.0') {
 }
 ```
 
-## Zendiator 2.0.0 mediator benchmarks for .NET 10 and .NET 11
+The main 2.1.0 results used `High` for both versions on a busy Windows host. The script above uses the default priority. To reproduce the launch settings, copy `Run.ps1` outside the checkout, pass `-CandidateRoot .` and use `./benchmarks/Zendiator.V21Benchmarks/Zendiator.V21Benchmarks.csproj` as the project path in `dotnet build`. Replace the `$json = dotnet …` line and its exit check in the copy with the block below. For the union probe, use the same launch settings with the candidate DLL and `--generated-unions` in eight separate processes. The six-library comparison below uses its own BenchmarkDotNet driver.
 
-[日本語](README.ja.md) · [Release measurements](../docs/benchmarks/2.0.0/report.md) · [Six observations per case and build hashes](../docs/benchmarks/2.0.0/comparison.json) · [Workload matrix](representative.json)
+```powershell
+$log = "$out/$pair-$name.out"
+$parameters = '"{0}" {1}' -f $builds[$name].Binary, ($arguments -join ' ')
+$process = Start-Process -FilePath dotnet -ArgumentList $parameters -WindowStyle Hidden `
+    -PassThru -RedirectStandardOutput $log -RedirectStandardError "$out/$pair-$name.err"
+try {
+    $process.PriorityClass = 'High'
+    if ($process.PriorityClass -ne 'High') { throw 'Priority was not set.' }
+    $process.WaitForExit()
+    if ($process.ExitCode) { throw "Pair $pair failed for $name." }
+    $json = Get-Content -Raw -LiteralPath $log
+} finally {
+    $process.Dispose()
+}
+```
 
-Zendiator had the lowest mean time and the lowest or tied managed allocation in each of the 14 workloads on both runtimes. These results describe the tested adapters, hardware and workload sizes. Small timing differences can fall within run-to-run variation.
+## Zendiator 2.1.0 mediator benchmarks for .NET 10 and .NET 11
+
+[日本語](README.ja.md) · [2.1.0 targets](../docs/benchmarks/2.1.0/report.md) · [Six observations per case and build hashes](../docs/benchmarks/2.1.0/comparison.json) · [Workload matrix](representative.json)
+
+Zendiator 2.1.0 had the lowest mean time and the smallest managed allocation in all 14 workloads on both runtimes. It tied on allocation in 7 workloads on .NET 11 and 7 on .NET 10. These results describe the tested adapters, hardware and workload sizes. Small timing differences can fall within run-to-run variation.
 
 ## Results by workload
 
-Each cell shows mean time and managed bytes allocated per operation. A positive allocation below 0.01 B/op appears as `<0.01 B`. The dash marks the missing notification equivalent in Immediate.Handlers.
+Each cell shows mean time and managed bytes allocated per operation. A positive allocation below 0.01 B/op appears as `<0.01 B`. The dash marks the missing notification equivalent in Immediate.Handlers. A dagger (†) marks each library tied for the smallest allocation before rounding.
 
 BenchmarkDotNet 0.15.8, Windows 11 x64, Intel Core Ultra 7 258V, Release, default JIT and workstation GC. All libraries ran on logical CPUs 0–3, the four performance cores of this machine. Six fresh processes per case alternated the library order.
 
 ### .NET 11.0.1
 
-| Workload | Zendiator 2.0.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
+| Workload | Zendiator 2.1.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| SendAsync, no middleware | 0.88 ns / 0 B | 7.94 ns / 0 B | 37.01 ns / 192 B | 38.96 ns / 56 B | 30.12 ns / 0 B | 28.41 ns / 0 B |
-| SendAsync, 5 stages | 3.30 ns / 0 B | 16.28 ns / 0 B | 132.83 ns / 968 B | 83.07 ns / 496 B | 35.69 ns / 0 B | 160.17 ns / 0 B |
-| Resolve again and send, 0 stages | 26.17 ns / 0 B | 32.91 ns / 0 B | 57.72 ns / 192 B | 67.90 ns / 56 B | 52.09 ns / 0 B | 55.92 ns / 0 B |
-| Resolve again and send, 5 stages | 27.20 ns / 0 B | 37.80 ns / 0 B | 162.10 ns / 968 B | 109.31 ns / 496 B | 62.06 ns / 0 B | 178.35 ns / 0 B |
-| New scope, one send, dispose, 5 stages | 72.13 ns / 344 B | 122.77 ns / 568 B | 208.33 ns / 1,352 B | 182.54 ns / 872 B | 575.52 ns / 1,712 B | 418.51 ns / 856 B |
-| PublishAsync, 16 subscribers, sync completion | 137.92 ns / 0 B | — | 865.21 ns / 4,392 B | 194.85 ns / 0 B | 158.16 ns / 0 B | 676.41 ns / 0 B |
-| Stream 1,024 items, sync, 5 stages | 11,159.61 ns / 0 B | 88,736.20 ns / 1,104 B | 182,763.90 ns / 3,496 B | 89,633.34 ns / 1,640 B | 89,389.39 ns / 1,104 B | 106,101.77 ns / 1,768 B |
-| Stream 1,024 items, async, 5 stages | 325,638.50 ns / 0 B | 603,249.68 ns / 1,584 B | 1,003,522.19 ns / 4,456 B | 615,719.04 ns / 2,120 B | 622,308.34 ns / 1,584 B | 685,413.60 ns / 2,328 B |
-| Stop at 1 of 16 items, sync, 5 stages | 86.19 ns / 0 B | 269.65 ns / 1,104 B | 733.42 ns / 3,496 B | 351.81 ns / 1,640 B | 288.06 ns / 1,104 B | 565.40 ns / 1,768 B |
-| Stop at 1 of 16 items, async, 5 stages | 838.89 ns / <0.01 B | 1,651.38 ns / 1,582.49 B | 2,879.64 ns / 4,441.13 B | 1,845.67 ns / 2,117.69 B | 1,737.02 ns / 1,581.75 B | 2,413.07 ns / 2,323.31 B |
-| Short-circuit at stage 1 of 3, warm | 1.55 ns / 0 B | 4.52 ns / 0 B | 88.04 ns / 552 B | 79.43 ns / 320 B | 28.74 ns / 0 B | 107.48 ns / 288 B |
-| Async hooks, first success in scope | 666.34 ns / 792 B | 775.06 ns / 864 B | 1,425.54 ns / 1,616 B | 885.73 ns / 1,136 B | 871.09 ns / 920 B | 782.75 ns / 1,128 B |
-| Async hooks, warm success | 21.94 ns / 0 B | 43.63 ns / 0 B | 166.40 ns / 768 B | 116.28 ns / 320 B | 59.85 ns / 0 B | 188.10 ns / 360 B |
-| Async hooks, outer failure on first call | 5,831.22 ns / 2,032 B | 8,334.93 ns / 4,168.24 B | 7,221.68 ns / 3,712.19 B | 6,182.15 ns / 3,544.13 B | 6,253.78 ns / 3,328 B | 9,810.03 ns / 5,208.29 B |
+| SendAsync, no middleware | 1.93 ns / 0 B† | 13.63 ns / 0 B† | 60.85 ns / 192 B | 60.62 ns / 56 B | 48.78 ns / 0 B† | 49.51 ns / 0 B† |
+| SendAsync, 5 stages | 4.64 ns / 0 B† | 26.51 ns / 0 B† | 214.77 ns / 968 B | 128.49 ns / 496 B | 67.29 ns / 0 B† | 244.53 ns / 0 B† |
+| Resolve again and send, 0 stages | 41.77 ns / 0 B† | 61.41 ns / 0 B† | 93.11 ns / 192 B | 112.56 ns / 56 B | 91.92 ns / 0 B† | 91.89 ns / 0 B† |
+| Resolve again and send, 5 stages | 48.07 ns / 0 B† | 70.26 ns / 0 B† | 263.32 ns / 968 B | 171.05 ns / 496 B | 99.87 ns / 0 B† | 312.26 ns / 0 B† |
+| New scope, one send, dispose, 5 stages | 111.97 ns / 344 B | 181.20 ns / 568 B | 366.10 ns / 1,352 B | 274.89 ns / 872 B | 869.36 ns / 1,712 B | 600.41 ns / 856 B |
+| PublishAsync, 16 subscribers, sync completion | 231.81 ns / 0 B† | — | 1,315.27 ns / 4,392 B | 354.02 ns / <0.01 B | 300.03 ns / 0 B† | 1,003.17 ns / 0 B† |
+| Stream 1,024 items, sync, 5 stages | 36,675.96 ns / 0 B | 136,983.60 ns / 1,104 B | 265,611.37 ns / 3,496 B | 129,930.09 ns / 1,640 B | 136,294.90 ns / 1,104 B | 149,375.86 ns / 1,777.33 B |
+| Stream 1,024 items, async, 5 stages | 208,244.58 ns / 0.02 B | 631,870.41 ns / 1,584 B | 1,020,288.95 ns / 4,456 B | 592,047.73 ns / 2,120 B | 706,405.41 ns / 1,584 B | 790,063.22 ns / 2,356 B |
+| Stop at 1 of 16 items, sync, 5 stages | 137.89 ns / 0 B | 410.96 ns / 1,104 B | 1,003.14 ns / 3,496 B | 480.50 ns / 1,640 B | 426.94 ns / 1,104 B | 798.77 ns / 1,768 B |
+| Stop at 1 of 16 items, async, 5 stages | 8,464.61 ns / <0.01 B | 28,959.63 ns / 1,583.33 B | 49,486.77 ns / 4,453.13 B | 37,571.51 ns / 2,119.38 B | 20,342.73 ns / 1,583.46 B | 48,978.72 ns / 2,327.04 B |
+| Short-circuit at stage 1 of 3, warm | 3.06 ns / 0 B† | 7.58 ns / 0 B† | 145.05 ns / 552 B | 129.29 ns / 320 B | 53.56 ns / 0 B† | 156.31 ns / 288 B |
+| Async hooks, first success in scope | 1,015.59 ns / 792 B | 1,050.29 ns / 864.00 B | 3,579.97 ns / 1,616 B | 1,561.24 ns / 1,136 B | 1,294.58 ns / 920 B | 1,094.23 ns / 1,128 B |
+| Async hooks, warm success | 35.40 ns / 0 B† | 67.92 ns / 0 B† | 275.93 ns / 768 B | 170.07 ns / 320 B | 101.87 ns / 0 B† | 282.85 ns / 360 B |
+| Async hooks, outer failure on first call | 6,410.83 ns / 1,656 B | 12,983.91 ns / 4,168.29 B | 10,251.57 ns / 3,712.10 B | 9,231.90 ns / 3,544.12 B | 9,092.22 ns / 3,328 B | 14,415.93 ns / 5,208.18 B |
 
 ### .NET 10.0.16
 
-| Workload | Zendiator 2.0.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
+| Workload | Zendiator 2.1.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| SendAsync, no middleware | 1.35 ns / 0 B | 8.71 ns / 0 B | 40.57 ns / 200 B | 39.27 ns / 64 B | 29.68 ns / 0 B | 31.33 ns / 0 B |
-| SendAsync, 5 stages | 4.41 ns / 0 B | 17.61 ns / 0 B | 140.88 ns / 1,016 B | 92.41 ns / 544 B | 37.01 ns / 0 B | 158.79 ns / 0 B |
-| Resolve again and send, 0 stages | 25.85 ns / 0 B | 43.00 ns / 0 B | 61.53 ns / 200 B | 73.06 ns / 64 B | 54.44 ns / 0 B | 65.53 ns / 0 B |
-| Resolve again and send, 5 stages | 36.43 ns / 0 B | 50.75 ns / 0 B | 164.17 ns / 1,016 B | 123.96 ns / 544 B | 61.88 ns / 0 B | 194.36 ns / 0 B |
-| New scope, one send, dispose, 5 stages | 76.13 ns / 344 B | 131.90 ns / 568 B | 243.15 ns / 1,400 B | 188.17 ns / 920 B | 555.31 ns / 1,712 B | 339.68 ns / 856 B |
-| PublishAsync, 16 subscribers, sync completion | 147.52 ns / 0 B | — | 1,008.72 ns / 4,784 B | 201.63 ns / 0 B | 171.25 ns / 0 B | 763.86 ns / 0 B |
-| Stream 1,024 items, sync, 5 stages | 12,508.21 ns / 0 B | 96,342.88 ns / 1,104 B | 190,204.46 ns / 3,592 B | 96,211.06 ns / 1,688 B | 102,458.69 ns / 1,104 B | 111,311.03 ns / 1,808 B |
-| Stream 1,024 items, async, 5 stages | 223,023.18 ns / 7.01 B | 601,737.56 ns / 1,584 B | 980,682.99 ns / 4,552 B | 603,873.17 ns / 2,168 B | 598,397.77 ns / 1,584 B | 654,896.94 ns / 2,368 B |
-| Stop at 1 of 16 items, sync, 5 stages | 96.12 ns / 0 B | 288.90 ns / 1,104 B | 801.41 ns / 3,592 B | 382.23 ns / 1,688 B | 315.43 ns / 1,104 B | 621.32 ns / 1,808 B |
-| Stop at 1 of 16 items, async, 5 stages | 868.48 ns / <0.01 B | 1,575.52 ns / 1,583.22 B | 2,524.20 ns / 4,549.78 B | 1,764.81 ns / 2,167.04 B | 1,632.41 ns / 1,583.29 B | 2,069.56 ns / 2,366.94 B |
-| Short-circuit at stage 1 of 3, warm | 2.08 ns / 0 B | 5.06 ns / 0 B | 95.93 ns / 584 B | 88.79 ns / 352 B | 30.10 ns / 0 B | 114.74 ns / 312 B |
-| Async hooks, first success in scope | 714.61 ns / 792 B | 755.98 ns / 864 B | 1,421.37 ns / 1,648 B | 1,241.47 ns / 1,168 B | 923.47 ns / 920 B | 1,262.34 ns / 1,152 B |
-| Async hooks, warm success | 25.37 ns / 0 B | 49.70 ns / 0 B | 177.18 ns / 800 B | 132.18 ns / 352 B | 69.88 ns / 0 B | 200.14 ns / 384 B |
-| Async hooks, outer failure on first call | 6,793.94 ns / 2,584 B | 9,505.66 ns / 4,168.24 B | 7,504.55 ns / 3,744.14 B | 6,993.67 ns / 3,576.18 B | 7,134.67 ns / 3,328 B | 10,898.67 ns / 5,232.28 B |
+| SendAsync, no middleware | 1.71 ns / 0 B† | 11.88 ns / 0 B† | 71.66 ns / 200 B | 68.86 ns / 64 B | 42.11 ns / 0 B† | 48.37 ns / 0 B† |
+| SendAsync, 5 stages | 4.95 ns / 0 B† | 21.35 ns / 0 B† | 184.96 ns / 1,016 B | 116.68 ns / 544 B | 45.95 ns / 0 B† | 183.76 ns / 0 B† |
+| Resolve again and send, 0 stages | 32.76 ns / 0 B† | 46.30 ns / 0 B† | 72.44 ns / 200 B | 88.26 ns / 64 B | 62.32 ns / 0 B† | 75.76 ns / 0 B† |
+| Resolve again and send, 5 stages | 48.61 ns / 0 B† | 57.12 ns / 0 B† | 205.54 ns / 1,016 B | 154.89 ns / 544 B | 73.28 ns / 0 B† | 227.57 ns / 0 B† |
+| New scope, one send, dispose, 5 stages | 93.16 ns / 344 B | 181.46 ns / 568 B | 285.55 ns / 1,400 B | 216.77 ns / 920 B | 759.84 ns / 1,712 B | 398.94 ns / 856 B |
+| PublishAsync, 16 subscribers, sync completion | 170.82 ns / 0 B† | — | 1,179.87 ns / 4,784 B | 231.37 ns / 0 B† | 202.08 ns / 0 B† | 840.36 ns / 0 B† |
+| Stream 1,024 items, sync, 5 stages | 28,611.46 ns / 0 B | 104,942.36 ns / 1,104 B | 216,032.78 ns / 3,592 B | 107,587.29 ns / 1,688 B | 111,343.47 ns / 1,104 B | 126,000.19 ns / 1,808 B |
+| Stream 1,024 items, async, 5 stages | 133,491.98 ns / 0 B | 440,144.67 ns / 1,584 B | 749,861.20 ns / 4,552 B | 452,884.33 ns / 2,168 B | 432,410.15 ns / 1,584 B | 531,540.61 ns / 2,378.67 B |
+| Stop at 1 of 16 items, sync, 5 stages | 121.48 ns / 0 B | 335.05 ns / 1,104 B | 920.79 ns / 3,592 B | 458.27 ns / 1,688 B | 367.75 ns / 1,104 B | 735.21 ns / 1,808 B |
+| Stop at 1 of 16 items, async, 5 stages | 2,054.85 ns / <0.01 B | 3,713.16 ns / 1,582.42 B | 5,589.46 ns / 4,542.84 B | 3,395.05 ns / 2,161.74 B | 3,332.35 ns / 1,581.49 B | 4,226.12 ns / 2,364.18 B |
+| Short-circuit at stage 1 of 3, warm | 2.38 ns / 0 B† | 6.25 ns / 0 B† | 112.35 ns / 584 B | 102.52 ns / 352 B | 35.69 ns / 0 B† | 130.24 ns / 312 B |
+| Async hooks, first success in scope | 819.03 ns / 792 B | 912.11 ns / 864 B | 1,761.98 ns / 1,648 B | 1,512.16 ns / 1,168 B | 1,144.58 ns / 920 B | 1,453.93 ns / 1,152 B |
+| Async hooks, warm success | 30.54 ns / 0 B† | 59.11 ns / 0 B† | 218.14 ns / 800 B | 159.99 ns / 352 B | 79.36 ns / 0 B† | 237.55 ns / 384 B |
+| Async hooks, outer failure on first call | 6,195.65 ns / 1,656 B | 11,355.01 ns / 4,168.11 B | 8,844.72 ns / 3,744.16 B | 8,695.43 ns / 3,576.16 B | 8,601.24 ns / 3,328 B | 13,098.97 ns / 5,232.22 B |
 
 ## What each row measures
 
@@ -85,11 +103,11 @@ BenchmarkDotNet 0.15.8, Windows 11 x64, Intel Core Ultra 7 258V, Release, defaul
 
 The [hook validation](HPeerComparison/HValidation.cs) checks call order and activation identities. On outer failure, Zendiator creates one receiver. MediatR and Foundatio create three each. The other libraries create four each. The [DispatchR adapter](HPeerComparison/HAdapters.cs) registers an alias that disposes the outer hook twice outside the timer. Other receivers receive one disposal call.
 
-The memory diagnoser includes worker-thread activity. The .NET 10 full async stream includes one allocation interval of 9,512 bytes over 226 operations. Five other intervals reported zero. The [allocation analysis](../docs/benchmarks/2.0.0/report.md#how-to-interpret-zero-allocation) keeps all six observations and describes separate replays.
+The memory diagnoser includes worker-thread activity. The [measurement file](../docs/benchmarks/2.1.0/comparison.json) lists total bytes and operation counts for every process, time and allocation means, and the libraries that tied.
 
 ## Reproduce the comparison
 
-Use Python 3.12 or later and a clean checkout of the [measured revision](https://github.com/Htkym/zendiator/commit/a5a86f0211db77f995681546ef5f4a0c1cbab2d5). Run from the repository root and choose unused output paths outside the checkout.
+Use Python 3.12 or later and a clean checkout of measured commit `a2d896c20c1e2538ce0c8bbd7c34f87ec0ef3d00`. Run from the repository root and choose unused output paths outside the checkout.
 
 | Target runtime | SDK | Expected cases |
 | --- | --- | ---: |
@@ -123,7 +141,7 @@ foreach ($framework in 'net10.0', 'net11.0') {
 }
 ```
 
-[Allocation checks](Zendiator.V2Benchmarks/AllocationChecks.cs) · [Measured counts](../docs/benchmarks/2.0.0/allocations.csv) · [Timing observations](../docs/benchmarks/2.0.0/probes.csv)
+[Allocation checks](Zendiator.V2Benchmarks/AllocationChecks.cs) · [2.0.0 Measured counts](../docs/benchmarks/2.0.0/allocations.csv) · [2.0.0 Timing observations](../docs/benchmarks/2.0.0/probes.csv)
 
 ## Compare union dispatch
 
@@ -137,4 +155,4 @@ The default uses project references. To measure a package, set `ZENDIATOR_BENCH_
 
 ## Archived results
 
-[1.1.0 comparison](../docs/benchmarks/1.1.0/comparison.json) · [1.0.1 summary](results/f2973af-representative-summary.csv) · [1.0.0 allocation control](results/8140637-allocation-baseline.csv) · [1.0.0 prerelease](results/0d53c53-representative-summary.csv)
+[2.0.0 comparison](../docs/benchmarks/2.0.0/report.md) · [1.1.0 comparison](../docs/benchmarks/1.1.0/comparison.json) · [1.0.1 summary](results/f2973af-representative-summary.csv) · [1.0.0 allocation control](results/8140637-allocation-baseline.csv) · [1.0.0 prerelease](results/0d53c53-representative-summary.csv)

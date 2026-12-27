@@ -1,0 +1,3081 @@
+[
+{
+  "schemaVersion": 2,
+  "releaseVersion": "2.1.0",
+  "candidate": {
+    "commit": "86c55e8dc7d9ddcaef49ec39bc00052926951d1f",
+    "sourceTree": "a4fd7c5d70f8ce690cd5bba37fc319a5811146ef",
+    "benchmarkTree": "f59826aa643a86b24e21198e099fe64228eb8c18"
+  },
+  "libraries": {
+    "Zendiator": "Zendiator 2.1.0",
+    "Immediate": "Immediate.Handlers 4.4.0",
+    "MediatRHistorical": "MediatR 15.0.0",
+    "Mediator": "Mediator 3.0.2",
+    "DispatchR": "DispatchR.Mediator 2.3.1",
+    "Foundatio": "Foundatio.Mediator 1.3.3"
+  },
+  "conditions": {
+    "benchmarkDotNet": "0.15.8",
+    "os": "Windows 11",
+    "architecture": "X64",
+    "processor": "Intel Core Ultra 7 258V",
+    "configuration": "Release",
+    "jit": "default",
+    "gc": "workstation",
+    "order": ["forward", "reverse", "forward", "reverse", "forward", "reverse"],
+    "timeUnit": "ns/op",
+    "allocationUnit": "B/op",
+    "invocationsPerColdIteration": 16384,
+    "matrix": "benchmarks/representative.json"
+  },
+  "runs": [
+    {
+      "revision": "86c55e8dc7d9ddcaef49ec39bc00052926951d1f",
+      "sdk": "11.0.101",
+      "runtime": ".NET 11.0.1",
+      "sourceDigest": "2A47F512EAB1C7E6BB7EFF6F4ED782EFB76D2E3FC60D55D22100AFF73945C5E8",
+      "matrixSha256": {
+        "custom": "A7FA58B6935F61799E3F328CDEEC12C1D00FA0388FC0F048BD7C5F003D6C3111"
+      },
+      "profile": "Release; affinity 0xf; 10 warmup; 12 measurement; 125 ms requested iteration; one precompiled host per suite",
+      "processorAffinity": 15,
+      "sessionId": "294d1bafed1f4463a0e43c2d06e368a5",
+      "builds": {
+        "usecase": {
+          "runtimeSha256": "68F71CAA8AADCC16AEC038B533BC71BF76924DCA548ADC27E7970FB07E521FCF",
+          "benchmarkSha256": "3398BC4C20AAEBD50450EB5BFC2A79B0F9AD26C536E08D80595438DAF0F10989",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "hooks": {
+          "runtimeSha256": "68F71CAA8AADCC16AEC038B533BC71BF76924DCA548ADC27E7970FB07E521FCF",
+          "benchmarkSha256": "04ACC5D5BD26E1BA1896D49B69927213EA05C2AAA80C7C2CF21D8D37E6A2589A",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "short": {
+          "runtimeSha256": "68F71CAA8AADCC16AEC038B533BC71BF76924DCA548ADC27E7970FB07E521FCF",
+          "benchmarkSha256": "33AE85AC2BE06B1299AE196671E3AE0AB6A4A4148D12C8B63108A591962197CE",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "foundatio": {
+          "runtimeSha256": "68F71CAA8AADCC16AEC038B533BC71BF76924DCA548ADC27E7970FB07E521FCF",
+          "benchmarkSha256": "6E77AAF6136D20A40588352B6A4CB3C7BD6C6023B3E5C36A6A1ABBCFE87B761F",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        }
+      },
+      "diSha256": "2D0E268BF76B4CE36A55EBB2767354DB956C6660DE65D6CCCFC35C957FB12CFC",
+      "gateSha256": {
+        "custom:usecase": "B431A0FF26E0F1E146EBED019578A7688CC63E8001F356E6F5DFB4C1053FA8C5",
+        "custom:hooks": "C0F7F6216F5F3C3036450C8AFFDA9EDDCFBFB5EEE141BB885AA964C3E801415E",
+        "custom:short": "B9A9F2E4D2BEAC8BFC9B88ACAEA8DF62222C4333E73C621712BC228888BFCFF6",
+        "custom:foundatio": "DCEFB161AC7AE2F5B97A82360881F3A3E149F98EA9C4C07D417F731636F928D2"
+      },
+      "pairedSha256": "2C728100D748D50327FDE4F3DF486BDB4B591D24C051930658BBF4408CC1A160",
+      "sessionSha256": "5B18B0905189BF1650CECCBF342FB4C5E8AC7240D9F3285CB8A986192C861E2E",
+      "planSha256": "CD9C3C08E09BB87EF4DBB7F98B0839CD0D04B02F5E7071AF1B30F50092EE077C",
+      "observations": 498,
+      "iterations": {
+        "Warmup": 4980,
+        "Actual": 5976,
+        "Result": 5607
+      },
+      "gatePassCounts": {
+        "hooks": 18,
+        "usecase": 389,
+        "short": 6,
+        "foundatio": 18
+      },
+      "packages": {
+        "BenchmarkDotNet": "0.15.8",
+        "DispatchR.Mediator": "2.3.1",
+        "DispatchR.Mediator.Abstractions": "2.3.1",
+        "Foundatio.Mediator": "1.3.3",
+        "Immediate.Handlers": "4.4.0",
+        "Mediator.Abstractions": "3.0.2",
+        "Mediator.SourceGenerator": "3.0.2",
+        "MediatR": "15.0.0",
+        "Microsoft.Extensions.DependencyInjection": "10.0.12",
+        "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15",
+        "Microsoft.Extensions.Logging.Abstractions": "10.0.9",
+        "Foundatio.Mediator.Abstractions": "1.3.3"
+      },
+      "measuredHosts": {
+        "hooks": {
+          "program": "HPeerComparison-Paired-1.dll",
+          "hostSha256": "123C51FC6C1AEE4AE3F0CB2DE2ED1BD4A3513195E4C62CEB17530B1DC3C85603",
+          "runtimeSha256": "0FEB82CDFDB4A2DA1AD8F9BB7EDCC1F0E4F34A4F9C75F3AA734D5FCDA5BC719A",
+          "benchmarkSha256": "EA414A2797C3F23C69B5881E67E1BAF28BAB5DDDB095DB2BA03177E127A415A4",
+          "abstractionsSha256": "08C2FF24E7E0BD02D2E5252DC506424F74E9C7AD391975E6FA3A85A4BD342A07",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "usecase": {
+          "program": "Zendiator.UseCaseBenchmarks-Paired-1.dll",
+          "hostSha256": "1D359E7F4343F90BCADD57942EFF04347AA90B2844B0CF57F4321F8728DF3B7E",
+          "runtimeSha256": "0FEB82CDFDB4A2DA1AD8F9BB7EDCC1F0E4F34A4F9C75F3AA734D5FCDA5BC719A",
+          "benchmarkSha256": "5AB1672F39ADF364E1931C9E1A908F1BC6CCAAE7C53064AC0A25B56466815546",
+          "abstractionsSha256": "08C2FF24E7E0BD02D2E5252DC506424F74E9C7AD391975E6FA3A85A4BD342A07",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "short": {
+          "program": "ShortCircuitComparison-Paired-1.dll",
+          "hostSha256": "A9C9827C9FD64F1025B04D99F36700BAC4C4022F920BBBA86CD7A3460DD532B3",
+          "runtimeSha256": "0FEB82CDFDB4A2DA1AD8F9BB7EDCC1F0E4F34A4F9C75F3AA734D5FCDA5BC719A",
+          "benchmarkSha256": "50DE6CB40A5055A693C597D2010B2ED03BBFA7983C2024B03F19DE7FFF076837",
+          "abstractionsSha256": "08C2FF24E7E0BD02D2E5252DC506424F74E9C7AD391975E6FA3A85A4BD342A07",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "foundatio": {
+          "program": "FoundatioReleaseComparison-Paired-1.dll",
+          "hostSha256": "8A5C6B3691AC810BEE057ECFE1AC8F0AD49FD94456AA4A2EDBB2C2AFF641D330",
+          "runtimeSha256": "0FEB82CDFDB4A2DA1AD8F9BB7EDCC1F0E4F34A4F9C75F3AA734D5FCDA5BC719A",
+          "benchmarkSha256": "F6235C8C1A7EEEC8DAC8CCDC4978150713FD86A00E554ABDDB88E63075DD168A",
+          "abstractionsSha256": "08C2FF24E7E0BD02D2E5252DC506424F74E9C7AD391975E6FA3A85A4BD342A07",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        }
+      },
+      "hookValidationSha256": "58B8DDFA92C6C680F097C7BEE39D0D02452141BD116369D66297CF91BB359913",
+      "hookTimingSha256": "54F4C70129676E824EDF195EF9947BA2E082975A933AFCCED6F12DBCF6039CC1",
+      "activations": [
+        {
+          "peer": "Zendiator",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Zendiator",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Zendiator",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 1,
+          "disposeCounts": {
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 3,
+          "disposeCounts": {
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook1": 2,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 2,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook1": 2,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 3,
+          "disposeCounts": {
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        }
+      ],
+      "results": [
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [0.9796837092101992, 1.0354637558620825, 1.4731640012761202, 0.9768138371150942, 1.3861449672664594, 1.4523506345461545],
+          "meanNs": 1.2172701508793518,
+          "meanBytes": 0.0,
+          "operations": [52080176, 48822240, 54063872, 45678192, 49642048, 59294032],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [56.007889335073784, 59.98330925407254, 55.34911798420651, 52.24237763593967, 59.946207155509484, 45.41412546623039],
+          "meanNs": 54.82383780517207,
+          "meanBytes": 192.0,
+          "operations": [1605712, 2165072, 1884320, 1161888, 1781920, 2586704],
+          "allocatedTotals": [308296704, 415693824, 361789440, 223082496, 342128640, 496647168]
+        },
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [82.83376431259934, 59.86747141068909, 64.57077887590113, 52.630325394607944, 78.23519492719586, 50.43635901333652],
+          "meanNs": 64.76231565572165,
+          "meanBytes": 56.0,
+          "operations": [2071252, 2197966, 1990163, 2261992, 2129000, 2391192],
+          "allocatedTotals": [115990112, 123086096, 111449128, 126671552, 119224000, 133906752]
+        },
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [41.67208418658736, 67.11363875295466, 38.147167409448976, 39.22125706294656, 40.307652621552975, 33.900373906658054],
+          "meanNs": 43.39369565669143,
+          "meanBytes": 0.0,
+          "operations": [3109664, 3145312, 3274176, 1413008, 1763840, 3765824],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [9.717038849801162, 11.16357958154966, 9.477071419456879, 9.705173398130446, 10.760803547235335, 8.432428467514685],
+          "meanNs": 9.876015877281361,
+          "meanBytes": 0.0,
+          "operations": [6433392, 9889696, 9529504, 10285232, 8680112, 13087760],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped",
+            "Project": "foundatio"
+          },
+          "meansNs": [40.812317530527245, 55.609769635708496, 48.24924683402508, 47.151723439708626, 47.049260142538806, 32.93454678076382],
+          "meanNs": 45.30114406054535,
+          "meanBytes": 0.0,
+          "operations": [2929008, 1573392, 3261344, 3383424, 2606448, 3432864],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [232.31011066398392, 244.85623999159952, 176.6884929998427, 176.5157268820391, 208.2101474700876, 171.55216425537176],
+          "meanNs": 201.68881371048744,
+          "meanBytes": 968.0,
+          "operations": [620256, 609488, 101712, 701792, 700592, 733216],
+          "allocatedTotals": [600407808, 589984384, 98457216, 679334656, 678173056, 709753088]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [122.51853067346558, 129.0087551345413, 219.33524830019795, 110.62150589181783, 112.2534847450586, 104.07813461281982],
+          "meanNs": 132.96927655965018,
+          "meanBytes": 496.0,
+          "operations": [1054288, 935413, 325332, 1216317, 1126553, 1239664],
+          "allocatedTotals": [522926848, 463964848, 161364672, 603293232, 558770288, 614873344]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [51.53048240384571, 66.50322927495924, 62.40728910312719, 43.61794265585402, 49.99164156243203, 48.88677286255412],
+          "meanNs": 53.822892977128724,
+          "meanBytes": 0.0,
+          "operations": [2189776, 1777592, 2203984, 2600592, 2305056, 2464000],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [22.922099435704514, 29.27473653762353, 20.559958563888923, 31.97773132571062, 24.21515098993383, 18.285895394319816],
+          "meanNs": 24.539262041196874,
+          "meanBytes": 0.0,
+          "operations": [3742720, 6388768, 6260240, 3342992, 5492672, 6209376],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped",
+            "Project": "foundatio"
+          },
+          "meansNs": [218.68579962440387, 200.26630116282655, 249.31425343626432, 251.3482486869261, 211.7518259866735, 182.59949281800684],
+          "meanNs": 218.9943202858502,
+          "meanBytes": 0.0,
+          "operations": [588640, 518736, 424880, 619504, 624320, 720320],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [4.401776939566184, 4.78319606378847, 4.537106572606916, 3.629282953132288, 4.360774530076907, 4.395154609155584],
+          "meanNs": 4.351215278054392,
+          "meanBytes": 0.0,
+          "operations": [22733056, 12276576, 23313408, 23017296, 22250544, 23883536],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [99.03144698633048, 167.18430331800795, 124.34294018936804, 130.30074203852166, 93.60097613084223, 86.8729334496088],
+          "meanNs": 116.8888903521132,
+          "meanBytes": 56.0,
+          "operations": [1270710, 936355, 798426, 1134908, 954343, 1361761],
+          "allocatedTotals": [71159760, 52435880, 44711856, 63554848, 53443208, 76258616]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [89.21944386014117, 98.31728530431016, 82.35322577656567, 83.76358845563978, 69.29265092596731, 60.89614650634364],
+          "meanNs": 80.6403901381613,
+          "meanBytes": 0.0,
+          "operations": [1711440, 1477440, 1457153, 1933504, 1789840, 1978672],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [74.63192211717215, 47.20337575318197, 54.214376559527274, 46.06897923955905, 41.28703090589091, 40.74367567386918],
+          "meanNs": 50.69156004153342,
+          "meanBytes": 0.0,
+          "operations": [1729834, 1587643, 3003824, 1934930, 3120074, 2952304],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped",
+            "Project": "foundatio"
+          },
+          "meansNs": [135.19840191603222, 114.62960334189778, 81.82931086616821, 80.0200999415724, 100.7023497996031, 72.74581084382608],
+          "meanNs": 97.52092945151662,
+          "meanBytes": 0.0,
+          "operations": [1726067, 1572215, 1498127, 1415427, 1644736, 1888288],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [35.7356057686926, 35.5046672046943, 32.367331206327464, 33.351634387058475, 44.60872133207255, 31.43713202951877],
+          "meanNs": 35.500848654727356,
+          "meanBytes": 0.0,
+          "operations": [3516505, 2096096, 3563296, 3593600, 3060534, 3657408],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [113.22079393569555, 88.31671135738327, 86.39565101911992, 92.77297229836944, 77.07141443647309, 79.32350118618002],
+          "meanNs": 89.51684070553688,
+          "meanBytes": 192.0,
+          "operations": [1563334, 738544, 1449535, 1320641, 1692865, 1606992],
+          "allocatedTotals": [300160128, 141800448, 278310720, 253563072, 325030080, 308542464]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [86.22181459171212, 167.07250031603002, 98.90862362632689, 79.42061850843803, 125.32371049226363, 89.1663793562915],
+          "meanNs": 107.68560781517704,
+          "meanBytes": 0.0,
+          "operations": [1300544, 880718, 1026048, 1651888, 1162304, 1601056],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [58.034078602246495, 56.7045105640278, 53.797170100705216, 61.52864783509961, 51.88842099905935, 50.94092026636869],
+          "meanNs": 55.48229139458453,
+          "meanBytes": 0.0,
+          "operations": [2057244, 2214720, 2173340, 2539424, 2279264, 2305376],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped",
+            "Project": "foundatio"
+          },
+          "meansNs": [258.25203557708545, 329.5288467079483, 294.49477793551006, 234.5334043360016, 254.11706469552746, 262.14811435021915],
+          "meanNs": 272.179040600382,
+          "meanBytes": 0.0,
+          "operations": [505344, 509024, 394480, 490976, 539568, 485456],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [40.19451634643452, 43.9466759564323, 38.77258330357826, 38.3694163413358, 36.72926350888698, 37.36105684009438],
+          "meanNs": 39.22891871612704,
+          "meanBytes": 0.0,
+          "operations": [3106080, 2873413, 2509376, 3180352, 3318112, 3562368],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [217.01648346600948, 264.05872132088933, 451.6055083707251, 226.33662316786067, 222.87546898593538, 229.01674662402274],
+          "meanNs": 268.4849253225738,
+          "meanBytes": 968.0,
+          "operations": [508004, 112611, 424336, 632048, 454971, 555296],
+          "allocatedTotals": [491747872, 109007448, 410757248, 611822464, 440411928, 537526528]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [158.63445398122556, 172.68103473585316, 157.3758230525278, 143.5309353344059, 151.27797702564007, 167.7901869104848],
+          "meanNs": 158.54840184002288,
+          "meanBytes": 496.0,
+          "operations": [812855, 423872, 779365, 766389, 808419, 912036],
+          "allocatedTotals": [403176080, 210240512, 386565040, 380128944, 400975824, 452369856]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [233.54848320275207, 181.84032188286548, 310.77827388675524, 182.3065971933394, 241.22606280166292, 165.9367826867571],
+          "meanNs": 219.27275360902203,
+          "meanBytes": 568.0,
+          "operations": [535821, 723493, 616576, 733327, 749708, 704016],
+          "allocatedTotals": [304346328, 410944024, 350215168, 416529736, 425834144, 399881088]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped",
+            "Project": "foundatio"
+          },
+          "meansNs": [716.5837601904625, 869.7569472398894, 625.9483363072355, 547.7003890064185, 570.5788230071114, 571.4518291899532],
+          "meanNs": 650.3366808235118,
+          "meanBytes": 856.0,
+          "operations": [221776, 198736, 206799, 222338, 167093, 249072],
+          "allocatedTotals": [189840256, 170118016, 177019944, 190321328, 143031608, 213205632]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [173.69673580696715, 100.72327006857556, 102.3981729487727, 104.47273208199648, 98.91409452929118, 102.79627980709212],
+          "meanNs": 113.8335475404492,
+          "meanBytes": 344.0,
+          "operations": [1214246, 1269111, 1159245, 1281616, 1259264, 1264576],
+          "allocatedTotals": [417700624, 436574184, 398780280, 440875904, 433186816, 435014144]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [704.9934478512109, 293.737700245607, 402.61648380961884, 354.3365075248099, 283.8110870029567, 450.02399561223086],
+          "meanNs": 414.91987034107234,
+          "meanBytes": 1352.0,
+          "operations": [46064, 421664, 47371, 294420, 444755, 328848],
+          "allocatedTotals": [62278528, 570089728, 64045592, 398055840, 601308760, 444602496]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [850.9119439424816, 403.18296631062054, 252.80817018762107, 230.7995211567904, 267.26437572703185, 238.4089393253869],
+          "meanNs": 373.895986108322,
+          "meanBytes": 872.0,
+          "operations": [104036, 36027, 315079, 585021, 448039, 512768],
+          "allocatedTotals": [90719392, 31415544, 274748888, 510138312, 390690008, 447133696]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [741.3378161758793, 678.0989622010991, 951.5741404360715, 1187.7307211617915, 793.8723639840958, 561.3578807888293],
+          "meanNs": 818.9953141246278,
+          "meanBytes": 1712.0,
+          "operations": [195601, 215456, 136736, 129088, 165575, 213232],
+          "allocatedTotals": [334868912, 368860672, 234092032, 220998656, 283464400, 365053184]
+        },
+        {
+          "ComparisonKey": ["Notification16", "Dispatch", null, null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorNotification16",
+            "Method": "Dispatch"
+          },
+          "meansNs": [206.27906034362988, 220.48870630619277, 235.96399604092213, 174.7668549839755, 200.68122489138588, 259.45803663326825],
+          "meanNs": 216.2729798665624,
+          "meanBytes": 0.0,
+          "operations": [628160, 634720, 685008, 683952, 427891, 507808],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Notification16", "Dispatch", null, null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalNotification16",
+            "Method": "Dispatch"
+          },
+          "meansNs": [2864.764542697636, 1267.862896996182, 1216.2754290473333, 1425.013030888031, 1121.0280874785592, 1152.8853058344573],
+          "meanNs": 1507.9715488236998,
+          "meanBytes": 4392.0,
+          "operations": [21104, 65904, 92128, 103600, 104304, 106768],
+          "allocatedTotals": [92688768, 289450368, 404626176, 455011200, 458103168, 468925056]
+        },
+        {
+          "ComparisonKey": ["Notification16", "Dispatch", null, null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorNotification16",
+            "Method": "Dispatch"
+          },
+          "meansNs": [315.0739636013128, 335.5788973906767, 395.55046871593635, 348.4432957475687, 463.9700349079539, 252.87777199149414],
+          "meanNs": 351.91573872582376,
+          "meanBytes": 0.0,
+          "operations": [369334, 430367, 58380, 419219, 434094, 476222],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Notification16", "Dispatch", null, null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRNotification16",
+            "Method": "Dispatch"
+          },
+          "meansNs": [275.2913767819385, 242.05371728644437, 377.99107055308974, 403.17618166212736, 248.48895267515203, 207.86652044851823],
+          "meanNs": 292.4779699012117,
+          "meanBytes": 0.0,
+          "operations": [469152, 483184, 347675, 511088, 516656, 627456],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Notification16", "Dispatch", null, null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioNotification16",
+            "Method": "Dispatch",
+            "Project": "foundatio"
+          },
+          "meansNs": [1596.3640657910503, 1247.531902971921, 1110.8440821380661, 1538.8872515472876, 981.3468033466252, 896.3786432472286],
+          "meanNs": 1228.5587915070298,
+          "meanBytes": 0.0,
+          "operations": [131253, 97996, 8810, 127393, 134692, 139330],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false
+          },
+          "meansNs": [64572.199827238706, 38502.79666979362, 34884.13166474875, 39283.599819331524, 32095.62583001328, 30389.534295115158],
+          "meanNs": 39954.64801770684,
+          "meanBytes": 0.0,
+          "operations": [3473, 4264, 3476, 3690, 4016, 3951],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false
+          },
+          "meansNs": [252167.1066252588, 456642.3142467621, 273678.17616240995, 255793.92822025565, 236842.57206208425, 264060.42150383996],
+          "meanNs": 289864.0864701018,
+          "meanBytes": 3496.0,
+          "operations": [322, 489, 509, 339, 492, 509],
+          "allocatedTotals": [1125712, 1709544, 1779464, 1185144, 1720032, 1779464]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false
+          },
+          "meansNs": [147638.58646343675, 141481.44499178982, 166816.6429475016, 137789.898989899, 115298.38634237605, 119370.12012012012],
+          "meanNs": 138065.84664252054,
+          "meanBytes": 1640.0,
+          "operations": [1002, 609, 1054, 1152, 1069, 555],
+          "allocatedTotals": [1643280, 998760, 1728560, 1889280, 1753160, 910200]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false
+          },
+          "meansNs": [131065.15044663846, 140619.31567328918, 123685.15224358975, 144497.95171339563, 134882.9831932773, 167630.67010309277],
+          "meanNs": 140396.87056221385,
+          "meanBytes": 1104.0,
+          "operations": [709, 906, 1040, 1070, 1071, 582],
+          "allocatedTotals": [782736, 1000224, 1148160, 1181280, 1182384, 642528]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false
+          },
+          "meansNs": [173495.7146768894, 123695.24330900244, 123422.30843840931, 210983.35784101722, 152748.21880474986, 127338.42099929057],
+          "meanNs": 151947.21067822646,
+          "meanBytes": 1104.0,
+          "operations": [664, 822, 1031, 1051, 934, 897],
+          "allocatedTotals": [733056, 907488, 1138224, 1160304, 1031136, 990288]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false,
+            "Project": "foundatio"
+          },
+          "meansNs": [163858.1690140845, 140491.33991537377, 148695.70174553528, 205540.67205800337, 135862.64822134387, 118882.73431994361],
+          "meanNs": 152221.87754571406,
+          "meanBytes": 1768.0,
+          "operations": [355, 709, 901, 652, 759, 1032],
+          "allocatedTotals": [627640, 1253512, 1592968, 1152736, 1341912, 1824576]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true
+          },
+          "meansNs": [4371607.222222222, 2064151.1904761905, 1029586.626506024, 4550296.363636363, 992937.7976190476, 1027885.1351351351],
+          "meanNs": 2339410.7225991637,
+          "meanBytes": 4456.0,
+          "operations": [45, 21, 83, 20, 84, 111],
+          "allocatedTotals": [200520, 93576, 369848, 89120, 374304, 494616]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true
+          },
+          "meansNs": [750062.5, 628614.6437346437, 494441.77583697235, 1477668.6781609196, 473055.02709211316, 657379.3785310735],
+          "meanNs": 746870.3338926203,
+          "meanBytes": 2120.0,
+          "operations": [64, 185, 229, 116, 151, 118],
+          "allocatedTotals": [135680, 392200, 485480, 245920, 320120, 250160]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true
+          },
+          "meansNs": [662068.047337278, 1917302.2727272727, 551277.1943573668, 606182.8395061728, 518813.42812006315, 766230.1020408162],
+          "meanNs": 836978.9806814949,
+          "meanBytes": 1584.0,
+          "operations": [169, 4, 116, 162, 211, 49],
+          "allocatedTotals": [267696, 6336, 183744, 256608, 334224, 77616]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true
+          },
+          "meansNs": [1160447.2382048331, 673066.25, 1045894.5945945946, 512477.7231777232, 599821.3218390804, 797722.397891963],
+          "meanNs": 798238.254284699,
+          "meanBytes": 1587.0625,
+          "operations": [158, 64, 37, 111, 145, 69],
+          "allocatedTotals": [250272, 102552, 58608, 175824, 229680, 109296]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true,
+            "Project": "foundatio"
+          },
+          "meansNs": [914349.861111111, 2378935.114942529, 810575.7575757576, 906530.4938271604, 621390.318627451, 826111.0759493671],
+          "meanNs": 1076315.4370055627,
+          "meanBytes": 2356.0,
+          "operations": [60, 145, 99, 135, 68, 79],
+          "allocatedTotals": [143040, 337560, 230472, 314280, 162112, 188336]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true
+          },
+          "meansNs": [456633.24675324676, 397601.1549925484, 479745.53394204046, 380058.5251658213, 294756.6573556797, 251021.61366313312],
+          "meanNs": 376636.1219787449,
+          "meanBytes": 0.0,
+          "operations": [70, 244, 229, 233, 179, 283],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false
+          },
+          "meansNs": [887.7275199852669, 1044.20973438263, 638.1589591433054, 499.18898138068624, 496.06286123190404, 478.7659538652992],
+          "meanNs": 674.0190016648486,
+          "meanBytes": 1640.0,
+          "operations": [213248, 176118, 244350, 247109, 181670, 166339],
+          "allocatedTotals": [349726720, 288833520, 400734000, 405258760, 297938800, 272795960]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false
+          },
+          "meansNs": [671.0485612225973, 989.0914941763884, 514.3333725538031, 549.8731318689696, 389.0084462338105, 361.3844834183764],
+          "meanNs": 579.1232482456576,
+          "meanBytes": 1104.0,
+          "operations": [313211, 282528, 168434, 284219, 312960, 319535],
+          "allocatedTotals": [345784944, 311910912, 185951136, 313777776, 345507840, 352766640]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false
+          },
+          "meansNs": [376.3977858194722, 754.1506068452001, 383.915198718882, 396.63319836851355, 359.5160129970129, 354.8485933572954],
+          "meanNs": 437.57689935106265,
+          "meanBytes": 1104.0,
+          "operations": [336755, 289283, 343450, 268712, 322946, 370030],
+          "allocatedTotals": [371777520, 319368432, 379168800, 296658048, 356532384, 408513120]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false,
+            "Project": "foundatio"
+          },
+          "meansNs": [849.9199647620029, 874.9847620232301, 717.6448999539479, 1031.7328036145516, 770.4825557979842, 758.6583893116623],
+          "meanNs": 833.9038959105632,
+          "meanBytes": 1768.0,
+          "operations": [106703, 128626, 177335, 58350, 144914, 170304],
+          "allocatedTotals": [188650904, 227410768, 313528280, 103162800, 256207952, 301097472]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false
+          },
+          "meansNs": [190.67510506933607, 286.1651097515514, 127.91967662531071, 170.93854282825967, 119.21977757426217, 114.57405251643813],
+          "meanNs": 168.24871072752637,
+          "meanBytes": 0.0,
+          "operations": [963808, 547236, 995584, 872300, 1018064, 1090960],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false
+          },
+          "meansNs": [1840.1177846014295, 1279.4496517223336, 933.1137087184994, 1186.53809641345, 1328.9557629787444, 941.2284292049503],
+          "meanNs": 1251.5672389399012,
+          "meanBytes": 3496.0,
+          "operations": [108772, 120228, 104284, 105338, 114527, 130713],
+          "allocatedTotals": [380266912, 420317088, 364576864, 368261648, 400386392, 456972648]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true
+          },
+          "meansNs": [3021.0217049032835, 3191.882432891607, 9053.052006185399, 11378.381938766239, 5607.108902287828, 4568.742645456527],
+          "meanNs": 6136.69827174848,
+          "meanBytes": 1582.8249308554223,
+          "operations": [11856, 23544, 4468, 3669, 42895, 9178],
+          "allocatedTotals": [18777344, 37284848, 7072432, 5806176, 67897872, 14512736]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true
+          },
+          "meansNs": [3262.4741905475007, 2257.982975075786, 5121.756021756022, 16188.804415746721, 2635.8066364406354, 2187.8798487606778],
+          "meanNs": 5275.784014721224,
+          "meanBytes": 1583.2235281016658,
+          "operations": [29382, 29059, 8541, 4801, 20071, 28564],
+          "allocatedTotals": [46503104, 46020896, 13522064, 7604784, 31763904, 45221296]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true,
+            "Project": "foundatio"
+          },
+          "meansNs": [6218.830886351278, 5404.4692690400625, 11540.789628583201, 4207.198443579767, 3627.181368878239, 4018.0468959186014],
+          "meanNs": 5836.086082058525,
+          "meanBytes": 2325.4124293863656,
+          "operations": [3065, 21598, 11326, 2570, 18210, 26143],
+          "allocatedTotals": [7128760, 50204448, 26353408, 5975792, 42342592, 60778920]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true
+          },
+          "meansNs": [1232.266322469614, 1447.5995606575964, 3126.9323107702567, 5292.681470508208, 1466.0145995526505, 1147.7285172088048],
+          "meanNs": 2285.5371301945215,
+          "meanBytes": 0.001003067820483325,
+          "operations": [46485, 43904, 14995, 12028, 57673, 79746],
+          "allocatedTotals": [32, 32, 32, 0, 96, 64]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true
+          },
+          "meansNs": [8172.095808383234, 7117.947255880256, 5415.2147693099405, 13457.891163951268, 10034.299229152068, 3790.7101163931347],
+          "meanNs": 7998.026390511651,
+          "meanBytes": 4448.180485050455,
+          "operations": [835, 1403, 5653, 4542, 2854, 13067],
+          "allocatedTotals": [3716360, 6245608, 25170728, 20208272, 12658064, 58144344]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true
+          },
+          "meansNs": [4307.936507936508, 6334.9011885019345, 6121.969327810715, 16182.732573548901, 5636.499554650719, 2773.8286511219158],
+          "meanNs": 6892.9779672617815,
+          "meanBytes": 2118.4140068613924,
+          "operations": [1743, 14472, 12313, 8232, 7859, 19034],
+          "allocatedTotals": [3691560, 30638800, 26097320, 17437872, 16651880, 40329520]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [8.770220128015252, 6.607696561786648, 10.228428688187106, 9.634341162849163, 5.345266616098019, 5.382359714076614],
+          "meanNs": 7.661385478502133,
+          "meanBytes": 0.0,
+          "operations": [15913104, 16997200, 14364607, 10967728, 19173936, 19167296],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [217.74614528724058, 236.03935952154754, 137.1761299493993, 196.97691299973866, 199.77305674616477, 136.58250648082824],
+          "meanNs": 187.38235183081986,
+          "meanBytes": 288.0,
+          "operations": [358192, 211571, 836208, 585481, 668192, 975184],
+          "allocatedTotals": [103159296, 60932448, 240827904, 168618528, 192439296, 280852992]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [2.018090539980639, 11.899603922106863, 2.9619751569022195, 4.11903953430371, 1.8376133521330413, 1.8387484419468565],
+          "meanNs": 4.112511824562222,
+          "meanBytes": 0.0,
+          "operations": [26635056, 16087408, 34434880, 35365632, 41163760, 40620624],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [132.64199882180012, 136.33679787704554, 129.63202671911264, 229.35936595971648, 106.14718276382098, 125.3316921822263],
+          "meanNs": 143.24151072062034,
+          "meanBytes": 552.0,
+          "operations": [932496, 72352, 1170752, 884928, 1138752, 990768],
+          "allocatedTotals": [514737792, 39938304, 646255104, 488480256, 628591104, 546903936]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [165.00519050596805, 267.4182957714416, 148.3726964637376, 229.66680076721772, 127.470089574928, 123.06331063955236],
+          "meanNs": 176.83273062047422,
+          "meanBytes": 320.0,
+          "operations": [486144, 468560, 942464, 984336, 1133840, 1263088],
+          "allocatedTotals": [155566080, 149939200, 301588480, 314987520, 362828800, 404188160]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [45.0115276841982, 57.169851416902, 55.02065887093956, 59.34362015934341, 37.36994026455652, 38.49461251447424],
+          "meanNs": 48.73503515173565,
+          "meanBytes": 0.0,
+          "operations": [2778384, 2262144, 2747488, 2115975, 3753520, 3237936],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "HFoundatioBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [1510.9356689453125, 1265.770975748698, 1917.6513671875, 1195.59814453125, 1096.674092610677, 1056.4258922230113],
+          "meanNs": 1340.509356874408,
+          "meanBytes": 1128.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [18481152, 18481152, 18481152, 18481152, 18481152, 18481152]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "HZendiatorBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [1442.987060546875, 823.121337890625, 1147.3704020182292, 1618.9536354758523, 974.6658325195312, 883.5149129231771],
+          "meanNs": 1148.4355302290483,
+          "meanBytes": 792.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [12976128, 12976128, 12976128, 12976128, 12976128, 12976128]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "HMediatRHistoricalBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [1915.7958984375, 1674.6832275390625, 2018.5358220880682, 4352.681662819602, 2128.912353515625, 3072.52197265625],
+          "meanNs": 2527.1884895093513,
+          "meanBytes": 1616.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [26476544, 26476544, 26476544, 26476544, 26476544, 26476544]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "HMediatorBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [1463.052645596591, 904.9704811789773, 1230.1435990767045, 2232.709757486979, 957.9523259943181, 1081.1065673828125],
+          "meanNs": 1311.655896119397,
+          "meanBytes": 1136.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [18612224, 18612224, 18612224, 18612224, 18612224, 18612224]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "HDispatchRBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [1412.6942952473958, 957.6937588778409, 2270.42236328125, 1334.0809215198863, 1099.4573974609375, 1029.815673828125],
+          "meanNs": 1350.6940683692392,
+          "meanBytes": 920.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [15073280, 15073280, 15073280, 15073280, 15073280, 15073280]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "HImmediateBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [893.3970133463541, 924.6393839518229, 2514.8598410866475, 1076.952616373698, 1280.881014737216, 951.4607747395834],
+          "meanNs": 1273.698440705887,
+          "meanBytes": 864.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [14155776, 14155776, 14155776, 14155776, 14155776, 14155776]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "HZendiatorBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [56.370525063610756, 29.147704949780888, 47.32336140235822, 37.225653526464505, 26.79045736717767, 26.119640981320067],
+          "meanNs": 37.16289054845202,
+          "meanBytes": 0.0,
+          "operations": [2089984, 4798704, 3224864, 2621776, 4153920, 4554192],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "HMediatRHistoricalBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [348.56483663697935, 309.24304495675693, 256.9982727683085, 265.5842776203966, 188.87503635319646, 233.54764102400884],
+          "meanNs": 267.13551822660776,
+          "meanBytes": 768.0,
+          "operations": [483708, 597552, 73107, 84720, 585168, 502704],
+          "allocatedTotals": [371487744, 458919936, 56146176, 65064960, 449409024, 386076672]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "HMediatorBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [162.23139448887915, 143.8005495422058, 189.73874755070025, 365.0719898222252, 140.08707891208854, 159.4369586666417],
+          "meanNs": 193.3944531637901,
+          "meanBytes": 320.0,
+          "operations": [584128, 775312, 685168, 713712, 934880, 854064],
+          "allocatedTotals": [186920960, 248099840, 219253760, 228387840, 299161600, 273300480]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "HDispatchRBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [92.10221613858947, 85.62200794812377, 87.31853089392119, 79.02200449026745, 66.77674756021062, 81.29165418887204],
+          "meanNs": 82.02219353666409,
+          "meanBytes": 0.0,
+          "operations": [1735008, 988661, 1518816, 1468064, 1630096, 1308992],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "HImmediateBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [53.57359972555762, 54.33463396699606, 51.368541197583895, 51.68884691478181, 55.18547230653885, 55.3560213843467],
+          "meanNs": 53.584519249300826,
+          "meanBytes": 0.0,
+          "operations": [2242608, 2313744, 1925744, 1923408, 2198064, 2285376],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "HFoundatioBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [233.33299347471453, 270.0307826652935, 541.4546349627277, 282.487220596445, 260.8436828615582, 239.00705552491266],
+          "meanNs": 304.52606168094195,
+          "meanBytes": 360.0,
+          "operations": [539440, 560085, 473632, 503349, 424496, 493136],
+          "allocatedTotals": [194198400, 201630600, 170507520, 181205640, 152818560, 177528960]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "HMediatRHistoricalBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [11310.687810724432, 8870.500691731771, 11882.62051669034, 12504.755748401989, 11162.351296164772, 8799.106852213541],
+          "meanNs": 10755.003819321142,
+          "meanBytes": 3712.10302734375,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [60819088, 60819088, 60819088, 60819136, 60819088, 60819088]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "HMediatorBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [7904.890441894531, 10527.916370738636, 10828.59619140625, 10053.525057705965, 10214.471990411932, 7950.764973958333],
+          "meanNs": 9580.027504352607,
+          "meanBytes": 3544.2010904947915,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [58070952, 58066968, 58066968, 58066968, 58066552, 58070736]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "HDispatchRBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [9864.300537109375, 13717.607116699219, 11199.196555397728, 14804.823303222656, 10679.583740234375, 7801.503499348958],
+          "meanNs": 11344.50245866872,
+          "meanBytes": 3328.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [54525952, 54525952, 54525952, 54525952, 54525952, 54525952]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "HImmediateBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [10573.373413085938, 11683.335571289062, 13288.926188151041, 15074.741821289062, 15189.434305826822, 14107.526189630682],
+          "meanNs": 13319.556248212102,
+          "meanBytes": 4168.160481770833,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [68290144, 68290280, 68293152, 68290144, 68290144, 68292984]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "HFoundatioBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [16386.264870383522, 14686.607666015625, 14204.297485351562, 16076.981811523438, 16180.157979329428, 11900.677490234375],
+          "meanNs": 14905.83121713966,
+          "meanBytes": 5208.251383463542,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [85329648, 85334168, 85331504, 85329648, 85332160, 85334816]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "HZendiatorBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [7315.696716308594, 13916.750821200285, 9046.56649502841, 7561.737615411932, 7509.184265136719, 8692.010498046875],
+          "meanNs": 9006.991068522135,
+          "meanBytes": 2032.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [33292288, 33292288, 33292288, 33292288, 33292288, 33292288]
+        }
+      ],
+      "fastest": 14,
+      "minimum": 14,
+      "tiedOnAllocation": 7,
+      "misses": []
+    },
+    {
+      "revision": "86c55e8dc7d9ddcaef49ec39bc00052926951d1f",
+      "sdk": "11.0.100",
+      "runtime": ".NET 10.0.16",
+      "sourceDigest": "2A47F512EAB1C7E6BB7EFF6F4ED782EFB76D2E3FC60D55D22100AFF73945C5E8",
+      "matrixSha256": {
+        "custom": "A7FA58B6935F61799E3F328CDEEC12C1D00FA0388FC0F048BD7C5F003D6C3111"
+      },
+      "profile": "Release; affinity 0xf; 10 warmup; 12 measurement; 125 ms requested iteration; one precompiled host per suite",
+      "processorAffinity": 15,
+      "sessionId": "e79396a7f5334d208627afa954c0e360",
+      "builds": {
+        "usecase": {
+          "runtimeSha256": "8D7EAC8A2A5CE014EFCC5088E635C1CB41117A2C8DC1D0B3C59EC430B9CCEE1F",
+          "benchmarkSha256": "AC0483F98B6AB3F18889D4F3F5F1EF6CB670692FC277056932DB54821E192800",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "hooks": {
+          "runtimeSha256": "8D7EAC8A2A5CE014EFCC5088E635C1CB41117A2C8DC1D0B3C59EC430B9CCEE1F",
+          "benchmarkSha256": "DED7BF1581DF6C389F532A05B5BF8E8726D3BAC97DF60998BB58305F4F5BA09E",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "short": {
+          "runtimeSha256": "8D7EAC8A2A5CE014EFCC5088E635C1CB41117A2C8DC1D0B3C59EC430B9CCEE1F",
+          "benchmarkSha256": "C02BD13AE2EAC90B455F09F06F870D4C9C5C7C291AE35FF4E2C1CFE592AE1CFF",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "foundatio": {
+          "runtimeSha256": "8D7EAC8A2A5CE014EFCC5088E635C1CB41117A2C8DC1D0B3C59EC430B9CCEE1F",
+          "benchmarkSha256": "6DD2F6078475F3BF70BBEB2E340C43E64BBA7E0F90FF24B4D9A038F509A8A511",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        }
+      },
+      "diSha256": "2D0E268BF76B4CE36A55EBB2767354DB956C6660DE65D6CCCFC35C957FB12CFC",
+      "gateSha256": {
+        "custom:usecase": "B431A0FF26E0F1E146EBED019578A7688CC63E8001F356E6F5DFB4C1053FA8C5",
+        "custom:hooks": "C0F7F6216F5F3C3036450C8AFFDA9EDDCFBFB5EEE141BB885AA964C3E801415E",
+        "custom:short": "B9A9F2E4D2BEAC8BFC9B88ACAEA8DF62222C4333E73C621712BC228888BFCFF6",
+        "custom:foundatio": "DCEFB161AC7AE2F5B97A82360881F3A3E149F98EA9C4C07D417F731636F928D2"
+      },
+      "pairedSha256": "52BED9ADF11B139ED859673403C708B3A90EF4FFA0349E9EBDC70915991B9BE1",
+      "sessionSha256": "87AFCF8E626C782100D2F5781D552949229A6D3B720BDFC214CBB9C9AC6408BF",
+      "planSha256": "CD9C3C08E09BB87EF4DBB7F98B0839CD0D04B02F5E7071AF1B30F50092EE077C",
+      "observations": 498,
+      "iterations": {
+        "Warmup": 4980,
+        "Actual": 5976,
+        "Result": 5682
+      },
+      "gatePassCounts": {
+        "hooks": 18,
+        "usecase": 389,
+        "short": 6,
+        "foundatio": 18
+      },
+      "packages": {
+        "BenchmarkDotNet": "0.15.8",
+        "DispatchR.Mediator": "2.3.1",
+        "DispatchR.Mediator.Abstractions": "2.3.1",
+        "Foundatio.Mediator": "1.3.3",
+        "Immediate.Handlers": "4.4.0",
+        "Mediator.Abstractions": "3.0.2",
+        "Mediator.SourceGenerator": "3.0.2",
+        "MediatR": "15.0.0",
+        "Microsoft.Extensions.DependencyInjection": "10.0.12",
+        "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15",
+        "Microsoft.Extensions.Logging.Abstractions": "10.0.9",
+        "Foundatio.Mediator.Abstractions": "1.3.3"
+      },
+      "measuredHosts": {
+        "hooks": {
+          "program": "HPeerComparison-Paired-1.dll",
+          "hostSha256": "CCD54B914BD14B90233A51ECF9100C6BC0560AF042CFEA257AF55F09EFBCFC15",
+          "runtimeSha256": "1B3876E0AC27C567E5BD022F8CDB2B5FF75FB7E5CE103E7AC561E72611D568FA",
+          "benchmarkSha256": "890884D402AA6F394F72C36133B60B4E53AB4976ABCFBC73EDA16876561410D4",
+          "abstractionsSha256": "8252BD4AB70DFE1344CE850EDD2F90379F121A18F0854808897299D762BCCD80",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "usecase": {
+          "program": "Zendiator.UseCaseBenchmarks-Paired-1.dll",
+          "hostSha256": "2883664D4141CC8A4B28AD95F8A9A22020F3A7286D68C16F9786967FF5EF752A",
+          "runtimeSha256": "1B3876E0AC27C567E5BD022F8CDB2B5FF75FB7E5CE103E7AC561E72611D568FA",
+          "benchmarkSha256": "049ACC4837D8EE16423AE04A9C1EDCAF0D6400429041BE2961B797D9C7B8E84B",
+          "abstractionsSha256": "8252BD4AB70DFE1344CE850EDD2F90379F121A18F0854808897299D762BCCD80",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "short": {
+          "program": "ShortCircuitComparison-Paired-1.dll",
+          "hostSha256": "9A1A774A9A2F16D1BD597F2446AA8494FFFEEEE32694EB1525966B85FBB4C3AE",
+          "runtimeSha256": "1B3876E0AC27C567E5BD022F8CDB2B5FF75FB7E5CE103E7AC561E72611D568FA",
+          "benchmarkSha256": "730A4C89933A3D1A87DE066F667806465CFD2A20F5D109A4505ECE188DCE5491",
+          "abstractionsSha256": "8252BD4AB70DFE1344CE850EDD2F90379F121A18F0854808897299D762BCCD80",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        },
+        "foundatio": {
+          "program": "FoundatioReleaseComparison-Paired-1.dll",
+          "hostSha256": "0B968E981C4C0C4F0E6E063B0F493066EF3CE961C76E4D8EF35BBAD5161D0599",
+          "runtimeSha256": "1B3876E0AC27C567E5BD022F8CDB2B5FF75FB7E5CE103E7AC561E72611D568FA",
+          "benchmarkSha256": "7373F69BD9D83971866D2B5F684639E6FD97135607B1590F1A44A9B5E772EAF1",
+          "abstractionsSha256": "8252BD4AB70DFE1344CE850EDD2F90379F121A18F0854808897299D762BCCD80",
+          "generatorSha256": "6E662A05D6D59ABA071F33C0031A368776A1AD02BD2D0AE8DCB7DDE155C7152E"
+        }
+      },
+      "hookValidationSha256": "F079C5A87C084881B912C1CC816A63683BCA286CA73758DADD844A0E254EF9A0",
+      "hookTimingSha256": "54F4C70129676E824EDF195EF9947BA2E082975A933AFCCED6F12DBCF6039CC1",
+      "activations": [
+        {
+          "peer": "Zendiator",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Zendiator",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Zendiator",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 1,
+          "disposeCounts": {
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "MediatRHistorical",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 3,
+          "disposeCounts": {
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Mediator",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook1": 2,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 2,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "DispatchR",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Hook1": 2,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Immediate",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 4,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Hook1": 1,
+            "Hook2": 1,
+            "Hook3": 1,
+            "Handler": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "FirstSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 4,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "WarmSend",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 0,
+          "disposeCounts": {
+            "Handler": 1,
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        },
+        {
+          "peer": "Foundatio",
+          "endpoint": "ColdOuterFailure",
+          "createdByEntryResolution": 0,
+          "createdByOperation": 3,
+          "disposeCounts": {
+            "Hook3": 1,
+            "Hook2": 1,
+            "Hook1": 1
+          }
+        }
+      ],
+      "results": [
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [1.6266819692488406, 7.2189585353718035, 1.3048592853175338, 1.5461441503816111, 1.4929637062810082, 1.7335332115449944],
+          "meanNs": 2.4871901430242986,
+          "meanBytes": 0.0,
+          "operations": [57499664, 13491280, 54010000, 45225104, 47669776, 45026752],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [44.35462423632716, 42.92385486517367, 45.50866269470135, 52.05113781332207, 50.7161154852291, 51.50688689162942],
+          "meanNs": 47.84354699773046,
+          "meanBytes": 200.0,
+          "operations": [2838912, 2879952, 2771424, 2424768, 2505648, 2262656],
+          "allocatedTotals": [567782400, 575990400, 554284800, 484953600, 501129600, 452531200]
+        },
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [44.44474585760714, 44.54628173589988, 43.542518503761976, 51.067084627180385, 52.41457359487104, 68.79155149918024],
+          "meanNs": 50.80112596975011,
+          "meanBytes": 64.0,
+          "operations": [2902992, 2745328, 2831136, 2646676, 2389152, 1863952],
+          "allocatedTotals": [185791488, 175700992, 181192704, 169387264, 152905728, 119292928]
+        },
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [32.07601537688264, 30.57340120617027, 31.72839296554466, 35.2136507139757, 34.99183477119396, 39.474704058624575],
+          "meanNs": 34.009666515398635,
+          "meanBytes": 0.0,
+          "operations": [3924096, 3752704, 3812176, 3532384, 3451424, 2951936],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [11.63215847198792, 8.720118404715338, 8.97711156721413, 10.656415928829366, 12.216603100521516, 12.844200362842232],
+          "meanNs": 10.841101306018416,
+          "meanBytes": 0.0,
+          "operations": [11343296, 12863984, 11484912, 10320416, 10267520, 10344992],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "Typed", "Scoped", null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioSend0",
+            "Method": "Typed",
+            "Lifetime": "Scoped",
+            "Project": "foundatio"
+          },
+          "meansNs": [32.38959728239465, 35.74754440512155, 31.969697605183125, 37.4412626253168, 35.24462542639887, 40.58903864138938],
+          "meanNs": 35.56362766430073,
+          "meanBytes": 0.0,
+          "operations": [3249920, 3675552, 3814784, 2990288, 2986960, 3050960],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [168.66400717392938, 145.99920522641824, 152.3974323295055, 172.64709216171983, 172.89262704782735, 204.84370379908623],
+          "meanNs": 169.57401128974774,
+          "meanBytes": 1016.0,
+          "operations": [780976, 831264, 819264, 723424, 704960, 609984],
+          "allocatedTotals": [793471616, 844564224, 832372224, 734998784, 716239360, 619743744]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [132.45841665926238, 93.66808562696791, 101.10759967686886, 109.30744941757958, 111.78372927839229, 127.01151533300907],
+          "meanNs": 112.55613266534668,
+          "meanBytes": 544.0,
+          "operations": [1221654, 1296959, 1290704, 1068917, 1219319, 995108],
+          "allocatedTotals": [664579776, 705545696, 702142976, 581490848, 663309536, 541338752]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [43.12021435088408, 39.08932865113698, 43.19848192989591, 45.34297721406179, 44.54480885217845, 53.704704039344925],
+          "meanNs": 44.833419172917026,
+          "meanBytes": 0.0,
+          "operations": [2770784, 3114208, 2911328, 2758320, 2894704, 2136320],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [20.862769394594398, 19.164005583810596, 19.631701223103313, 20.854545649720006, 22.25001017327868, 33.59186500116036],
+          "meanNs": 22.725816170944558,
+          "meanBytes": 0.0,
+          "operations": [5285184, 5825152, 6572016, 5806768, 5406320, 3158912],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped",
+            "Project": "foundatio"
+          },
+          "meansNs": [177.16759806181975, 176.6639123226727, 229.6631734075651, 183.32485156798478, 196.79531810867684, 274.4304054502055],
+          "meanNs": 206.34087648648745,
+          "meanBytes": 0.0,
+          "operations": [728656, 693120, 488560, 675424, 689408, 482624],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "Typed", "Scoped", null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorSend5",
+            "Method": "Typed",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [4.39367466301331, 5.403015815145343, 5.336219948967044, 5.09691095532596, 5.1066241748118815, 7.318407414477492],
+          "meanNs": 5.4424754952901715,
+          "meanBytes": 0.0,
+          "operations": [20741472, 22315824, 19777024, 19336032, 20750016, 16428112],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [94.12359761703424, 80.22828693926498, 92.75600249273948, 90.68618577456112, 85.3270362228841, 102.07551109135885],
+          "meanNs": 90.86610335630712,
+          "meanBytes": 64.0,
+          "operations": [1401335, 1507664, 1359439, 1374535, 1397168, 1242257],
+          "allocatedTotals": [89685440, 96490496, 87004096, 87970240, 89418752, 79504448]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [61.97284735976255, 62.138205566612235, 59.69106994654234, 64.62395042558086, 69.07596654147626, 76.14094672989032],
+          "meanNs": 65.60716442831075,
+          "meanBytes": 0.0,
+          "operations": [1987296, 2051504, 1966416, 1970640, 1827616, 1797218],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [45.21689147469093, 41.501297115714046, 43.062208858963594, 46.709878038985785, 48.64167321123886, 60.42888063644742],
+          "meanNs": 47.59347155600677,
+          "meanBytes": 0.0,
+          "operations": [2789936, 2755344, 2706592, 2662192, 2554048, 1932896],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped",
+            "Project": "foundatio"
+          },
+          "meansNs": [72.37264080264696, 71.84396183652912, 70.12192615574943, 76.37398632217337, 77.4578746528798, 93.16058888801545],
+          "meanNs": 76.88849644299903,
+          "meanBytes": 0.0,
+          "operations": [1744096, 1763152, 1636624, 1611952, 1688176, 1284817],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [28.20493944768982, 28.998628409430832, 28.492676911347118, 31.843782408899962, 32.273051944902846, 34.814302944670835],
+          "meanNs": 30.771230344490235,
+          "meanBytes": 0.0,
+          "operations": [4289184, 4279040, 4021552, 3911664, 3849104, 2881952],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send0", "ResolveSend", "Scoped", null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalSend0",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [69.55466438263295, 70.80782902620133, 69.46971060426864, 79.07690669407963, 76.4581879319457, 106.34201535481792],
+          "meanNs": 78.61821899899103,
+          "meanBytes": 200.0,
+          "operations": [1641328, 1695792, 1866912, 1544768, 1579744, 123491],
+          "allocatedTotals": [328265600, 339158400, 373382400, 308953600, 315948800, 24698200]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [71.29209901178258, 66.36127431168809, 70.17296636826711, 73.55566451125846, 75.47531820432776, 134.39430154835435],
+          "meanNs": 81.87527065927974,
+          "meanBytes": 0.0,
+          "operations": [1754000, 1896656, 1818672, 1706096, 1701632, 1701936],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [52.73524969199131, 51.41536313208585, 55.076726821092954, 59.32811544705767, 59.43301748709652, 61.60701034746205],
+          "meanNs": 56.59924715446439,
+          "meanBytes": 0.0,
+          "operations": [2276992, 2373872, 2227600, 1905648, 2076960, 2066336],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped",
+            "Project": "foundatio"
+          },
+          "meansNs": [212.515230189015, 216.96191588668037, 217.09492346341423, 237.23221537135564, 214.2681727208365, 240.86466486135419],
+          "meanNs": 223.1561870821093,
+          "meanBytes": 0.0,
+          "operations": [588544, 580896, 594772, 563108, 587584, 484496],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [37.90235762817354, 41.591681946295154, 38.34656977976888, 42.80580976406177, 41.144525062412534, 47.56540644207682],
+          "meanNs": 41.55939177046478,
+          "meanBytes": 0.0,
+          "operations": [3084880, 2953824, 3231184, 2824016, 3121168, 2392272],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [188.40291250965632, 197.6515851429851, 193.16424323732565, 200.2116291603447, 203.2479465801575, 206.6599826300194],
+          "meanNs": 198.2230498767481,
+          "meanBytes": 1016.0,
+          "operations": [691375, 610464, 645504, 672016, 625136, 626368],
+          "allocatedTotals": [702437000, 620231424, 655832064, 682768256, 635138176, 636389888]
+        },
+        {
+          "ComparisonKey": ["Send5", "ResolveSend", "Scoped", null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorSend5",
+            "Method": "ResolveSend",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [132.60385796086632, 146.41655700067793, 171.59439326253207, 167.3259883509222, 142.31140928371053, 150.24801015670803],
+          "meanNs": 151.75003600256952,
+          "meanBytes": 544.0,
+          "operations": [924068, 819154, 963448, 798232, 868848, 859071],
+          "allocatedTotals": [502692992, 445619776, 524115712, 434238208, 472653312, 467334624]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [142.31026805813178, 158.2377102105184, 155.7421277192051, 160.53100780113041, 150.02578333556323, 154.95593236954508],
+          "meanNs": 153.63380491568233,
+          "meanBytes": 568.0,
+          "operations": [888464, 779536, 813519, 787920, 837104, 822864],
+          "allocatedTotals": [504647552, 442776448, 462078792, 447538560, 475475072, 467386752]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped",
+            "Project": "foundatio"
+          },
+          "meansNs": [352.9325974267976, 381.8261050392739, 414.999879098002, 379.4338225669219, 399.6199674781967, 409.29921279709345],
+          "meanNs": 389.6852640677143,
+          "meanBytes": 856.0,
+          "operations": [343456, 345360, 315808, 333360, 332029, 317072],
+          "allocatedTotals": [293998336, 295628160, 270331648, 285356160, 284216824, 271413632]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [81.20449675975767, 82.14231623331983, 85.19557219950485, 93.27684359926452, 89.4064599932919, 96.30483634207434],
+          "meanNs": 87.92175418786884,
+          "meanBytes": 344.0,
+          "operations": [1263280, 1442976, 1150368, 1340096, 1367504, 1243488],
+          "allocatedTotals": [434568320, 496383744, 395726592, 460993024, 470421376, 427759872]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [268.8744777525205, 256.5466334418226, 335.58447703434274, 261.04128569371727, 269.37662165221326, 302.9872807017544],
+          "meanNs": 282.4017960460618,
+          "meanBytes": 1400.0,
+          "operations": [506784, 491600, 378304, 495442, 459408, 456000],
+          "allocatedTotals": [709497600, 688240000, 529625600, 693618800, 643171200, 638400000]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [200.20272496699909, 212.0330879048627, 183.10459791875908, 215.6703723780269, 209.8695104551363, 217.19286505261985],
+          "meanNs": 206.3455264460673,
+          "meanBytes": 920.0,
+          "operations": [639514, 641278, 651613, 630918, 619807, 585774],
+          "allocatedTotals": [588352880, 589975760, 599483960, 580444560, 570222440, 538912080]
+        },
+        {
+          "ComparisonKey": ["Send5", "ScopeK1", "Scoped", null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRSend5",
+            "Method": "ScopeK1",
+            "Lifetime": "Scoped"
+          },
+          "meansNs": [514.6263507399127, 750.651532745007, 764.9202523686077, 779.7436361404579, 852.9201427874615, 587.624071996161],
+          "meanNs": 708.4143311296012,
+          "meanBytes": 1712.0,
+          "operations": [250480, 172240, 172816, 157504, 158048, 206112],
+          "allocatedTotals": [428821760, 294874880, 295860992, 269646848, 270578176, 352863744]
+        },
+        {
+          "ComparisonKey": ["Notification16", "Dispatch", null, null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorNotification16",
+            "Method": "Dispatch"
+          },
+          "meansNs": [151.86420457979477, 167.32643113138542, 173.02505424511105, 171.11581980690505, 174.48464114564104, 182.58920837241928],
+          "meanNs": 170.06755988020942,
+          "meanBytes": 0.0,
+          "operations": [794192, 773552, 738064, 708736, 736752, 631088],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Notification16", "Dispatch", null, null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalNotification16",
+            "Method": "Dispatch"
+          },
+          "meansNs": [1046.8315679868876, 1174.473902720656, 1120.4968541928574, 1179.3494815408858, 1263.007203412932, 1268.1743107718266],
+          "meanNs": 1175.3888867710077,
+          "meanBytes": 4784.0,
+          "operations": [118768, 112112, 114544, 94768, 97824, 97984],
+          "allocatedTotals": [568186112, 536343808, 547978496, 453370112, 467990016, 468755456]
+        },
+        {
+          "ComparisonKey": ["Notification16", "Dispatch", null, null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorNotification16",
+            "Method": "Dispatch"
+          },
+          "meansNs": [219.99558650861846, 226.110476480593, 218.66105640107432, 236.49210774133599, 237.0091646547038, 292.12265182712696],
+          "meanNs": 238.39850726890873,
+          "meanBytes": 0.0,
+          "operations": [597033, 590895, 558500, 534490, 536488, 387074],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Notification16", "Dispatch", null, null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRNotification16",
+            "Method": "Dispatch"
+          },
+          "meansNs": [168.52411074191087, 184.6271864027757, 189.16943177645743, 206.60819659806066, 195.84494656312472, 225.86471495468393],
+          "meanNs": 195.10643117283556,
+          "meanBytes": 0.0,
+          "operations": [734320, 700528, 697216, 594912, 624288, 572464],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Notification16", "Dispatch", null, null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioNotification16",
+            "Method": "Dispatch",
+            "Project": "foundatio"
+          },
+          "meansNs": [767.2684775123267, 890.9261678399497, 840.0523383084577, 970.7111687999186, 888.0149169372625, 969.5003301426892],
+          "meanNs": 887.7455665901007,
+          "meanBytes": 0.0,
+          "operations": [165143, 137790, 150750, 144068, 147654, 123638],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false
+          },
+          "meansNs": [28578.16794163479, 26582.016982875008, 30949.102618243243, 28606.60187185025, 29908.484146251747, 31484.555068902893],
+          "meanNs": 29351.488104959655,
+          "meanBytes": 0.0,
+          "operations": [4706, 4691, 4736, 4630, 4531, 4255],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false
+          },
+          "meansNs": [219611.18881118883, 217238.42915214866, 216125.98580441638, 231094.3103448276, 240843.65011415526, 247818.77777777778],
+          "meanNs": 228788.72366741908,
+          "meanBytes": 3592.0,
+          "operations": [91, 574, 634, 580, 584, 525],
+          "allocatedTotals": [326872, 2061808, 2277328, 2083360, 2097728, 1885800]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false
+          },
+          "meansNs": [99329.74831723735, 108172.14198844634, 109750.86463923672, 113734.79649435532, 124885.6785490932, 123716.62311919992],
+          "meanNs": 113264.97551792813,
+          "meanBytes": 1688.0,
+          "operations": [1139, 1196, 1118, 1122, 1066, 1009],
+          "allocatedTotals": [1922632, 2018848, 1887184, 1893936, 1799408, 1703192]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false
+          },
+          "meansNs": [101280.26041666667, 135699.32283029298, 103153.21969696971, 124298.22877652933, 109804.51388888888, 125498.19708098826],
+          "meanNs": 116622.2904483893,
+          "meanBytes": 1104.0,
+          "operations": [160, 1206, 1200, 1068, 144, 953],
+          "allocatedTotals": [176640, 1331424, 1324800, 1179072, 158976, 1052112]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false
+          },
+          "meansNs": [100791.1875, 105437.61242845462, 106199.36342592594, 118248.70662949195, 126070.62379110251, 195323.28349944632],
+          "meanNs": 125345.12954573688,
+          "meanBytes": 1104.0,
+          "operations": [160, 1223, 144, 1076, 1034, 903],
+          "allocatedTotals": [176640, 1350192, 158976, 1187904, 1141536, 996912]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, false],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": false,
+            "Project": "foundatio"
+          },
+          "meansNs": [116338.84711779449, 146592.73089821445, 120129.02612433862, 138300.54644808744, 148802.38677093518, 150409.89304812835],
+          "meanNs": 136762.23840124975,
+          "meanBytes": 1808.0,
+          "operations": [1064, 1003, 1008, 915, 1023, 714],
+          "allocatedTotals": [1923712, 1813424, 1822464, 1654320, 1849584, 1290912]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true
+          },
+          "meansNs": [944886.5384615385, 937911.5555555555, 990000.6, 876442.5531914894, 867417.5347222221, 1182137.6344086023],
+          "meanNs": 966466.0693899012,
+          "meanBytes": 4552.0,
+          "operations": [52, 75, 50, 47, 48, 31],
+          "allocatedTotals": [236704, 341400, 227600, 213944, 218496, 141112]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true
+          },
+          "meansNs": [567442.8703703705, 539192.5189393939, 635573.7804878049, 555752.8378378379, 587219.5175438597, 550910.8974358974],
+          "meanNs": 572682.0704358607,
+          "meanBytes": 2168.0,
+          "operations": [90, 88, 82, 148, 76, 247],
+          "allocatedTotals": [195120, 190784, 177776, 320864, 164768, 535496]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true
+          },
+          "meansNs": [536134.4758064516, 517175.27777777775, 654852.8925619834, 570569.9040767386, 509321.4049586777, 473759.92509363295],
+          "meanNs": 543635.6467125437,
+          "meanBytes": 1584.0,
+          "operations": [124, 90, 121, 139, 220, 89],
+          "allocatedTotals": [196416, 142560, 191664, 220176, 348480, 140976]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true
+          },
+          "meansNs": [546931.106870229, 584703.311965812, 660685.026737968, 545093.6716791979, 545886.8827160493, 550965.2840059791],
+          "meanNs": 572377.5473292059,
+          "meanBytes": 1584.0,
+          "operations": [131, 78, 102, 133, 162, 223],
+          "allocatedTotals": [207504, 123552, 161568, 210672, 256608, 353232]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true,
+            "Project": "foundatio"
+          },
+          "meansNs": [539893.0672268908, 574432.2222222222, 689331.3432835821, 625865.2402402402, 602599.2424242424, 643549.0618101546],
+          "meanNs": 612611.6962012221,
+          "meanBytes": 2368.0,
+          "operations": [119, 75, 134, 222, 77, 151],
+          "allocatedTotals": [281792, 177600, 317312, 525696, 182336, 357568]
+        },
+        {
+          "ComparisonKey": ["Stream5", "Full", null, 1024, true],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorStream5",
+            "Method": "Full",
+            "Count": 1024,
+            "Asynchronous": true
+          },
+          "meansNs": [160031.89655172414, 169099.31129476582, 224329.35992578848, 170710.84349593497, 194257.19076005963, 174921.38671875],
+          "meanNs": 182224.99812450385,
+          "meanBytes": 0.0,
+          "operations": [261, 242, 196, 820, 244, 256],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false
+          },
+          "meansNs": [442.53442733411003, 446.84921211423807, 535.0319437786652, 463.678980352941, 498.33527742685436, 557.2615462491884],
+          "meanNs": 490.6152312093329,
+          "meanBytes": 1688.0,
+          "operations": [284948, 278086, 255833, 253635, 247759, 272621],
+          "allocatedTotals": [480992224, 469409168, 431846104, 428135880, 418217192, 460184248]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false
+          },
+          "meansNs": [346.8778153153153, 362.4176125876707, 419.0440973320928, 405.2900210037669, 437.9659903261984, 433.1228767757875],
+          "meanNs": 400.78640222347195,
+          "meanBytes": 1104.0,
+          "operations": [372960, 361200, 307984, 309627, 242235, 259040],
+          "allocatedTotals": [411747840, 398764800, 340014336, 341828208, 267427440, 285980160]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false
+          },
+          "meansNs": [322.15233337358126, 323.8110818254779, 435.2602733329226, 363.266669335705, 375.31178100486085, 429.23549121691906],
+          "meanNs": 374.8396050149111,
+          "meanBytes": 1104.0,
+          "operations": [397536, 398720, 323169, 349689, 330467, 303357],
+          "allocatedTotals": [438879744, 440186880, 356778576, 386056656, 364835568, 334906128]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false,
+            "Project": "foundatio"
+          },
+          "meansNs": [682.3502815551694, 728.8311031940838, 1565.5548075026372, 766.1220519138265, 827.6923400534283, 893.0117968891619],
+          "meanNs": 910.5937301847179,
+          "meanBytes": 1808.0,
+          "operations": [188181, 167852, 116599, 167213, 151265, 141591],
+          "allocatedTotals": [340231248, 303476416, 210810992, 302321104, 273487120, 255996528]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false
+          },
+          "meansNs": [108.02890233051912, 117.5444642288748, 144.08866794108997, 127.42189672358394, 137.53674597242758, 150.73921645340093],
+          "meanNs": 130.89331560831604,
+          "meanBytes": 0.0,
+          "operations": [1183283, 1088449, 837503, 975802, 916495, 853708],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, false],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": false
+          },
+          "meansNs": [887.0634453842044, 926.5757983806726, 1099.0689036103322, 1027.2472171428074, 1036.3603594610856, 1198.1992800054782],
+          "meanNs": 1029.08583399743,
+          "meanBytes": 3592.0,
+          "operations": [145137, 135159, 102743, 125084, 120217, 102223],
+          "allocatedTotals": [521332104, 485491128, 369052856, 449301728, 431819464, 367185016]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true
+          },
+          "meansNs": [1757.0961788270843, 1806.6583868074242, 2306.8526072097893, 1805.8877969584553, 2096.7050927040696, 2604.645660726264],
+          "meanNs": 2062.9742872055144,
+          "meanBytes": 1582.502070646012,
+          "operations": [59206, 72465, 18142, 69546, 33224, 55159],
+          "allocatedTotals": [93642816, 114665120, 28715280, 110012176, 52604288, 87318128]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true
+          },
+          "meansNs": [1794.284501531761, 1738.834811361449, 2026.5259771594017, 1737.8642791497434, 1795.392337162146, 2322.1339696952846],
+          "meanNs": 1902.5059793432977,
+          "meanBytes": 1582.7545790152344,
+          "operations": [45155, 59221, 31085, 33731, 53486, 53943],
+          "allocatedTotals": [71422640, 93711056, 49218960, 53393664, 84689440, 85376832]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true,
+            "Project": "foundatio"
+          },
+          "meansNs": [2318.366078775694, 2327.175857882293, 2840.492063337583, 2437.833327889023, 3187.10976163722, 3236.3190888495797],
+          "meanNs": 2724.549363061899,
+          "meanBytes": 2364.5848283650744,
+          "operations": [39293, 31298, 46705, 33396, 41827, 32223],
+          "allocatedTotals": [92865216, 74035584, 110501600, 78936368, 98903760, 76188496]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true
+          },
+          "meansNs": [879.7610898865333, 965.2131774516712, 894.6764506506173, 906.3801733071682, 978.7605352277646, 918.1153986761353],
+          "meanNs": 923.8178041999817,
+          "meanBytes": 0.002610505140593498,
+          "operations": [141179, 114959, 130219, 61845, 130910, 128563],
+          "allocatedTotals": [192, 160, 736, 96, 128, 608]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRHistoricalStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true
+          },
+          "meansNs": [2922.2278847014973, 2962.4792988818376, 4012.1399255005194, 3288.5021879977116, 4874.575808878856, 4171.375946639486],
+          "meanNs": 3705.2168420999847,
+          "meanBytes": 4544.221723832558,
+          "operations": [42634, 16545, 23966, 43114, 10632, 12427],
+          "allocatedTotals": [193684352, 75244600, 109017472, 195841840, 48284144, 56441496]
+        },
+        {
+          "ComparisonKey": ["Stream5", "EarlyBreak", null, 16, true],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorStream5",
+            "Method": "EarlyBreak",
+            "Count": 16,
+            "Asynchronous": true
+          },
+          "meansNs": [1854.9617982504706, 1813.2973158788054, 2123.835812375965, 2031.7114966594208, 1929.1516555630687, 2790.9459874961567],
+          "meanNs": 2090.6506777039813,
+          "meanBytes": 2164.6824875458424,
+          "operations": [57470, 55007, 50221, 54536, 24603, 4435],
+          "allocatedTotals": [124418672, 119023896, 108834280, 118056192, 53290024, 9586360]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "ImmediateShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [5.3349216477707015, 5.422384936844352, 7.696659138238089, 6.2507937236004025, 7.021536948717155, 7.087694879430597],
+          "meanNs": 6.468998545766883,
+          "meanBytes": 0.0,
+          "operations": [19062976, 19816016, 15627552, 17092432, 15315616, 13883456],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "FoundatioShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [141.49327216234462, 121.00391197283987, 161.2890622377106, 141.19479957570343, 154.5369946450049, 166.14129268795674],
+          "meanNs": 147.60988888026003,
+          "meanBytes": 312.0,
+          "operations": [1004794, 986544, 794288, 931424, 882416, 437296],
+          "allocatedTotals": [313495728, 307801728, 247817856, 290604288, 275313792, 136436352]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "ZendiatorShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [2.3197160610247, 2.0784015511862526, 2.6670759511165483, 2.473583155436432, 2.6288274178177384, 4.100422044854706],
+          "meanNs": 2.7113376969060625,
+          "meanBytes": 0.0,
+          "operations": [36979824, 43126736, 28784160, 35488720, 35240208, 16840864],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "MediatRShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [127.02128881163311, 122.5914492992451, 149.6921094184121, 123.8165667322832, 132.2946455448525, 252.1072810907535],
+          "meanNs": 151.25389014952992,
+          "meanBytes": 584.0,
+          "operations": [1057696, 1019472, 969392, 1083984, 1009888, 186960],
+          "allocatedTotals": [617694464, 595371648, 566124928, 633046656, 589774592, 109184640]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "MediatorShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [98.63333900389961, 124.60373133389164, 115.64606508875741, 110.92256730064106, 111.83065922998412, 180.15150538487472],
+          "meanNs": 123.63131122367476,
+          "meanBytes": 352.0,
+          "operations": [1222688, 1165392, 1014000, 1127280, 1186192, 806704],
+          "allocatedTotals": [430386176, 410217984, 356928000, 396802560, 417539584, 283959808]
+        },
+        {
+          "ComparisonKey": ["ShortCircuit", "WarmDispatch", null, null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "DispatchRShortCircuit",
+            "Method": "WarmDispatch",
+            "Project": "short"
+          },
+          "meansNs": [31.23930808832651, 31.2584384600901, 35.99578111071276, 39.353655818375266, 46.23480682032701, 61.55649029133749],
+          "meanNs": 40.939746764861525,
+          "meanBytes": 0.0,
+          "operations": [3869280, 3484048, 3302528, 3248192, 2909968, 187424],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "HFoundatioBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [1475.1124064127605, 1516.953125, 1563.1622314453125, 1659.6873890269887, 1625.9346701882102, 4984.482088955966],
+          "meanNs": 2137.555318504873,
+          "meanBytes": 1152.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [18874368, 18874368, 18874368, 18874368, 18874368, 18874368]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "HZendiatorBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [798.2948996803977, 826.8049760298295, 938.1976318359375, 878.49853515625, 911.7010498046875, 2609.817227450284],
+          "meanNs": 1160.5523866595643,
+          "meanBytes": 792.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [12976128, 12976128, 12976128, 12976128, 12976128, 12976128]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "HMediatRHistoricalBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [1630.5450439453125, 1637.0366876775568, 1889.2134232954545, 2217.9571533203125, 1900.067138671875, 5351.698996803977],
+          "meanNs": 2437.753073952415,
+          "meanBytes": 1648.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [27000832, 27000832, 27000832, 27000832, 27000832, 27000832]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "HMediatorBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [1473.529561360677, 1428.0190207741477, 1845.6309000651042, 1670.8099365234375, 1610.8179728190105, 3838.347833806818],
+          "meanNs": 1977.8592042248658,
+          "meanBytes": 1168.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [19136512, 19136512, 19136512, 19136512, 19136512, 19136512]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "HDispatchRBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [940.4518821022727, 1105.6981404622395, 1358.5205078125, 1094.8858087713068, 1232.1355646306818, 2425.7039388020835],
+          "meanNs": 1359.565973763514,
+          "meanBytes": 920.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [15073280, 15073280, 15073280, 15073280, 15073280, 15073280]
+        },
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "HImmediateBenchmarks",
+            "Method": "FirstSend",
+            "Project": "hooks"
+          },
+          "meansNs": [833.3074951171875, 813.1724964488636, 930.8657559481534, 896.0232821377841, 964.3773396809896, 1637.2597434303977],
+          "meanNs": 1012.501018793896,
+          "meanBytes": 864.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [14155776, 14155776, 14155776, 14155776, 14155776, 14155776]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "HZendiatorBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [28.63562194006714, 24.549048690733343, 29.55242203543891, 31.120826439618387, 34.801773890563126, 42.21266293848959],
+          "meanNs": 31.812059322485084,
+          "meanBytes": 0.0,
+          "operations": [4304016, 4377616, 4095536, 3969360, 2142512, 3544896],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "HMediatRHistoricalBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [214.29477912441908, 210.25989230724392, 258.8026183421489, 214.29994161374825, 235.19063169179654, 249.21738710389755],
+          "meanNs": 230.3442083638757,
+          "meanBytes": 800.0,
+          "operations": [605952, 640464, 555216, 578592, 527104, 579648],
+          "allocatedTotals": [484761600, 512371200, 444172800, 462873600, 421683200, 463718400]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "HMediatorBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [143.0956364500571, 157.64831881418775, 188.98985716634954, 155.4264671575787, 177.2343858259675, 171.3390622785622],
+          "meanNs": 165.6222879487838,
+          "meanBytes": 352.0,
+          "operations": [878016, 812720, 681072, 788736, 726368, 715024],
+          "allocatedTotals": [309061632, 286077440, 239737344, 277635072, 255681536, 251688448]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "HDispatchRBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [81.64312508764549, 76.43723893937015, 91.67736549139822, 85.18517346529096, 95.93887868852136, 86.87028641825371],
+          "meanNs": 86.29201134841331,
+          "meanBytes": 0.0,
+          "operations": [1711440, 1630528, 1466672, 1501088, 1347446, 1528208],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "HImmediateBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [52.145380739626546, 46.113414790486424, 69.0235805373414, 59.984297448590816, 68.01519962024803, 65.302149154197],
+          "meanNs": 60.097337048415035,
+          "meanBytes": 0.0,
+          "operations": [2329536, 2620928, 1878880, 2071744, 1829328, 1699056],
+          "allocatedTotals": [0, 0, 0, 0, 0, 0]
+        },
+        {
+          "ComparisonKey": ["Hooks", "WarmSend", null, null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "HFoundatioBenchmarks",
+            "Method": "WarmSend",
+            "Project": "hooks"
+          },
+          "meansNs": [222.11359726377916, 220.75559284511073, 283.19861404634315, 248.5721700425949, 272.1636093020127, 266.41625283508927],
+          "meanNs": 252.20330605582163,
+          "meanBytes": 384.0,
+          "operations": [567312, 566736, 423968, 522128, 475682, 437376],
+          "allocatedTotals": [217847808, 217626624, 162803712, 200497152, 182661888, 167952384]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "MediatRHistorical",
+          "Case": {
+            "Type": "HMediatRHistoricalBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [8316.525545987215, 8319.328308105469, 10559.321085611979, 9214.567704634233, 9913.621012369791, 9985.875956217447],
+          "meanNs": 9384.873268821022,
+          "meanBytes": 3744.2279459635415,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [61350448, 61343336, 61343392, 61343584, 61343392, 61348432]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "Mediator",
+          "Case": {
+            "Type": "HMediatorBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [8020.901997884114, 7812.945556640625, 10426.673889160156, 9106.541137695312, 9707.286580403646, 9160.931905110678],
+          "meanNs": 9039.213511149088,
+          "meanBytes": 3576.1539713541665,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [58591848, 58594312, 58590816, 58590832, 58590832, 58591600]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "DispatchR",
+          "Case": {
+            "Type": "HDispatchRBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [7730.97090287642, 7885.0229899088545, 10261.500549316406, 9858.519952947443, 9691.968328302557, 9293.337735262785],
+          "meanNs": 9120.220076435744,
+          "meanBytes": 3328.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [54525952, 54525952, 54525952, 54525952, 54525952, 54525952]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "Immediate",
+          "Case": {
+            "Type": "HImmediateBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [11883.958435058594, 11608.36435953776, 12826.123046875, 12413.82168856534, 13052.035522460938, 12557.854669744318],
+          "meanNs": 12390.359620373658,
+          "meanBytes": 4168.185302734375,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [68290344, 68290176, 68292216, 68292080, 68294328, 68290144]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "Foundatio",
+          "Case": {
+            "Type": "HFoundatioBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [11943.42373934659, 12460.078938802084, 15370.11385830966, 14560.918680826822, 14550.710227272728, 14763.468424479166],
+          "meanNs": 13941.452311506175,
+          "meanBytes": 5232.19873046875,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [85722920, 85722784, 85726784, 85723792, 85722928, 85726856]
+        },
+        {
+          "ComparisonKey": ["Hooks", "ColdOuterFailure", null, null, null],
+          "Library": "Zendiator",
+          "Case": {
+            "Type": "HZendiatorBenchmarks",
+            "Method": "ColdOuterFailure",
+            "Project": "hooks"
+          },
+          "meansNs": [7511.283874511719, 7525.774591619318, 9016.36962890625, 8869.560241699219, 9097.9248046875, 9194.204711914062],
+          "meanNs": 8535.852975556345,
+          "meanBytes": 2584.0,
+          "operations": [16384, 16384, 16384, 16384, 16384, 16384],
+          "allocatedTotals": [42336256, 42336256, 42336256, 42336256, 42336256, 42336256]
+        }
+      ],
+      "fastest": 13,
+      "minimum": 14,
+      "tiedOnAllocation": 7,
+      "misses": [
+        {
+          "ComparisonKey": ["Hooks", "FirstSend", null, null, null],
+          "fastestPeer": ["Immediate"],
+          "fastestPeerNs": 1012.501018793896,
+          "minimumPeer": ["Immediate"],
+          "minimumPeerBytes": 864.0,
+          "timeRank": 2,
+          "allocationRank": 1,
+          "timeTied": false,
+          "allocationTied": false,
+          "timeWin": false,
+          "allocationMinimum": true
+        }
+      ]
+    }
+  ]
+}
+]
