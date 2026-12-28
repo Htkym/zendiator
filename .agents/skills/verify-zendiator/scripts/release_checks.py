@@ -32,15 +32,18 @@ def unions(directory, runtime):
     profiles = set()
     for i in range(1, 9):
         report = read(directory / f"{i}.json")
-        profiles.add(tuple(report[k] for k in ("Architecture", "Frequency", "Affinity", "OS", "Version")))
-        require(report["Runtime"] == runtime and not report["ValidateOnly"] and report["Frequency"] > 0, i)
+        profiles.add((report["OS"], report["Frequency"]))
+        require(report["Runtime"] == runtime and report["Version"] == "2.1.0.0" and not report["ValidateOnly"]
+                and report["Architecture"] == "X64" and report["Affinity"] == 15
+                and type(report["Frequency"]) is int and report["Frequency"] > 0, f"Unexpected union profile in process {i}")
         require(sorted(x["Case"] for x in report["Samples"]) == sorted(samples), i)
         for row in report["Samples"]:
             case = row["Case"]
             warm = [x for x in report["Warmups"] if x["Case"] == case]
             require(len(warm) == 8 and all(x["Count"] == 16_000_000 and x["Checksum"] == -16_000_000
                                            for x in [row, *warm]), f"{case} work in process {i}")
-            require(row["ElapsedTicks"] > 0 and row["TotalBytes"] == 0, f"{case} allocation in process {i}")
+            require(type(row["ElapsedTicks"]) is int and row["ElapsedTicks"] > 0, f"{case} timing in process {i}")
+            require(type(row["TotalBytes"]) is int and row["TotalBytes"] == 0, f"{case} allocation in process {i}")
             samples[case].append(row["ElapsedTicks"] * 1e9 / report["Frequency"] / row["Count"])
     require(len(profiles) == 1, "Union measurement environment changed")
     results = {k: median(v) for k, v in samples.items()}
@@ -49,18 +52,24 @@ def unions(directory, runtime):
 
 
 def competition(path, sha):
-    matrix = bench / "representative.json"
-    expected = read(matrix)
-    digest = hashlib.sha256(matrix.read_bytes()).hexdigest()
+    matrix = (bench / "representative.json").read_bytes().replace(b"\r\n", b"\n")
+    expected = json.loads(matrix)
+    digests = {hashlib.sha256(content).hexdigest() for content in (matrix, matrix.replace(b"\n", b"\r\n"))}
     data = read(path)
     require(data["candidate"]["commit"] == sha and len(sha) == 40, "Comparison belongs to a different commit")
     require(data["conditions"]["order"] == ["forward", "reverse"] * 3, "Expected six alternating processes")
     libraries = set(data["libraries"])
     require(len(libraries) == 6 and len(expected) == 83, "Unexpected library or workload count")
+    require(len(data["runs"]) == 2, "Expected a separate run for each runtime")
+    for field in ("sessionId", "pairedSha256"):
+        identities = {run[field].lower() for run in data["runs"] if isinstance(run[field], str)}
+        require(len(identities) == 2 and all(identities), f"Expected distinct {field} values for both runtimes")
     runtimes = {}
     for run in data["runs"]:
         runtime = run["runtime"]
-        require(run["revision"] == sha and run["matrixSha256"]["custom"].lower() == digest, runtime)
+        require(run["revision"] == sha, f"Unexpected revision for {runtime}")
+        require(run["observations"] == len(expected) * 6 and run["processorAffinity"] == 15, f"Unexpected protocol for {runtime}")
+        require(run["matrixSha256"]["custom"].lower() in digests, f"Workload matrix mismatch for {runtime}")
         require(runtime not in runtimes, "Duplicate runtime")
         remaining = expected.copy()
         groups = {}
@@ -75,8 +84,9 @@ def competition(path, sha):
                     key[1:] == tuple(case.get(k) for k in ("Method", "Lifetime", "Count", "Asynchronous")), case)
             scores = groups.setdefault(key, {})
             require(library not in scores and all(len(row[k]) == 6 for k in ("meansNs", "operations", "allocatedTotals")), case)
-            require(all(math.isfinite(t) and t > 0 for t in row["meansNs"]) and all(n > 0 for n in row["operations"])
-                    and all(b >= 0 for b in row["allocatedTotals"]), case)
+            require(all(type(t) in (int, float) and math.isfinite(t) and t > 0 for t in row["meansNs"])
+                    and all(type(n) is int and n > 0 for n in row["operations"])
+                    and all(type(b) is int and b >= 0 for b in row["allocatedTotals"]), case)
             scores[library] = (mean(row["meansNs"]), mean(b / n for b, n in zip(row["allocatedTotals"], row["operations"])))
         require(not remaining and len(groups) == 14, f"Incomplete matrix for {runtime}")
         decisions = []
