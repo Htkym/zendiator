@@ -60,7 +60,7 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
             static (ctx, _) => Discovery.Settings((INamedTypeSymbol)ctx.TargetSymbol)).Collect();
         var middleware = context.SyntaxProvider.ForAttributeWithMetadataName("Zendiator.MiddlewareAttribute",
             static (node, _) => node is TypeDeclarationSyntax,
-            static (ctx, _) => Discovery.Middleware((INamedTypeSymbol)ctx.TargetSymbol, null)).Collect();
+            static (ctx, _) => Discovery.Middleware((INamedTypeSymbol)ctx.TargetSymbol, null, ctx.SemanticModel.Compilation)).Collect();
         var events = context.SyntaxProvider.CreateSyntaxProvider(
             static (node, _) => node is TypeDeclarationSyntax { BaseList: { } bases } && MayMatch(bases, false),
             static (ctx, ct) => Discovery.Notification(ctx, ct))

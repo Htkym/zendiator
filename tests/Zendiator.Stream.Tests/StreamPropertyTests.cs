@@ -26,7 +26,7 @@ public sealed class ScaleRows
     public static int Map(Batch request, int item) => request.Factor * item;
 }
 
-[Handler]
+[Handler(RequirePooledStream = true)]
 public sealed class BatchHandler : IStreamHandler<Batch, int>
 {
     public async IAsyncEnumerable<int> Handle(Batch request, [EnumeratorCancellation] CancellationToken token)

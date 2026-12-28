@@ -6,6 +6,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Zendiator.SourceGenerator;
 
@@ -20,25 +21,35 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
     private readonly Dictionary<ISymbol, string> _locals = new(SymbolEqualityComparer.Default);
     private readonly StringBuilder _fields = new();
     private readonly StringBuilder _reset = new();
-    private bool _unsupported, _yields;
+    private string? _reason;
+    private string _outerCleanup = "", _innerCleanup = "", _iterationCleanup = "";
+    private bool _yields, _asyncDispose, _asyncIteration;
 
-    internal static string? TryConvert(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken = default)
+    internal static string? TryConvert(IMethodSymbol method, Compilation compilation, out string? reason, out bool contextFree,
+        CancellationToken cancellationToken)
     {
-        if (!method.IsAsync || method.IsVirtual || method.IsAbstract || method.IsOverride ||
-            !method.IsStatic && !method.ContainingType.IsSealed ||
-            method.IsGenericMethod || method.ContainingType.IsGenericType ||
+        contextFree = false;
+        reason = "Expected an async iterator declared in the current compilation.";
+        if (!method.IsAsync || method.DeclaringSyntaxReferences.Length != 1 ||
+            method.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not MethodDeclarationSyntax { Body: { } body } ||
+            !compilation.ContainsSyntaxTree(body.SyntaxTree))
+            return null;
+        reason = "The iterator must be static or non-virtual on a sealed handler.";
+        if (method.IsVirtual || method.IsAbstract || method.IsOverride || !method.IsStatic && !method.ContainingType.IsSealed)
+            return null;
+        reason = "Expected a non-generic IAsyncEnumerable<T> handler with a request and optional CancellationToken.";
+        if (method.IsGenericMethod || method.ContainingType.IsGenericType ||
             method.MethodKind != MethodKind.Ordinary ||
             method.Parameters.Length is not (1 or 2) ||
             method.Parameters.Length == 2 && method.Parameters[1].Type.ToDisplayString() != "System.Threading.CancellationToken" ||
             method.ReturnType is not INamedTypeSymbol { TypeArguments.Length: 1 } result ||
-            !SymbolEqualityComparer.Default.Equals(result.OriginalDefinition, compilation.GetTypeByMetadataName("System.Collections.Generic.IAsyncEnumerable`1")) ||
-            method.DeclaringSyntaxReferences.Length != 1 ||
-            method.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not MethodDeclarationSyntax { Body: { } body } ||
-            body.ContainsDirectives || body.ContainsDiagnostics || !compilation.ContainsSyntaxTree(body.SyntaxTree))
+            !SymbolEqualityComparer.Default.Equals(result.OriginalDefinition, compilation.GetTypeByMetadataName("System.Collections.Generic.IAsyncEnumerable`1")))
             return null;
 
         var model = compilation.GetSemanticModel(body.SyntaxTree);
-        if (model.GetDiagnostics(body.Span, cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error))
+        reason = "The iterator contains directives or compilation errors.";
+        if (body.ContainsDirectives || body.ContainsDiagnostics ||
+            model.GetDiagnostics(body.Span, cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error))
             return null;
         var converter = new StreamIterator(model, cancellationToken);
         foreach (var parameter in method.Parameters)
@@ -52,19 +63,29 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
                 converter._yields = true;
             if (node is VariableDeclaratorSyntax variable)
             {
+                reason = "Iterator locals need an initializer and cannot be const or by reference.";
                 if (variable.Initializer == null || model.GetDeclaredSymbol(variable, cancellationToken) is not ILocalSymbol local ||
                     local.IsConst || local.RefKind != RefKind.None)
                     return null;
-                converter.AddField(local, local.Type);
+                var type = local.Type;
+                if (local.IsUsing && type.IsReferenceType &&
+                    model.GetTypeInfo(variable.Initializer.Value, cancellationToken).ConvertedNullability.FlowState == NullableFlowState.NotNull)
+                    type = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+                converter.AddField(local, type);
             }
-            else if (node is ForStatementSyntax { Condition: { } condition } &&
+            else if (((node as ForStatementSyntax)?.Condition ?? (node as WhileStatementSyntax)?.Condition) is { } condition &&
                 model.GetTypeInfo(condition, cancellationToken).Type?.SpecialType != SpecialType.System_Boolean)
+            {
+                reason = "The loop condition must be a Boolean expression.";
                 return null;
-            else if (node is LocalDeclarationStatementSyntax declaration &&
-                (!declaration.UsingKeyword.IsKind(SyntaxKind.None) || declaration.Declaration.Variables.Count != 1))
+            }
+            else if (node is LocalDeclarationStatementSyntax { Declaration.Variables.Count: not 1 })
+            {
+                reason = "Declare one iterator local at a time.";
                 return null;
+            }
             else if (node is not (BlockSyntax or TryStatementSyntax or FinallyClauseSyntax or
-                YieldStatementSyntax or ForStatementSyntax or IfStatementSyntax or ElseClauseSyntax or
+                YieldStatementSyntax or ForStatementSyntax or WhileStatementSyntax or IfStatementSyntax or ElseClauseSyntax or
                 LocalDeclarationStatementSyntax or VariableDeclarationSyntax or EqualsValueClauseSyntax or
                 ExpressionStatementSyntax or ThrowStatementSyntax or AssignmentExpressionSyntax or
                 PostfixUnaryExpressionSyntax or PrefixUnaryExpressionSyntax or BinaryExpressionSyntax or
@@ -73,18 +94,61 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
                 ParenthesizedExpressionSyntax or ArgumentListSyntax or ArgumentSyntax or ObjectCreationExpressionSyntax or
                 IsPatternExpressionSyntax or UnaryPatternSyntax or ConstantPatternSyntax or
                 ConditionalExpressionSyntax or ConditionalAccessExpressionSyntax or MemberBindingExpressionSyntax))
+            {
+                reason = $"Unsupported iterator syntax: {node.Kind()}.";
                 return null;
+            }
         }
 
         var rewritten = (BlockSyntax)converter.Visit(body)!;
-        return converter._unsupported ? null : converter.Emit(rewritten, result.TypeArguments[0]);
+        var code = converter._reason == null ? converter.Emit(rewritten, result.TypeArguments[0]) : null;
+        reason = converter._reason;
+        contextFree = code != null && ContextFree(model.GetOperation(body, cancellationToken));
+        return code;
     }
+
+    internal static bool ContextFreeCallback(IMethodSymbol method, Compilation compilation) =>
+        !method.IsVirtual && !method.IsOverride && method.ContainingType.StaticConstructors.IsEmpty &&
+        method.Parameters.Skip(1).All(p => p.Type.SpecialType is >= SpecialType.System_Boolean and <= SpecialType.System_Decimal ||
+            p.Type.ToDisplayString() == "System.Threading.CancellationToken") &&
+        method.DeclaringSyntaxReferences.Length == 1 &&
+        method.DeclaringSyntaxReferences[0].GetSyntax() is MethodDeclarationSyntax declaration &&
+        compilation.ContainsSyntaxTree(declaration.SyntaxTree) &&
+        ContextFree(compilation.GetSemanticModel(declaration.SyntaxTree).GetOperation(declaration));
+
+    private static bool ContextFree(IOperation? body) => body != null && body.DescendantsAndSelf().All(static operation =>
+        operation.Type?.TypeKind != TypeKind.Dynamic && IsSafe(operation));
+
+    private static bool IsSafe(IOperation operation) => operation switch
+    {
+        IMethodBodyOperation or IBlockOperation or IExpressionStatementOperation or IReturnOperation or ITryOperation or
+        IConditionalOperation or ILoopOperation or IVariableDeclarationGroupOperation or IVariableDeclarationOperation or
+        IVariableDeclaratorOperation or IVariableInitializerOperation or IParameterReferenceOperation or ILocalReferenceOperation or
+        ILiteralOperation or ISimpleAssignmentOperation or IAwaitOperation or IInstanceReferenceOperation or
+        IFieldReferenceOperation { Field.IsStatic: false } or IParenthesizedOperation => true,
+        IConversionOperation conversion => !conversion.Conversion.IsUserDefined,
+        IUnaryOperation unary => unary.OperatorMethod == null,
+        IBinaryOperation binary => binary.OperatorMethod == null && binary.Type?.SpecialType != SpecialType.System_String,
+        IIncrementOrDecrementOperation increment => increment.OperatorMethod == null,
+        ICompoundAssignmentOperation compound => compound.OperatorMethod == null && compound.Type?.SpecialType != SpecialType.System_String &&
+            !compound.InConversion.IsUserDefined && !compound.OutConversion.IsUserDefined,
+        IPropertyReferenceOperation { Property: { IsStatic: false, IsVirtual: false, IsAbstract: false, IsOverride: false } property } =>
+            property.DeclaringSyntaxReferences.Length == 1 && property.DeclaringSyntaxReferences[0].GetSyntax() switch
+            {
+                ParameterSyntax => true,
+                PropertyDeclarationSyntax { AccessorList: { } list } => list.Accessors.All(a => a.Body == null && a.ExpressionBody == null),
+                _ => false
+            },
+        IInvocationOperation call => (call.TargetMethod.ContainingType.ToDisplayString(), call.TargetMethod.Name) is
+            ("System.Threading.CancellationToken", "ThrowIfCancellationRequested") or ("System.Threading.Tasks.Task", "Yield"),
+        _ => false
+    };
 
     private void AddField(ISymbol symbol, ITypeSymbol type)
     {
         if (type.IsRefLikeType || type.IsAnonymousType || type.TypeKind is TypeKind.Dynamic or TypeKind.Error ||
             !model.Compilation.IsSymbolAccessibleWithin(type, model.Compilation.Assembly))
-            _unsupported = true;
+            _reason ??= $"The local '{symbol.Name}' cannot be stored on a pooled cursor.";
         var name = "__local" + _locals.Count;
         _locals.Add(symbol, name);
         _fields.AppendLine($"private {type.ToDisplayString(NameFormat)} {name} = default!;");
@@ -108,7 +172,7 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
                 !model.Compilation.IsSymbolAccessibleWithin(getter, model.Compilation.Assembly) ||
             symbol is IMethodSymbol method && (method.ReducedFrom != null || method.Parameters.Any(p => p.IsOptional)))
         {
-            _unsupported = true;
+            _reason ??= $"The member '{node.Identifier.ValueText}' is inaccessible or cannot be rebound on a pooled cursor.";
             return node;
         }
         if (node.Parent is MemberAccessExpressionSyntax member && member.Name == node || node.Parent is MemberBindingExpressionSyntax)
@@ -116,7 +180,7 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
         if (symbol is INamedTypeSymbol type)
             return SyntaxFactory.ParseTypeName(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)).WithTriviaFrom(node);
 
-        _unsupported = true;
+        _reason ??= $"The handler member '{node.Identifier.ValueText}' requires the original handler instance.";
         return node;
     }
 
@@ -130,23 +194,67 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
     public override SyntaxNode VisitLocalDeclarationStatement(LocalDeclarationStatementSyntax node)
     {
         var declaration = (VariableDeclaratorSyntax)VisitVariableDeclarator(node.Declaration.Variables[0]);
-        return SyntaxFactory.ExpressionStatement(SyntaxFactory.AssignmentExpression(SyntaxKind.SimpleAssignmentExpression,
+        var assignment = SyntaxFactory.ExpressionStatement(SyntaxFactory.AssignmentExpression(SyntaxKind.SimpleAssignmentExpression,
             SyntaxFactory.IdentifierName(declaration.Identifier), declaration.Initializer!.Value));
+        if (node.UsingKeyword.IsKind(SyntaxKind.None))
+            return assignment;
+        var async = node.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword);
+        var type = ((ILocalSymbol)model.GetDeclaredSymbol(node.Declaration.Variables[0], cancellationToken)!).Type;
+        var contract = async ? "System.IAsyncDisposable" : "System.IDisposable";
+        if (type.ToDisplayString().TrimEnd('?') != contract && !type.AllInterfaces.Any(i => i.ToDisplayString() == contract))
+        {
+            _reason ??= $"The using resource must implement {contract}.";
+            return assignment;
+        }
+        var name = declaration.Identifier.ValueText;
+        var acquired = name + "Acquired";
+        _fields.AppendLine($"private bool {acquired};");
+        var release = async
+            ? $"await global::Zendiator.ZendiatorRuntime.ReleaseAsync({name}!).ConfigureAwait(false);"
+            : $"global::Zendiator.ZendiatorRuntime.Release({name}!);";
+        release = $"if ({acquired}) {{ {acquired} = false; {release} }}";
+        _asyncDispose |= async;
+        switch (node.Parent?.Parent)
+        {
+            case MethodDeclarationSyntax:
+                _outerCleanup = Unwind(release, _outerCleanup);
+                break;
+            case TryStatementSyntax:
+                _innerCleanup = Unwind(release, _innerCleanup);
+                break;
+            case ForStatementSyntax or WhileStatementSyntax:
+                _iterationCleanup = Unwind(release, _iterationCleanup);
+                _asyncIteration |= async;
+                break;
+            default:
+                _reason ??= "Declare the using resource at method, try or loop scope.";
+                break;
+        }
+        return SyntaxFactory.Block(assignment, SyntaxFactory.ParseStatement(acquired + " = true;"));
+    }
+
+    private static string Unwind(string inner, string outer) =>
+        inner.Length == 0 ? outer : outer.Length == 0 ? inner : $"try {{ {inner} }} finally {{ {outer} }}";
+
+    private string? Reject(string reason)
+    {
+        _reason = reason;
+        return null;
     }
 
     private string? Emit(BlockSyntax body, ITypeSymbol item)
     {
         var statements = body.Statements;
         if (statements.Count == 0)
-            return null;
+            return Reject("The iterator body is empty.");
         var guarded = statements.Last() as TryStatementSyntax;
         var work = guarded?.Block.Statements ?? statements;
         if (work.Count == 0 || work.SelectMany(s => s.DescendantNodesAndSelf()).OfType<TryStatementSyntax>().Any())
-            return null;
-        var loop = work.Last() as ForStatementSyntax;
-        if (body.DescendantNodes().OfType<ForStatementSyntax>().Any(other => other != loop) ||
+            return Reject("Only a single trailing try/finally can wrap the iterator.");
+        var loop = work.Last() is ForStatementSyntax or WhileStatementSyntax ? work.Last() : null;
+        if (body.DescendantNodes().Any(other => other is ForStatementSyntax or WhileStatementSyntax && other != loop) ||
             loop == null && work.Last() is not YieldStatementSyntax)
-            return null;
+            return Reject("Expected a trailing for or while loop, or a sequence ending with yield return.");
         var setup = new StringBuilder("__local0 = Request;\n");
         if (_locals.Keys.OfType<IParameterSymbol>().Count() > 1)
             setup.AppendLine("__local1 = Token;");
@@ -154,7 +262,7 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
         {
             if (guarded.Finally == null || statements.Take(statements.Count - 1)
                 .Any(s => s.DescendantNodesAndSelf().OfType<YieldStatementSyntax>().Any()))
-                return null;
+                return Reject("All yields must be inside the trailing try/finally.");
             foreach (var statement in statements.Take(statements.Count - 1))
                 setup.AppendLine(statement.ToString());
             setup.AppendLine("__entered = true;");
@@ -165,10 +273,13 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
             .AppendLine($"private {output} __value = default!;")
             .AppendLine($"private {output} IteratorCurrent => __value;")
             .AppendLine("private int __position;");
-        var yield = _yields && loop?.Statement is BlockSyntax loopBody &&
-            body.DescendantNodes().OfType<AwaitExpressionSyntax>().Count() == 1 ?
-            loopBody.Statements.SingleOrDefault(IsYield) : null;
-        var async = yield == null && (work.Any(HasAwait) || guarded != null && statements.Take(statements.Count - 1).Any(HasAwait));
+        var loopBody = (loop as ForStatementSyntax)?.Statement ?? (loop as WhileStatementSyntax)?.Statement;
+        var parts = loopBody is BlockSyntax block ? block.Statements :
+            loopBody == null ? default : SyntaxFactory.SingletonList(loopBody);
+        var head = parts.TakeWhile(s => !s.IsKind(SyntaxKind.YieldReturnStatement)).ToArray();
+        var yield = _yields && !_asyncIteration && body.DescendantNodes().OfType<AwaitExpressionSyntax>().Count() == 1 ?
+            head.SingleOrDefault(IsYield) : null;
+        var async = _asyncIteration || yield == null && (work.Any(HasAwait) || guarded != null && statements.Take(statements.Count - 1).Any(HasAwait));
         var end = async ? "return false;" : "return new(false);";
         var emit = async ? "return true;" : "return new(true);";
         if (async)
@@ -177,37 +288,48 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
             .AppendLine("{");
         if (loop != null)
         {
-            if (loop.Declaration is not { Variables.Count: 1 } declaration || loop.Condition == null ||
-                loop.Incrementors.Count != 1 || loop.Initializers.Count != 0 ||
-                work.SelectMany(s => s.DescendantNodesAndSelf()).OfType<YieldStatementSyntax>().Count() != 1 ||
-                (loop.Statement is BlockSyntax block ? block.Statements.LastOrDefault() : loop.Statement)
-                     is not YieldStatementSyntax { Expression: { } value })
-                return null;
+            if (parts.ElementAtOrDefault(head.Length) is not YieldStatementSyntax { Expression: { } value } ||
+                work.SelectMany(s => s.DescendantNodesAndSelf()).OfType<YieldStatementSyntax>().Count() != 1 + parts.Count(IsBreak))
+                return Reject("Expected one direct yield return per iteration and optional 'if (condition) yield break;' statements.");
             code.AppendLine("if (__position == 0) {").Append(setup);
             foreach (var statement in work.Take(work.Count - 1))
                 code.AppendLine(statement.ToString());
-            code.AppendLine($"{declaration.Variables[0]};")
-                .AppendLine("__position = 1;")
-                .AppendLine($"}} else {{ {loop.Incrementors[0]}; }}")
-                .AppendLine($"if (!({loop.Condition})) {end}");
-            if (loop.Statement is BlockSyntax scope)
+            ExpressionSyntax condition;
+            if (loop is ForStatementSyntax counting)
             {
-                foreach (var statement in scope.Statements.Take(scope.Statements.Count - 1))
+                if (counting.Declaration is not { Variables.Count: 1 } declaration || counting.Condition == null ||
+                    counting.Incrementors.Count != 1 || counting.Initializers.Count != 0)
+                    return Reject("Expected one for-loop variable, a condition and one incrementor.");
+                code.AppendLine($"{declaration.Variables[0]};");
+                condition = counting.Condition;
+            }
+            else
+                condition = ((WhileStatementSyntax)loop).Condition;
+            code.AppendLine("__position = 1; } else {");
+            foreach (var statement in parts.Skip(head.Length + 1))
+                code.AppendLine(RewriteBreak(statement, end));
+            code.AppendLine(_iterationCleanup);
+            if (loop is ForStatementSyntax counted)
+                code.AppendLine($"{counted.Incrementors[0]};");
+            code.AppendLine("}");
+            if (!condition.IsKind(SyntaxKind.TrueLiteralExpression))
+                code.AppendLine($"if (!({condition})) {end}");
+            foreach (var statement in head)
+            {
+                if (statement != yield)
                 {
-                    if (statement != yield)
-                    {
-                        code.AppendLine(statement.ToString());
-                        continue;
-                    }
-                    if (statement is IfStatementSyntax conditional)
-                        code.AppendLine($"if ({conditional.Condition})");
-                    code.AppendLine("return SuspendProducer(global::System.Threading.Tasks.Task.Yield());");
-                    if (statement is IfStatementSyntax)
-                        code.AppendLine("return new(ResumeProducer());");
-                    code.AppendLine("}")
-                        .AppendLine("protected override bool ResumeProducer() {");
-                    emit = "return true;";
+                    code.AppendLine(RewriteBreak(statement, end));
+                    continue;
                 }
+                if (statement is IfStatementSyntax conditional)
+                    code.AppendLine($"if ({conditional.Condition})");
+                code.AppendLine("return SuspendProducer(global::System.Threading.Tasks.Task.Yield());");
+                if (statement is IfStatementSyntax)
+                    code.AppendLine("return new(ResumeProducer());");
+                code.AppendLine("}")
+                    .AppendLine("protected override bool ResumeProducer() {");
+                emit = "return true;";
+                end = "return false;";
             }
             code.AppendLine($"__value = {value}; {emit}");
         }
@@ -224,32 +346,46 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
                         .AppendLine($"case {position}:");
                 }
                 else if (statement.DescendantNodesAndSelf().OfType<YieldStatementSyntax>().Any())
-                    return null;
+                    return Reject("Only direct yield return statements are supported outside a loop.");
                 else
                     code.AppendLine(statement.ToString());
             }
             if (position == 0)
-                return null;
+                return Reject("The iterator has no yield return.");
             code.AppendLine(end + " }").AppendLine(end);
         }
         code.AppendLine("}");
+        var dispose = Unwind(_iterationCleanup, _innerCleanup);
         if (guarded?.Finally is { } cleanup)
         {
-            var suspended = HasAwait(cleanup);
+            _asyncDispose |= HasAwait(cleanup);
             code.AppendLine("private bool __entered;");
-            if (suspended)
+            dispose = Unwind(dispose, "if (__entered) " + cleanup.Block);
+            _reset.AppendLine("__entered = false;");
+        }
+        dispose = Unwind(dispose, _outerCleanup);
+        if (dispose.Length != 0)
+        {
+            if (_asyncDispose)
                 code.AppendLine($"[{Builders}AsyncMethodBuilder(typeof({Builders}PoolingAsyncValueTaskMethodBuilder))]");
-            code.AppendLine($"protected override {(suspended ? "async " : "")}{TaskType} DisposeProducerAsync() {{")
-                .AppendLine("if (__entered) " + cleanup.Block);
-            if (!suspended)
+            code.AppendLine($"protected override {(_asyncDispose ? "async " : "")}{TaskType} DisposeProducerAsync() {{")
+                .AppendLine(dispose);
+            if (!_asyncDispose)
                 code.AppendLine("return default;");
             code.AppendLine("}");
-            _reset.AppendLine("__entered = false;");
         }
         return code.AppendLine("protected override void ClearProducer() {")
             .AppendLine("__position = 0; __value = default!;")
             .Append(_reset).AppendLine("}").ToString();
     }
+
+    private static bool IsBreak(StatementSyntax statement) =>
+        statement is IfStatementSyntax { Else: null } conditional &&
+        (conditional.Statement is BlockSyntax { Statements.Count: 1 } block ? block.Statements[0] : conditional.Statement)
+            .IsKind(SyntaxKind.YieldBreakStatement);
+
+    private static string RewriteBreak(StatementSyntax statement, string end) =>
+        IsBreak(statement) ? $"if ({((IfStatementSyntax)statement).Condition}) {end}" : statement.ToString();
 
     private static bool IsYield(StatementSyntax statement)
     {

@@ -69,6 +69,8 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
     }
     protected abstract ValueTask CloseAsync(Exception? error);
     protected abstract void Clear();
+    protected virtual bool IsolatesExecutionContext => true;
+    protected virtual bool TryAcceptCurrent() => true;
     protected virtual bool WrapsItems => false;
     protected virtual ValueTask DisposeProducerAsync() => default;
     protected virtual void ClearProducer()
@@ -99,6 +101,8 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
 
     internal ValueTask<bool> MoveNextAsync(long lease)
     {
+        if (_started && !IsolatesExecutionContext)
+            return Advance(lease);
         var step = new Move(this, lease);
         AsyncValueTaskMethodBuilder.Create().Start(ref step);
         return step.Result;
@@ -140,24 +144,16 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
                 if (!opening.IsCompleted)
                 {
                     _wrapped = true;
-                    return Pending(AwaitOpenAsync(opening));
+                    _pendingMove = AwaitOpenAsync(opening).ConfigureAwait(false).GetAwaiter();
+                    return Pending();
                 }
                 opening.GetAwaiter().GetResult();
             }
 
-            Token.ThrowIfCancellationRequested();
-            var next = MoveNextCoreAsync();
-            if (_yielding)
+            if (!AdvanceProducer())
+                return Pending();
+            if (_hasCurrent)
             {
-                var yielded = new ValueTask<bool>(this, _completion.Version);
-                Suspend();
-                return yielded;
-            }
-            if (!next.IsCompleted)
-                return Pending(next);
-            if (next.GetAwaiter().GetResult())
-            {
-                _hasCurrent = true;
                 Volatile.Write(ref _state, lease);
                 return new(true);
             }
@@ -169,6 +165,29 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
         var result = new ValueTask<bool>(this, _completion.Version);
         Close(error);
         return result;
+    }
+
+    private bool AdvanceProducer()
+    {
+        while (true)
+        {
+            Token.ThrowIfCancellationRequested();
+            var next = MoveNextCoreAsync();
+            if (_yielding)
+                return false;
+            if (!next.IsCompleted)
+            {
+                _pendingMove = next.ConfigureAwait(false).GetAwaiter();
+                return false;
+            }
+            if (!next.GetAwaiter().GetResult())
+                return true;
+            if (TryAcceptCurrent())
+            {
+                _hasCurrent = true;
+                return true;
+            }
+        }
     }
 
     private void BindTokens()
@@ -192,7 +211,9 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
     {
         await opening.ConfigureAwait(false);
         Token.ThrowIfCancellationRequested();
-        return await MoveNextCoreAsync().ConfigureAwait(false);
+        var moved = await MoveNextCoreAsync().ConfigureAwait(false);
+        _wrapped = WrapsItems;
+        return moved;
     }
 
     protected virtual bool ResumeProducer() => throw new NotSupportedException();
@@ -213,10 +234,9 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
         return ResumeProducer();
     }
 
-    private ValueTask<bool> Pending(ValueTask<bool> move)
+    private ValueTask<bool> Pending()
     {
         var result = new ValueTask<bool>(this, _completion.Version);
-        _pendingMove = move.ConfigureAwait(false).GetAwaiter();
         Suspend();
         return result;
     }
@@ -282,14 +302,25 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
         Exception? error = null;
         try
         {
+            bool moved;
             if (_yielding)
             {
                 _yielding = false;
                 _yield.GetResult();
-                _hasCurrent = ResumeProducer();
+                moved = ResumeProducer();
             }
             else
-                _hasCurrent = move.GetResult();
+                moved = move.GetResult();
+            if (moved)
+            {
+                if (TryAcceptCurrent())
+                    _hasCurrent = true;
+                else if (!AdvanceProducer())
+                {
+                    Suspend();
+                    return;
+                }
+            }
         }
         catch (Exception failure)
         {

@@ -98,6 +98,83 @@ public sealed class SelectOdd
     public int Map(FilteredRange request, int item) => 2 * item;
 }
 
+public sealed record OwnedRange(bool Suspend, int FailAt = -1) : IStreamRequest<int>
+{
+    public List<string> Cleanup { get; } = [];
+    public Resource Open(string name) => new(this, name);
+    public sealed class Resource(OwnedRange request, string name) : IDisposable, IAsyncDisposable
+    {
+        public Resource OpenItem(int index) => index == request.FailAt ? throw new FormatException() : request.Open($"item {index}");
+
+        public void Dispose() => request.Cleanup.Add(name);
+
+        public async ValueTask DisposeAsync()
+        {
+            await Task.Yield();
+            request.Cleanup.Add("async " + name);
+        }
+    }
+}
+
+[Handler(RequirePooledStream = true)]
+public sealed class OwnedNumbers : IStreamHandler<OwnedRange, int>
+{
+    public async IAsyncEnumerable<int> Handle(OwnedRange request, [EnumeratorCancellation] CancellationToken token)
+    {
+        using var owner = request.Open("owner");
+        try
+        {
+            await using var batch = request.Open("batch");
+            var i = 0;
+            while (i < 5)
+            {
+                token.ThrowIfCancellationRequested();
+                using var item = batch.OpenItem(i);
+                if (request.Suspend)
+                    await Task.Yield();
+                if (i == 2)
+                    yield break;
+                yield return i;
+                ++i;
+            }
+        }
+        finally
+        {
+            request.Cleanup.Add("finally");
+        }
+    }
+}
+
+[UseMiddleware<AmbientFilter>]
+public sealed record FilterInput(AsyncLocal<int> Ambient, CancellationTokenSource Cancel, bool Suspend) : IStreamRequest<int>
+{
+    public int Read;
+
+    [Handler(RequirePooledStream = true)]
+    public static async IAsyncEnumerable<int> Items(FilterInput request, [EnumeratorCancellation] CancellationToken token)
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            if (request.Suspend)
+                await Task.Yield();
+            request.Read++;
+            yield return i;
+        }
+    }
+}
+
+[Middleware]
+public sealed class AmbientFilter
+{
+    public static bool Accept(FilterInput request, int item)
+    {
+        request.Ambient.Value++;
+        if (item == 3)
+            request.Cancel.Cancel();
+        return item < 2;
+    }
+}
+
 public sealed class GeneratedStreamTests
 {
     private static ServiceProvider CreateProvider()
@@ -265,5 +342,56 @@ public sealed class GeneratedStreamTests
             await foreach (var value in mediator.StreamAsync(new Offset(2), token))
                 values.Add(value);
         Assert.Equal([1, 2, 3, 4], values);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task While_iterator_unwinds_only_acquired_resources_across_yield_break_failure_and_early_disposal(bool suspend)
+    {
+        await using var provider = CreateProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+        var token = TestContext.Current.CancellationToken;
+        var full = new OwnedRange(suspend);
+        var items = new List<int>();
+        await foreach (var value in mediator.StreamAsync(full, token))
+            items.Add(value);
+        Assert.Equal([0, 1], items);
+        Assert.Equal(["item 0", "item 1", "item 2", "async batch", "finally", "owner"], full.Cleanup);
+
+        var stopped = new OwnedRange(suspend);
+        await foreach (var value in mediator.StreamAsync(stopped, token))
+        {
+            Assert.Equal(0, value);
+            Assert.Empty(stopped.Cleanup);
+            break;
+        }
+        Assert.Equal(["item 0", "async batch", "finally", "owner"], stopped.Cleanup);
+
+        var failed = new OwnedRange(suspend, FailAt: 1);
+        await using var cursor = mediator.StreamAsync(failed, token).GetAsyncEnumerator(token);
+        Assert.True(await cursor.MoveNextAsync());
+        await Assert.ThrowsAsync<FormatException>(async () => await cursor.MoveNextAsync());
+        Assert.Equal(["item 0", "async batch", "finally", "owner"], failed.Cleanup);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Filtering_isolates_ambient_changes_and_rechecks_cancellation_between_rejected_items(bool suspend)
+    {
+        await using var provider = CreateProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+        using var cancel = new CancellationTokenSource();
+        var input = new FilterInput(new AsyncLocal<int> { Value = 7 }, cancel, suspend);
+        await using var cursor = mediator.StreamAsync(input, cancel.Token).GetAsyncEnumerator(cancel.Token);
+        Assert.True(await cursor.MoveNextAsync());
+        Assert.True(await cursor.MoveNextAsync());
+        Assert.Equal(7, input.Ambient.Value);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await cursor.MoveNextAsync());
+        Assert.Equal(4, input.Read);
+        Assert.Equal(7, input.Ambient.Value);
     }
 }
