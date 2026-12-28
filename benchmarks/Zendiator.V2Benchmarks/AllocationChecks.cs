@@ -152,15 +152,20 @@ internal sealed class AllocationChecks : SynchronizationContext
     private static void Measure(string name, Func<int> run, int expected)
     {
         const int count = 10_000;
-        for (var i = 0; i < 1024; ++i)
-            _ = run();
-        long sum = 0;
+        static long Execute(Func<int> action)
+        {
+            long result = 0;
+            for (var i = 0; i < count; ++i)
+                result += action();
+            return result;
+        }
+
+        var warmup = Execute(run);
         var start = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < count; ++i)
-            sum += run();
+        var sum = Execute(run);
         var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
         Console.WriteLine($"{name},{count},{sum},{bytes}");
-        if (sum != (long)expected * count || bytes != 0)
+        if (sum != (long)expected * count || warmup != sum || bytes != 0)
             throw new InvalidOperationException($"Unexpected result or allocation in {name}.");
     }
 }
