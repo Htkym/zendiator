@@ -15,6 +15,7 @@ $di = 'Microsoft.Extensions.DependencyInjection.Abstractions/10.0.0'
 $expectedDependencies = [ordered]@{
   'Zendiator.Abstractions' = @($di)
   'Zendiator' = @("Zendiator.Abstractions/$version", $di, 'Microsoft.Extensions.Logging.Abstractions/10.0.0')
+  'Zendiator.PubSub' = @("Zendiator/$version")
   'Zendiator.AspNetCore' = @("Zendiator/$version")
   'Zendiator.Testing' = @("Zendiator/$version")
   'Zendiator.CodeFixes' = @()

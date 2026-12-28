@@ -14,7 +14,11 @@ public sealed class CallSiteAnalyzer : DiagnosticAnalyzer
         "ZEN2001", "Register the request handler", "'{0}' has no {1} route for '{2}'. Add a handler to this composition.",
         "Zendiator", DiagnosticSeverity.Error, true);
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Unregistered);
+    private static readonly DiagnosticDescriptor LostSubscription = new(
+        "ZEN2030", "Keep the subscription handle", "Keep the PubSubSubscription and dispose it, or explicitly discard it with '_ ='",
+        "Zendiator", DiagnosticSeverity.Warning, true);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Unregistered, LostSubscription);
 
     public override void Initialize(AnalysisContext context)
     {
@@ -22,7 +26,13 @@ public sealed class CallSiteAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.RegisterSyntaxNodeAction(c =>
         {
-            if (RouteCall.Missing(c.SemanticModel, (InvocationExpressionSyntax)c.Node, c.CancellationToken) is { } route)
+            var call = (InvocationExpressionSyntax)c.Node;
+            if (call is { Parent: ExpressionStatementSyntax, Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Subscribe" or "SubscribeAsync" } access } &&
+                c.SemanticModel.GetSymbolInfo(call, c.CancellationToken).Symbol is IMethodSymbol method &&
+                method.ReturnType.ContainingAssembly?.Name == "Zendiator.PubSub" &&
+                method.ReturnType.ToDisplayString() == "Zendiator.PubSub.PubSubSubscription")
+                c.ReportDiagnostic(Diagnostic.Create(LostSubscription, access.Name.GetLocation()));
+            if (RouteCall.Missing(c.SemanticModel, call, c.CancellationToken) is { } route)
                 c.ReportDiagnostic(Diagnostic.Create(Unregistered, route.Name.GetLocation(),
                     route.Receiver, route.Name.Identifier.ValueText, route.Request));
         }, SyntaxKind.InvocationExpression);

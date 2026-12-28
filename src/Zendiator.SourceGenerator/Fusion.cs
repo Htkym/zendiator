@@ -9,7 +9,17 @@ namespace Zendiator.SourceGenerator;
 internal sealed partial class Fusion(Composition composition)
 {
     private const string Generated = "[global::System.CodeDom.Compiler.GeneratedCode(\"Zendiator\", \"2.1.0\")]";
-    private const string Header = """
+    internal const string InterceptorAttribute = """
+            namespace System.Runtime.CompilerServices
+            {
+                [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]
+                file sealed class InterceptsLocationAttribute : global::System.Attribute
+                {
+                    public InterceptsLocationAttribute(int version, string data) { }
+                }
+            }
+            """;
+    internal const string Header = """
         #nullable enable
         using global::System;
         using global::System.Collections.Generic;
@@ -120,6 +130,11 @@ internal sealed partial class Fusion(Composition composition)
             Add(message, Family.PublishAsync, "void", matches);
         }
         _unions = RequestUnions();
+        if (composition.PubSub)
+        {
+            _requiresScope = true;
+            _register.AppendLine("global::Zendiator.Generated.Interceptors.Topics.Add(services, null);");
+        }
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var service in _routes.SelectMany(Services))
             if (!service.Static && seen.Add(service.Type))
@@ -176,14 +191,7 @@ internal sealed partial class Fusion(Composition composition)
             shims.AppendLine($"internal static IServiceCollection Register{i}{generic}({receiver}IServiceCollection services, Action<ZendiatorConfiguration>? configure) => global::{ns}.Mediator.Register(services, configure);");
         }
         _files.Add(new(name + ".Composition.g.cs", Header + $$"""
-            namespace System.Runtime.CompilerServices
-            {
-                [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]
-                file sealed class InterceptsLocationAttribute : global::System.Attribute
-                {
-                    public InterceptsLocationAttribute(int version, string data) { }
-                }
-            }
+            {{InterceptorAttribute}}
             namespace Zendiator.Generated.Interceptors
             {
                 file static class Registration

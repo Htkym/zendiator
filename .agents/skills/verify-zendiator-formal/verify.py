@@ -16,6 +16,7 @@ ROOT = HERE.parents[2]
 JAR_SHA = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 ASSETS = {"Zendiator": ["lib/net10.0/Zendiator.dll", "analyzers/dotnet/cs/Zendiator.SourceGenerator.dll"],
           "Zendiator.Abstractions": ["lib/net10.0/Zendiator.Abstractions.dll"],
+          "Zendiator.PubSub": ["lib/net10.0/Zendiator.PubSub.dll"],
           "Zendiator.Testing": ["lib/net10.0/Zendiator.Testing.dll"],
           "Zendiator.AspNetCore": ["lib/net10.0/Zendiator.AspNetCore.dll"],
           "Zendiator.CodeFixes": ["analyzers/dotnet/cs/Zendiator.CodeFixes.dll"]}
@@ -57,7 +58,7 @@ def extract_packages(feed, manifest_sha, commit, target):
         raise ValueError("Package input inventory differs from the release manifest")
     published = {f["Name"]: f["SHA256"].lower() for f in manifest["Files"] if f["Name"].endswith(".nupkg")}
     if published.keys() != {f"{name}.{version}.nupkg" for name in ASSETS}:
-        raise ValueError("Expected the exact five release packages")
+        raise ValueError(f"Expected the exact {len(ASSETS)} release packages")
     target.mkdir()
     packages = {}
     for name, members in ASSETS.items():

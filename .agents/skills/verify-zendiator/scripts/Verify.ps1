@@ -94,6 +94,7 @@ if ($head -cne $manifest["SourceCommit"] -or $version -cnotmatch '^\d+\.\d+\.\d+
 $packageAssets = [ordered]@{
     Zendiator = @('lib/net10.0/Zendiator.dll', 'analyzers/dotnet/cs/Zendiator.SourceGenerator.dll')
     'Zendiator.Abstractions' = @('lib/net10.0/Zendiator.Abstractions.dll')
+    'Zendiator.PubSub' = @('lib/net10.0/Zendiator.PubSub.dll')
     'Zendiator.Testing' = @('lib/net10.0/Zendiator.Testing.dll')
     'Zendiator.AspNetCore' = @('lib/net10.0/Zendiator.AspNetCore.dll')
     'Zendiator.CodeFixes' = @('analyzers/dotnet/cs/Zendiator.CodeFixes.dll')
@@ -101,7 +102,7 @@ $packageAssets = [ordered]@{
 $packages = [ordered]@{}
 $assets = [ordered]@{}
 $packageRecords = @($manifest["Files"] | Where-Object Name -Like '*.nupkg')
-if ($packageRecords.Count -ne $packageAssets.Count) { throw 'The release manifest must describe the five installable packages.' }
+if ($packageRecords.Count -ne $packageAssets.Count) { throw "The release manifest must describe the $($packageAssets.Count) installable packages." }
 foreach ($id in $packageAssets.Keys) {
     $name = "$id.$version.nupkg"
     $package = (Resolve-Path -LiteralPath (Join-Path $PackagesDir $name)).Path

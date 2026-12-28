@@ -484,7 +484,9 @@ internal sealed partial class Fusion
         _body.AppendLine("if ((uint)mode > 2) throw new ArgumentOutOfRangeException(nameof(strategy));");
         if (route.Handlers.Length == 0)
         {
-            if (route.Async)
+            if (composition.PubSub)
+                Forward(route);
+            else if (route.Async)
                 _body.AppendLine("await ValueTask.CompletedTask;");
             return;
         }
@@ -510,5 +512,17 @@ internal sealed partial class Fusion
         }
         _body.AppendLine(route.Async ? "await batch.CompleteAsync().ConfigureAwait(false);" :
             "if (failures != null) throw new AggregateException(failures);");
+        if (composition.PubSub)
+            Forward(route);
+    }
+
+    private void Forward(Route route)
+    {
+        var publisher = $"global::Zendiator.PubSub.I{(route.Async ? "" : "Sync")}Publisher<{route.Request.Type}>";
+        var field = "_topic" + route.Index;
+        _fields.AppendLine($"private {publisher}? {field};");
+        var receiver = $"({field} ??= _sp.GetRequiredService<{publisher}>())";
+        _body.AppendLine(route.Async ? $"await {receiver}.PublishAsync(request, token, mode).ConfigureAwait(false);" :
+            $"{receiver}.Publish(in request, token, mode);");
     }
 }

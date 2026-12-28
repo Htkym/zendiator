@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Zendiator.PubSub/Zendiator.PubSub.csproj" />
     <Project Path="src/Zendiator.Testing/Zendiator.Testing.csproj" />
     <Project Path="src/Zendiator.AspNetCore/Zendiator.AspNetCore.csproj" />
     <Project Path="src/Zendiator.Abstractions/Zendiator.Abstractions.csproj" />
@@ -8,6 +9,7 @@
     <Project Path="src/Zendiator.CodeFixes/Zendiator.CodeFixes.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Zendiator.PubSub.Tests/Zendiator.PubSub.Tests.csproj" />
     <Project Path="tests/Zendiator.Stream.Tests/Zendiator.Stream.Tests.csproj" />
     <Project Path="tests/Zendiator.CodeFixes.Tests/Zendiator.CodeFixes.Tests.csproj" />
     <Project Path="tests/Zendiator.V2.Tests/Zendiator.V2.Tests.csproj" />
