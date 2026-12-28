@@ -16,7 +16,7 @@ For a new .NET 10 web project, start with the [complete POST example](../src/Zen
 
 ## Map a command to HTTP POST
 
-Add `Zendiator` and `Zendiator.AspNetCore` 2.0.0 to the web project. The sample puts `[MapPost("/api/orders")]` on `CreateOrder : IRequest<OrderResult>`. The static handler receives the message, the injected `OrderIds` service and the request cancellation token.
+Add `Zendiator` and `Zendiator.AspNetCore` 2.1.0 to the web project. The sample puts `[MapPost("/api/orders")]` on `CreateOrder : IRequest<OrderResult>`. The static handler receives the message, the injected `OrderIds` service and the request cancellation token.
 
 ```csharp
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -33,7 +33,7 @@ await using var app = builder.Build();
 app.MapZendiatorEndpoints();
 ```
 
-Map each path once. The generated endpoint reads the JSON body and calls `SendAsync` in the HTTP request scope. The sample's `PositiveQuantity<,>` middleware rejects quantities below one before the handler assigns an ID.
+Map each HTTP method and path pair once. The generated endpoint reads the JSON body and calls `SendAsync` in the HTTP request scope. The sample's `PositiveQuantity<,>` middleware rejects quantities below one before the handler assigns an ID.
 
 | Request body | Union case | HTTP response |
 | --- | --- | --- |
@@ -41,7 +41,26 @@ Map each path once. The generated endpoint reads the JSON body and calls `SendAs
 | `{"sku":"two","quantity":0}` | `ValidationFailed` | 400 and Problem Details |
 | `{"sku":"blocked","quantity":1}` | `UnauthorizedError` | 403 and Problem Details |
 
-For union results, case names ending in `Created`, `ValidationFailed` and `UnauthorizedError` select these status codes. Other payloads return 200. A result-free command returns 204. A missing or malformed JSON body raises a bad-request error. A non-JSON content type produces 415. Set up authentication and authorization separately in ASP.NET Core.
+A missing or malformed JSON body produces 400. A non-JSON content type produces 415. Configure authentication and authorization separately in ASP.NET Core.
+
+## Choose a method and response
+
+`[MapGet]` and `[MapDelete]` bind public constructor parameters from route values first, then query parameters. Use strings, enums, `IParsable<T>` or nullable types. Missing required or invalid values produce 400. `[MapPost]`, `[MapPut]` and `[MapPatch]` read JSON bodies. `[MapSse]` maps a GET stream and flushes each JSON item as a `text/event-stream` frame. See [keyed progress events](../tests/Zendiator.V2.Tests/HttpTests.cs).
+
+Select a named composition with `app.MapZendiatorEndpoints<TComposition>()`. Configure the JSON context for input bodies and success payloads before mapping. Mapping resolves their metadata once. Generated OpenAPI metadata describes accepted input and union responses, including validation short circuits.
+
+`IValidationErrors.Errors` produces a 400 validation problem. For other payloads, `[HttpStatus(code)]` takes precedence over the type suffix.
+
+| Type suffix | HTTP |
+| --- | --- |
+| `Created` | 201 |
+| `NoContent` | 204 |
+| `ValidationFailed` | 400 |
+| `Unauthorized` | 401 |
+| `UnauthorizedError`, `Forbidden`, `ForbiddenError` | 403 |
+| `NotFound`, `NotFoundError` | 404 |
+| `Conflict`, `ConflictError` | 409 |
+| Other payload / no result | 200 / 204 |
 
 ## Replay an outbox message
 
@@ -79,7 +98,7 @@ The generated discriminator uses the concrete type's simple name. Two commands w
 | `TrySendAsync(value, out var pending, token)` | Returns `false` for an unknown runtime type. On success, await `pending` once. |
 | `SendObjectAsync(value, token)` | Dispatches a known request or throws `ArgumentException` for an unknown type. |
 
-The generated switch matches exact registered request types, including boxable synchronous requests. It excludes streams, notifications and ref structs. Passing value types through `object` may box them. Prefer [typed calls](dispatch.md) when the request type is known.
+The generated dispatcher matches exact registered request types, including boxable synchronous requests. It excludes streams, notifications and ref structs. Passing value types through `object` may box them. Prefer [typed calls](dispatch.md) when the request type is known.
 
 ## Collect traces, metrics and logs
 

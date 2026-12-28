@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Zendiator.PubSub/Zendiator.PubSub.csproj" />
+    <ProjectReference Include="../../src/Zendiator.AspNetCore/Zendiator.AspNetCore.csproj" />
     <ProjectReference Include="../../src/Zendiator/Zendiator.csproj" />
     <ProjectReference Include="../../src/Zendiator.SourceGenerator/Zendiator.SourceGenerator.csproj" />
     <EmbeddedResource Include="../../benchmarks/Zendiator.UseCaseBenchmarks/Work.cs" LogicalName="Zendiator.PooledProducer.WorkSource" />

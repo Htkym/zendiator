@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Zendiator.SourceGenerator;
 
-internal static class Discovery
+internal static partial class Discovery
 {
     private const string Library = "Zendiator.";
     private static readonly SymbolDisplayFormat Format = SymbolDisplayFormat.FullyQualifiedFormat
@@ -60,13 +60,11 @@ internal static class Discovery
     private static Message MessageOf(ITypeSymbol type, Compilation compilation)
     {
         var bases = Bases(type).ToList();
-        var endpoint = type.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() is
-            "Zendiator.MapPostAttribute" or "Microsoft.AspNetCore.Mvc.HttpPostAttribute");
         var json = bases.FirstOrDefault(t => Has(t, "GenerateRequestJsonPolymorphism"));
         return new(Name(type), type.Name, Traits(type), new(Attributes(type, compilation)),
             Option(Attribute(type, "Notification"), "Strategy"),
             bases.Any(b => b.ContainingNamespace.ToDisplayString() == "Zendiator" && b.Name is "IMultiRequest" or "ISyncMultiRequest"),
-            type.IsRefLikeType, endpoint?.ConstructorArguments.FirstOrDefault().Value as string,
+            type.IsRefLikeType, Endpoints(type),
             json == null ? null : new JsonRoot(Name(json), json.DeclaringSyntaxReferences.IsEmpty ? null :
                 json.TypeKind == TypeKind.Interface ? "interface" : json.IsRecord ? "record" : "class"), Public(type),
             new(type.GetAttributes().Where(a => a.AttributeClass != null).Select(a => Name(a.AttributeClass!))),
@@ -87,17 +85,27 @@ internal static class Discovery
         return new(traits);
     }
 
-    private static EquatableArray<string> ResponseCases(ITypeSymbol type, Compilation compilation)
+    private static EquatableArray<string> ResponseCases(ITypeSymbol type, Compilation compilation, Message request,
+        out EquatableArray<HttpResponse> responses)
     {
-        if (type is not INamedTypeSymbol named || type.SpecialType != SpecialType.None)
-            return default;
-        var marker = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.UnionAttribute");
-        if (!type.GetAttributes().Any(a => marker != null && SymbolEqualityComparer.Default.Equals(a.AttributeClass, marker)) &&
-            !named.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is TypeDeclarationSyntax { Keyword.ValueText: "union" }))
-            return default;
-        return new(named.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public &&
-            c.Parameters.Length == 1 && c.Parameters[0].RefKind is RefKind.None or RefKind.In)
-            .Select(c => Name(c.Parameters[0].Type)));
+        responses = default;
+        if (type is INamedTypeSymbol named && type.SpecialType == SpecialType.None)
+        {
+            var marker = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.UnionAttribute");
+            if (type.GetAttributes().Any(a => marker != null && SymbolEqualityComparer.Default.Equals(a.AttributeClass, marker)) ||
+                named.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is TypeDeclarationSyntax { Keyword.ValueText: "union" }))
+            {
+                var cases = named.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public &&
+                    c.Parameters.Length == 1 && c.Parameters[0].RefKind is RefKind.None or RefKind.In)
+                    .Select(c => c.Parameters[0].Type);
+                if (request.Endpoints.Count > 0)
+                    responses = new(cases.Select(Response));
+                return new(cases.Select(Name));
+            }
+        }
+        if (request.Endpoints.Count > 0 && type.SpecialType != SpecialType.System_Void)
+            responses = new(new[] { Response(type) });
+        return default;
     }
 
     private static bool Pure(INamedTypeSymbol type, HashSet<ISymbol> path)
@@ -165,8 +173,9 @@ internal static class Discovery
             }
             if (Implements(request, "Zendiator.INotification"))
                 family = family == Family.Send ? Family.Publish : Family.PublishAsync;
-            var handler = new Handler(MessageOf(request, compilation), family, Name(result), Activation(type, true), method.Name,
-                new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method, compilation)), ResponseCases(result, compilation), 0, Traits(result),
+            var message = MessageOf(request, compilation);
+            var handler = new Handler(message, family, Name(result), Activation(type, true), method.Name,
+                new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method, compilation)), ResponseCases(result, compilation, message, out var responses), responses, 0, Traits(result),
                 ReturnsTask: method.ReturnType.Name == "Task" && family is Family.SendAsync or Family.PublishAsync);
             yield return ConvertIterator(handler, method, method, compilation, token);
             yield break;
@@ -191,8 +200,9 @@ internal static class Discovery
             var args = contract.TypeArguments;
             var result = args.Length > 1 ? args[1] : compilation.GetSpecialType(SpecialType.System_Void);
             var order = Attribute(type, "HandlerOrder");
-            var handler = new Handler(MessageOf(args[0], compilation), family.Value, Name(result), Activation(type), member.Name,
-                new(member.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(type, compilation)), ResponseCases(result, compilation),
+            var message = MessageOf(args[0], compilation);
+            var handler = new Handler(message, family.Value, Name(result), Activation(type), member.Name,
+                new(member.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(type, compilation)), ResponseCases(result, compilation, message, out var responses), responses,
                 Option(order, "Order") ?? order?.ConstructorArguments.FirstOrDefault().Value as int? ?? 0,
                 Traits(result),
                 args.Length == 3 ? Name(args[2]) : null,

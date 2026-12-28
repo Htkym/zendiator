@@ -6,4 +6,6 @@ Run `& $skill -Mode Drive @inputs @run -Cases adapters -NativeAot` on the staged
 - [Sample.Api](../../../../samples/Zendiator.Sample.Api/Program.cs) starts a loopback server. The command replay and the three HTTP cases must reach 201, 400 with problem details and 403. The 1,000-request loop checks the handler count, 1,004 activities and 1,004 histogram measurements.
 - Check the DLLs from both application output directories against the package hashes. The native pass repeats the HTTP check with reflection-based JSON disabled, validates the execution plan and rebuilds with emitted sources in the project tree.
 
+[HTTP tests](../../../../tests/Zendiator.V2.Tests/HttpTests.cs) compare generated metadata and runtime status codes. They exercise GET, DELETE, PUT, POST, PATCH, short-circuit validation and live keyed SSE cancellation.
+
 The elapsed time includes the client and loopback transport. Use the dispatch benchmarks for per-call timings.

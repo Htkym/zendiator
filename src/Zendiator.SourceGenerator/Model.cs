@@ -39,8 +39,14 @@ internal enum Family
 }
 
 internal sealed record JsonRoot(string Type, string? Declaration);
+internal sealed record Endpoint(string Method, string Pattern, string? EventType, string? Arguments, string? Error)
+{
+    internal string Verb => Method == "Sse" ? "Get" : Method;
+    internal bool Body => Verb is "Post" or "Patch" or "Put";
+}
+internal sealed record HttpResponse(string Type, int Status, bool Validation = false);
 internal sealed record Message(string Type, string Name, EquatableArray<string> Bases, EquatableArray<Stage> Stages,
-    int? Strategy, bool Multi, bool RefLike, string? Endpoint, JsonRoot? JsonBase, bool IsPublic, EquatableArray<string> AttributeTypes = default, bool UnionCase = false)
+    int? Strategy, bool Multi, bool RefLike, EquatableArray<Endpoint> Endpoints, JsonRoot? JsonBase, bool IsPublic, EquatableArray<string> AttributeTypes = default, bool UnionCase = false)
 {
     internal bool Matches(string? type)
     {
@@ -77,7 +83,8 @@ internal sealed record Service(string Type, int? Lifetime, EquatableArray<string
 }
 
 internal sealed record Handler(Message Request, Family Family, string Result, Service Service, string Method,
-    EquatableArray<string> Arguments, EquatableArray<Stage> Stages, EquatableArray<string> Cases, int Order,
+    EquatableArray<string> Arguments, EquatableArray<Stage> Stages, EquatableArray<string> Cases,
+    EquatableArray<HttpResponse> Responses, int Order,
     EquatableArray<string> ResultTraits, string? Cursor = null, string? Iterator = null, string? Contract = null, bool ReturnsTask = false,
     string? IteratorFallbackReason = null, bool RequirePooledStream = false, bool ContextFree = false);
 
@@ -101,5 +108,6 @@ internal sealed record Composition(string Namespace, string? Marker, int Cache, 
     EquatableArray<Union> Unions, bool Scan, string Intercept, bool Extension, Issue Site, EquatableArray<Issue> Issues,
     bool Testing = false, EquatableArray<MiddlewareUse> Uses = default, bool AspNet = false, bool PubSub = false,
     EquatableArray<UnionSelection> UnionSelections = default);
-internal sealed record Adapter(string Namespace, Issue Site, Message Request, bool Http, bool Void, EquatableArray<string> Cases);
+internal sealed record Adapter(string Namespace, string? Marker, Issue Site, Message Request, string Method, string Result,
+    bool Union, EquatableArray<HttpResponse> Responses);
 internal sealed record Output(EquatableArray<SourceFile> Files, EquatableArray<Issue> Issues, EquatableArray<Adapter> Adapters = default, string? Plan = null);

@@ -1,4 +1,4 @@
-# Zendiator.AspNetCore 2.0
+# Zendiator.AspNetCore 2.1
 
 Generate ASP.NET Core Minimal API endpoints from typed Zendiator requests. Each `[MapPost]` route reads a JSON body, resolves the mediator from the request scope and passes `HttpContext.RequestAborted` to `SendAsync`.
 
@@ -9,8 +9,8 @@ Use a .NET 10 or .NET 11 web project. Add both packages to the project that call
 ```sh
 dotnet new web -n Totals -f net10.0
 cd Totals
-dotnet add package Zendiator --version 2.0.0
-dotnet add package Zendiator.AspNetCore --version 2.0.0
+dotnet add package Zendiator --version 2.1.0
+dotnet add package Zendiator.AspNetCore --version 2.1.0
 ```
 
 Replace `Program.cs` with the following code.
@@ -52,3 +52,7 @@ curl -i --json '{"count":6,"price":7}' http://127.0.0.1:5098/total
 A result-free request returns 204. On .NET 11, response union cases ending in `Created`, `ValidationFailed` or `UnauthorizedError` map to 201, 400 or 403. The last two return Problem Details. Configure access control in ASP.NET Core.
 
 [HTTP, outbox and Native AOT guide](https://github.com/Htkym/zendiator/blob/main/docs/aspnetcore.md) · [Runnable order API](https://github.com/Htkym/zendiator/blob/main/samples/Zendiator.Sample.Api/Program.cs)
+
+## Bind a route or stream events
+
+Use `MapGet` or `MapDelete` for route and query parameters. Use `MapPost`, `MapPut` or `MapPatch` for JSON. Apply `MapSse` to a stream request to flush one event per item. The generator also emits OpenAPI response metadata. Register all JSON body types before mapping the endpoints. [HTTP guide](https://github.com/Htkym/zendiator/blob/main/docs/aspnetcore.md)

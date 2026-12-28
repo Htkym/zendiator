@@ -34,7 +34,7 @@ The steady-state allocation measurements cover warmed typed cursors with compati
 
 ## HTTP and telemetry
 
-The endpoint adapter maps POST requests to asynchronous handlers. Include each request and successful response type in the JSON context. Configure application authentication and authorization separately. The generated 403 response represents an outcome of dispatch.
+The endpoint adapter maps GET, DELETE, POST, PUT, PATCH and SSE. Register each method and path once. Include each request and successful response type in the JSON context. Configure application authentication and authorization separately. The generated 403 response represents an outcome of dispatch.
 
 Outbox messages use the concrete type name as a discriminator. Names must be unique under the base contract. Register the generated modifier and use [System.Text.Json metadata mode](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/polymorphism#additional-polymorphic-serialization-details). Plan a data migration before changing persisted command names.
 

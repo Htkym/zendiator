@@ -16,7 +16,7 @@ dotnet run --project samples/Zendiator.Sample.Api -c Release -- --verify
 
 ## コマンドを HTTP POST で受け付ける
 
-Web プロジェクトに `Zendiator` と `Zendiator.AspNetCore` の 2.0.0 を追加します。サンプルでは `CreateOrder : IRequest<OrderResult>` に `[MapPost("/api/orders")]` を付けています。静的ハンドラーは注文、DI が提供する `OrderIds`、リクエストのキャンセルトークンを受け取ります。
+Web プロジェクトに `Zendiator` と `Zendiator.AspNetCore` の 2.1.0 を追加します。サンプルでは `CreateOrder : IRequest<OrderResult>` に `[MapPost("/api/orders")]` を付けています。静的ハンドラーは注文、DI が提供する `OrderIds`、リクエストのキャンセルトークンを受け取ります。
 
 ```csharp
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -33,7 +33,7 @@ await using var app = builder.Build();
 app.MapZendiatorEndpoints();
 ```
 
-各パスは 1 回だけ登録します。生成されたエンドポイントは JSON の本文を読み、HTTP リクエストのスコープで `SendAsync` を呼びます。数量が 1 未満なら、注文番号を発行する前に `PositiveQuantity<,>` が入力エラーを返します。
+HTTP メソッドとパスの組み合わせごとに 1 回だけ登録します。生成されたエンドポイントは JSON の本文を読み、HTTP リクエストのスコープで `SendAsync` を呼びます。数量が 1 未満なら、注文番号を発行する前に `PositiveQuantity<,>` が入力エラーを返します。
 
 | リクエスト本文 | Union のケース | HTTP 応答 |
 | --- | --- | --- |
@@ -41,7 +41,26 @@ app.MapZendiatorEndpoints();
 | `{"sku":"two","quantity":0}` | `ValidationFailed` | 400 と Problem Details |
 | `{"sku":"blocked","quantity":1}` | `UnauthorizedError` | 403 と Problem Details |
 
-応答が Union の場合、ケースの型名の末尾が `Created`、`ValidationFailed`、`UnauthorizedError` のときに表のステータスコードを返します。ほかの結果には 200、結果がないコマンドには 204 を返します。JSON の本文が空の場合や形式が正しくない場合は不正なリクエストとして扱います。コンテンツの種類が JSON でなければ 415 になります。認証と認可は ASP.NET Core で別途設定してください。
+JSON の本文が空または不正なら 400、コンテンツの種類が JSON 以外なら 415 を返します。認証と認可は ASP.NET Core で別途設定してください。
+
+## HTTP メソッドと応答の型を選ぶ
+
+`[MapGet]` と `[MapDelete]` は公開コンストラクターの各引数をルート値、クエリの順に探します。`string`、列挙型、`IParsable<T>`、null 許容型を使えます。必須項目がない場合や変換に失敗した場合は 400 になります。`[MapPost]`、`[MapPut]`、`[MapPatch]` は JSON 本文を読みます。`[MapSse]` は GET で各要素を `text/event-stream` として送ります。[キー別の配信例](../tests/Zendiator.V2.Tests/HttpTests.cs)を参照してください。
+
+名前付きの構成は `app.MapZendiatorEndpoints<TComposition>()` で選択します。登録時に JSON 型情報を解決するため、それまでにリクエストと成功応答の型を JSON コンテキストに含めます。生成される OpenAPI のメタデータには入力と、検証による短絡を含む各応答が反映されます。
+
+`IValidationErrors.Errors` は 400 の検証エラーとして返します。それ以外は `[HttpStatus(code)]` が型名の末尾より優先されます。
+
+| 型名の末尾 | HTTP |
+| --- | --- |
+| `Created` | 201 |
+| `NoContent` | 204 |
+| `ValidationFailed` | 400 |
+| `Unauthorized` | 401 |
+| `UnauthorizedError`, `Forbidden`, `ForbiddenError` | 403 |
+| `NotFound`, `NotFoundError` | 404 |
+| `Conflict`, `ConflictError` | 409 |
+| その他の結果 / 戻り値なし | 200 / 204 |
 
 ## Outbox のメッセージを再送する
 
