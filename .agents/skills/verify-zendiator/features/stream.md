@@ -8,4 +8,6 @@ Run `& $skill -Mode Drive @inputs @run -Cases stream -NativeAot`. Omit the switc
 
 The [stream property](../../../../tests/Zendiator.Stream.Tests/StreamPropertyTests.cs) uses CsCheck to compare 10,000 generated prefixes and re-enumerations with the ordered LINQ result. Its scope is the item transform in [Stream.cs](../../../../src/Zendiator.SourceGenerator/Stream.cs) and one release per enumeration. Run Zendiator.Stream.Tests through the .NET test runner.
 
+[Generated cursor tests](../../../../tests/Zendiator.Stream.Tests/GeneratedStreamTests.cs) check while loops, early exit, resource ownership and ambient context. [Iterator diagnostics](../../../../tests/Zendiator.Generator.Tests/StreamIteratorTests.cs) verify ZEN2020 and the optional fallback.
+
 Await each operation once. Keep the scope alive through disposal. See [streaming](../../../../docs/streaming.md) for conversion boundaries and [the bounded model](../../verify-zendiator-formal/SKILL.md) for cleanup precedence.

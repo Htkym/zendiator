@@ -50,6 +50,8 @@ public readonly record struct PubSubStreamOptions(
 
 public interface IPublisher<TMessage>
 {
+    /// <summary>Publish using the topic's strategy without a cancellation token.</summary>
+    PublishOperation PublishAsync(TMessage message) => new(PublishAsync(message, default, null));
     ValueTask PublishAsync(TMessage message, CancellationToken cancellationToken = default, PublishStrategy? strategy = null);
 }
 

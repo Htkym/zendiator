@@ -1,4 +1,4 @@
-# Zendiator 2.0 のミドルウェア、通知、テスト
+# Zendiator 2.1 のミドルウェア、通知、テスト
 
 [English](pipelines.md) · [登録と呼び出し](dispatch.ja.md) · [ストリーム](streaming.ja.md) · [応答の Union](unions.ja.md)
 
@@ -153,4 +153,42 @@ public sealed class Receipt : INotificationHandler<Placed>
 
 [Zendiator.Testing の例](../src/Zendiator.Testing/README.md)では DI コンテナーを構築せずに生成済みのルートを実行します。`ZendiatorTest.Create<THandler>` にコレクション式でミドルウェアを渡し、`ZendiatorSpy.Replace` で内部のリクエストの応答を差し替えます。`spy.Calls` には呼び出しが順に記録されます。
 
-DI からの取得と破棄を調べる場合はアプリのスコープを使います。ルートごとの呼び出し順は[実行計画](diagnostics/configuration.md#execution-plan)、実行時の動作は[トレースとメトリクス](aspnetcore.ja.md)で確認できます。
+DI からの取得と破棄を調べる場合はアプリのスコープを使います。ルートごとの呼び出し順は[実行計画](diagnostics/configuration.ja.md#実行計画)、実行時の動作は[トレースとメトリクス](aspnetcore.ja.md)で確認できます。
+
+## コールバックの引数にサービスを注入する
+
+`Before(Invoice request, IClock clock, IAudit? audit)` のように、リクエストの後にサービスを指定できます。トークン、例外、終了情報、属性の設定、結果、状態を優先し、残りのサービスを現在のスコープから解決します。null 許容の参照型は未登録でも使えます。対応する役割のないプリミティブ型は指定できません。対象のメッセージは[ルートの述語](dispatch.ja.md#登録をモジュールにまとめる)で選べます。
+
+`sync-split` のルートでは、処理の開始時とハンドラーの呼び出し時に同期完了を確認します。中断時は終了処理をプールされた継続に一度だけ引き継ぎます。終了処理が非同期の場合や状態を非同期で破棄する場合は、単一の非同期メソッドで処理します。
+
+## 後続のメッセージを送る
+
+静的ハンドラーは `Cascaded` をそのまま返すか、`Task` または `ValueTask` に包んで返せます。呼び出し側が受け取るのは応答だけです。次の例では `SendAsync` の戻り値が `ValueTask<int>` になります。
+
+```csharp
+public sealed record Saved(int Id) : INotification;
+public sealed record Save(int Id) : IRequest<int>
+{
+    [Handler]
+    public static ValueTask<Cascaded<int, Saved>> HandleAsync(Save request, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return new(new Cascaded<int, Saved>(request.Id, new Saved(request.Id)));
+    }
+}
+```
+
+2 件を返すときは `Cascaded<TResponse,TFirst,TSecond>` を使います。`null` のメッセージは送りません。構造体を省略可能にするには、型引数に null 許容の構造体を指定します。
+
+| メッセージ | 送信のタイミング |
+| --- | --- |
+| `[GenerateRequestJsonPolymorphism]` 付きの基底型を持つ | 非同期ルートで、ハンドラー直後かつコミット前に、登録済みの `IOutboxSink.EnqueueAsync<TMessage>` の完了を待ちます。 |
+| `INotification` | 最外側の処理が正常終了してから静的ハンドラーと、設定した場合は[動的な購読者](pubsub.ja.md)にも通知します。 |
+| `IRequest`、`ISyncRequest` | 正常終了後に登録済みルートへ送信します。非同期の要求には非同期の親ルートが必要です。 |
+| その他 | `UsePubSub()` を有効にして、対応する同期または非同期のトピックへ直接配信します。 |
+
+トランザクションと永続化先はアプリ側で用意します。コミット後に購読者の処理が失敗しても、元の処理は確定済みです。後続処理を再実行しても結果が重複しないようにしてください。[順序のテスト](../tests/Zendiator.V2.Tests/CascadingTests.cs)も参照できます。
+
+## 本番ハンドラーをテストする
+
+`ZendiatorTest.Create<THandler>` は、生成済みの `IZendiator` をコンストラクターで受け取るハンドラーにプロキシを渡します。スパイで呼び出しを記録し、差し替えのない要求は実際の生成ルートに渡します。`Replace` に加えて `ReplaceSync`、`ReplacePublish`、`ReplacePublishAsync`、`ReplaceStream` が使えます。Pub/Sub を参照すると、`spy.Publisher<T>()` で配信したメッセージを記録できます。`spy.Observe(subscriber)` で受信を記録する場合は、購読の終了時に戻り値を破棄してください。[テスト例](../tests/Zendiator.V2.Tests/TestingTests.cs)

@@ -24,7 +24,7 @@ internal sealed record Issue(string Id, string Message, string File, TextSpan Sp
             Id switch
             {
                 "ZEN2100" => DiagnosticSeverity.Info,
-                "ZEN2002" => DiagnosticSeverity.Warning,
+                "ZEN2002" or "ZEN2015" => DiagnosticSeverity.Warning,
                 _ => DiagnosticSeverity.Error
             }),
             trees?.Length == 1 ? Location.Create(trees[0], Span) : Location.Create(File, Span, Lines), Message));
@@ -76,17 +76,25 @@ internal sealed record Message(string Type, string Name, EquatableArray<string> 
 }
 
 internal sealed record Service(string Type, int? Lifetime, EquatableArray<string> Dependencies, bool Static, bool ValueType, bool Constructible, bool ExplicitLifetime,
-    EquatableArray<Service> Children = default, bool SingleConstructor = false, bool Disposable = false)
+    EquatableArray<Service> Children = default, bool SingleConstructor = false, bool Disposable = false, bool ThreadSafe = false, bool EmptyConstructor = false)
 {
     public bool Shared => Lifetime == null;
     public bool Boxed => ValueType && !Shared;
 }
 
+internal enum Delivery
+{
+    Outbox, Notification, Request, SyncRequest, Topic
+}
+internal sealed record FollowUp(Message Message, string Member, Delivery Delivery);
+internal sealed record Cascade(string Envelope, EquatableArray<FollowUp> Messages);
+
 internal sealed record Handler(Message Request, Family Family, string Result, Service Service, string Method,
     EquatableArray<string> Arguments, EquatableArray<Stage> Stages, EquatableArray<string> Cases,
     EquatableArray<HttpResponse> Responses, int Order,
     EquatableArray<string> ResultTraits, string? Cursor = null, string? Iterator = null, string? Contract = null, bool ReturnsTask = false,
-    string? IteratorFallbackReason = null, bool RequirePooledStream = false, bool ContextFree = false);
+    string? IteratorFallbackReason = null, bool RequirePooledStream = false, bool ContextFree = false,
+    Cascade? Cascade = null);
 
 internal sealed record Callback(string Name, bool Static, int Arity, EquatableArray<string> Parameters,
     string Result, bool Awaits, bool Nullable, bool Disposable, bool AsyncDisposable, EquatableArray<string> Constraints, string? Contract,
@@ -103,9 +111,12 @@ internal sealed record Union(string Type, EquatableArray<string> Cases, bool Not
 }
 internal sealed record Options(string Marker, int Cache, bool Plan);
 internal sealed record MiddlewareUse(string Type, string? Predicate, Stage? Definition);
+internal sealed record ExternalMediator(string Type, EquatableArray<string> Methods, EquatableArray<string> RefLikeRequests, bool CanImport);
 internal sealed record Composition(string Namespace, string? Marker, int Cache, bool Plan, bool Telemetry,
     EquatableArray<Handler> Handlers, EquatableArray<Message> Notifications, EquatableArray<Stage> Stages,
     EquatableArray<Union> Unions, bool Scan, string Intercept, bool Extension, Issue Site, EquatableArray<Issue> Issues,
+    bool Parallel = false, EquatableArray<Service> Registrations = default, bool GenerateTestProxy = false,
+    EquatableArray<ExternalMediator> ExternalMediators = default, bool TestPubSub = false,
     bool Testing = false, EquatableArray<MiddlewareUse> Uses = default, bool AspNet = false, bool PubSub = false,
     EquatableArray<UnionSelection> UnionSelections = default);
 internal sealed record Adapter(string Namespace, string? Marker, Issue Site, Message Request, string Method, string Result,

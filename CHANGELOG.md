@@ -1,5 +1,17 @@
 # Zendiator changelog
 
+## 2.1.0
+
+[Release notes](docs/release/2.1.0-release-notes.md) · [日本語](docs/release/2.1.0-release-notes.ja.md) · [Upgrade guide](docs/upgrading.md) · [Pub/Sub](docs/pubsub.md) · [Performance](benchmarks/README.md)
+
+- Ship separate `net10.0` and `net11.0` assemblies in Zendiator, Abstractions, PubSub, AspNetCore and Testing.
+- Compose local registration modules, combine route predicates and inject services into middleware callbacks.
+- Split synchronously completed hooks, share scoped activation and fuse synchronous stream transforms. Require pooling with ZEN2020.
+- Generate request unions from registrations or a two-case partial declaration and dispatch through typed accessors. Use frozen lookup above 16 object routes.
+- Add the optional Zendiator.PubSub package, keyed topics, streams, replay, scope cleanup, telemetry and ZEN2030.
+- Bind HTTP requests, describe union responses in OpenAPI and stream SSE with JSON metadata resolved at startup.
+- Deliver cascaded messages, audit scoped dependencies, migrate MediatR with ZEN2003 and spy on nested production calls.
+
 ## 2.0.0
 
 [Release notes](docs/release/2.0.0-release-notes.md) · [Upgrade from 1.x](docs/upgrading.md) · [日本語の更新ガイド](docs/upgrading.ja.md) · [Performance comparison](benchmarks/README.md)

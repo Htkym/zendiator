@@ -1,15 +1,15 @@
-# Build a request pipeline with Zendiator 2.0
+# Build a request pipeline with Zendiator 2.1
 
 [日本語](getting-started.ja.md) · [Run a larger example](../samples/README.md) · [Upgrade from 1.x](upgrading.md)
 
-Build a console app that greets a user. A middleware stage removes spaces from the input before the handler sees it. You need .NET 10 and C# 14 or later.
+Build a console app that greets a user. A middleware stage removes spaces from the input before the handler sees it. Use .NET 10 or .NET 11 with C# 14 or later. To target .NET 11, replace `-f net10.0` with `-f net11.0`. NuGet selects the library for that framework.
 
 ## Create the application
 
 ```sh
 dotnet new console -n Greetings -f net10.0
 cd Greetings
-dotnet add package Zendiator --version 2.0.0
+dotnet add package Zendiator --version 2.1.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 

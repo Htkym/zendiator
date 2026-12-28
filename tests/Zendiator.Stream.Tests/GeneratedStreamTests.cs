@@ -7,6 +7,7 @@ namespace Zendiator.Stream.Tests;
 public sealed record Range(int Count, bool Suspend) : IStreamRequest<int>
 {
     public int Produced, Closed;
+    public int YieldAt = -1;
 }
 
 [Handler]
@@ -20,7 +21,7 @@ public sealed class Numbers : IStreamHandler<Range, int>
             for (var i = 0; i < count; i++)
             {
                 token.ThrowIfCancellationRequested();
-                if (request.Suspend)
+                if (request.Suspend || i == request.YieldAt)
                     await Task.Yield();
                 request.Produced++;
                 yield return i;
@@ -184,6 +185,58 @@ public sealed class GeneratedStreamTests
         return services.BuildServiceProvider(validateScopes: true);
     }
 
+    [Middleware]
+    public sealed class AppendDigit
+    {
+        public int Digit = 1;
+        public int Scale = 1;
+        public int Map(Range request, int item) => 10 * item + Digit / Scale;
+    }
+
+    [Theory]
+    [InlineData(false, -1)]
+    [InlineData(true, -1)]
+    [InlineData(false, 15)]
+    public async Task Repeated_maps_keep_their_resolved_instances_across_a_late_yield_and_failure(bool transient, int yieldBeforeFailure)
+    {
+        var services = new ServiceCollection();
+        var count = 0;
+        var last = new AppendDigit();
+        if (transient)
+            services.AddTransient(_ => last = new AppendDigit { Digit = ++count });
+        else
+            services.AddScoped(_ => last);
+        services.AddZendiator<AppendDigit>(c =>
+        {
+            c.AddHandler<Numbers>();
+            c.UseMiddleware<AppendDigit>();
+            c.UseMiddleware<AppendDigit>();
+        });
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        await using var scope = provider.CreateAsyncScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<Generated.AppendDigit.IZendiator>();
+        var token = TestContext.Current.CancellationToken;
+        var request = new Range(24, false) { YieldAt = 17 };
+        await using (var cursor = mediator.StreamAsync(request, token).GetAsyncEnumerator(token))
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                Assert.True(await cursor.MoveNextAsync());
+                Assert.Equal(i * 100 + (transient ? 21 : 11), cursor.Current);
+            }
+        }
+        Assert.Equal(1, request.Closed);
+        request.YieldAt = yieldBeforeFailure;
+        await using var failing = mediator.StreamAsync(request, token).GetAsyncEnumerator(token);
+        for (var i = 0; i < 16; i++)
+            Assert.True(await failing.MoveNextAsync());
+        last.Scale = 0;
+        await Assert.ThrowsAsync<DivideByZeroException>(async () => await failing.MoveNextAsync());
+        Assert.Throws<InvalidOperationException>(() => failing.Current);
+        Assert.False(await failing.MoveNextAsync());
+        Assert.Equal(2, request.Closed);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -317,15 +370,69 @@ public sealed class GeneratedStreamTests
         }
     }
 
+    private sealed class CancelAfterOne(CancellationTokenSource source) : IStreamSink<int>
+    {
+        public ValueTask<bool> OnNextAsync(int item, CancellationToken cancellationToken)
+        {
+            source.Cancel();
+            return new(true);
+        }
+    }
+
     [Fact]
-    public async Task Item_middleware_receives_every_yield_before_filtering_and_mapping()
+    public async Task Cancellation_after_the_last_item_takes_precedence_over_synchronous_exhaustion()
+    {
+        await using var provider = CreateProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+        using var source = new CancellationTokenSource();
+        var request = new Range(16, false);
+        await using var cursor = mediator.StreamAsync(request, source.Token).GetAsyncEnumerator(source.Token);
+        for (var i = 0; i < request.Count; ++i)
+            Assert.True(await cursor.MoveNextAsync());
+        source.Cancel();
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await cursor.MoveNextAsync());
+        Assert.Equal(source.Token, error.CancellationToken);
+        Assert.Equal((request.Count, 1), (request.Produced, request.Closed));
+    }
+
+    [Fact]
+    public async Task Cancellation_after_a_synchronous_sink_closes_before_the_next_item()
+    {
+        await using var provider = CreateProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+        using var source = new CancellationTokenSource();
+        var request = new Range(3, false);
+        var stream = mediator.StreamAsync(request, source.Token);
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await stream.ConsumeAsync(new CancelAfterOne(source)));
+        Assert.Equal(source.Token, error.CancellationToken);
+        Assert.Equal((1, 1), (request.Produced, request.Closed));
+    }
+
+    private sealed class StopAfterTwo(List<int> values) : IStreamSink<int>
+    {
+        public async ValueTask<bool> OnNextAsync(int item, CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            values.Add(item);
+            return values.Count < 2;
+        }
+    }
+
+    [Fact]
+    public async Task A_suspended_sink_can_stop_a_filtered_stream_and_enumeration_can_restart()
     {
         var token = TestContext.Current.CancellationToken;
         await using var provider = CreateProvider();
         await using var scope = provider.CreateAsyncScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
         var values = new List<int>();
-        await foreach (var value in mediator.StreamAsync(new FilteredRange(6), token))
+        var stream = mediator.StreamAsync(new FilteredRange(6), token);
+        await stream.ConsumeAsync(new StopAfterTwo(values));
+        Assert.Equal([2, 6], values);
+        values.Clear();
+        await foreach (var value in stream)
             values.Add(value);
         Assert.Equal([2, 6, 10], values);
     }

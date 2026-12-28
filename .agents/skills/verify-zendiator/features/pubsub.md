@@ -1,0 +1,9 @@
+# Packaged Pub/Sub and nested dispatch
+
+Run `& $skill -Mode Drive @inputs @run -Cases pubsub -NativeAot` against the staged feed. For managed execution alone, omit `-NativeAot`.
+
+The [host library](../fixtures/TopicRoutes.cs) imports a module and opts into notification forwarding. The [external consumer](../fixtures/PubSub.cs) registers a singleton topic, replays the last notification and checks that static delivery precedes dynamic delivery. Disposing the child scope must remove its subscription. A scoped stream for key 7 receives 42 and ignores key 6. Disposing the cursor must remove the final subscriber.
+
+The same consumer runs an unmodified library handler twice. The handler publishes a notification through the first generated mediator to static and dynamic subscribers. Its nested request first uses the supplied factor and then a spy replacement. The second mediator forwards a stack-only request without boxing it into the call log. Require `PUBSUB_OK bridge replay scope stream external-spy` in both execution logs. Check the managed DLL against the manifest.
+
+[Publication tests](../../../../tests/Zendiator.PubSub.Tests/PublishOperationTests.cs) check completed and suspended callbacks and custom publishers on .NET 10 and 11. [Concurrency tests](../../../../tests/Zendiator.PubSub.Tests/ConcurrencyTests.cs) exercise subscription reuse, releases, overlapping publication and scope disposal. [Allocation tests](../../../../tests/Zendiator.PubSub.Tests/AllocationTests.cs) measure steady-state delivery, empty topics, removal, keyed delivery and single-subscriber turnover. [Spy tests](../../../../tests/Zendiator.V2.Tests/TestingTests.cs) cover named and default proxies, sync dispatch, notifications and stream replacements. The [bridge tests](../../../../tests/Zendiator.V2.Tests/PubSubBridgeTests.cs) verify strategy and registration order.

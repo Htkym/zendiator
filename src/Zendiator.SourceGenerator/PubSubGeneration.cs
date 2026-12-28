@@ -28,6 +28,32 @@ internal static class PubSubGeneration
                     (method.ReducedFrom ?? method).Parameters.Length == 2 && model.GetInterceptableLocation(call, token) is { } location
                     ? new Registration(location.GetInterceptsLocationAttributeSyntax(), method.ReducedFrom != null) : null;
             }).Where(static r => r != null).Collect();
+        var spies = context.SyntaxProvider.CreateSyntaxProvider(
+            static (node, _) => node is IdentifierNameSyntax { Identifier.ValueText: "ZendiatorSpy" },
+            static (ctx, token) => ctx.SemanticModel.GetTypeInfo(ctx.Node, token).Type?.ToDisplayString() == "Zendiator.Testing.ZendiatorSpy" &&
+                ctx.SemanticModel.Compilation.GetTypeByMetadataName("Zendiator.ZendiatorPubSubOptions") != null);
+        context.RegisterSourceOutput(input.Where(static c => c.TestPubSub).Collect().Combine(spies.Collect()), static (ctx, data) =>
+        {
+            if (!data.Left.IsEmpty || data.Right.Any(used => used))
+                ctx.AddSource("Zendiator.PubSub.Testing.g.cs", Fusion.Header + """
+                    using global::Zendiator.PubSub;
+                    namespace Zendiator.Testing;
+                    internal sealed class SpyPublisher<T>(ZendiatorSpy spy, IPublisher<T>? inner) : IPublisher<T>
+                    {
+                        public ValueTask PublishAsync(T message, CT cancellationToken = default, PublishStrategy? strategy = null)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            spy.Record(message!);
+                            return inner?.PublishAsync(message, cancellationToken, strategy) ?? default;
+                        }
+                    }
+                    internal static class PubSubAssertions
+                    {
+                        public static IPublisher<T> Publisher<T>(this ZendiatorSpy spy, IPublisher<T>? inner = null) => new SpyPublisher<T>(spy, inner);
+                        public static PubSubSubscription Observe<T>(this ZendiatorSpy spy, ISubscriber<T> subscriber) => subscriber.Subscribe(message => spy.Record(message!));
+                    }
+                    """);
+        });
         var bridge = input.Where(static c => c.PubSub || c.Telemetry).Collect();
         context.RegisterSourceOutput(registrations.Combine(topics).Combine(bridge), static (ctx, data) =>
         {
@@ -46,10 +72,13 @@ internal static class PubSubGeneration
             code.AppendLine("ZendiatorPubSubServiceCollectionExtensions.AddZendiatorPubSub(services, configure, static options => {");
             if (compositions.Any(c => c.Telemetry))
                 code.AppendLine("options.EnableTelemetry = true;");
-            var notifications = compositions.Where(c => c.PubSub).SelectMany(c => c.Notifications.Concat(c.Handlers
-                .Where(h => h.Family is Family.Publish or Family.PublishAsync).Select(h => h.Request)));
+            var notifications = compositions.Where(c => c.PubSub).SelectMany(Fusion.Published);
             var defaults = notifications.SelectMany(n => new[] { $"AddTopic<{n.Type}>", $"AddSyncTopic<{n.Type}>" });
-            foreach (var topic in found.Concat(defaults).Distinct().OrderBy(t => t, StringComparer.Ordinal))
+            var cascaded = compositions.Where(c => c.PubSub).SelectMany(c => c.Handlers)
+                .Where(h => h.Cascade != null).SelectMany(h => h.Cascade!.Messages
+                    .Where(m => m.Delivery == Delivery.Topic)
+                    .Select(m => $"Add{(h.Family == Family.Send ? "Sync" : "")}Topic<{m.Message.Type}>"));
+            foreach (var topic in found.Concat(defaults).Concat(cascaded).Distinct().OrderBy(t => t, StringComparer.Ordinal))
                 code.AppendLine($"options.{topic}();");
             code.AppendLine("}); } }");
             ctx.AddSource("Zendiator.PubSub.g.cs", code.ToString());

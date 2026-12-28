@@ -22,6 +22,31 @@ public sealed class DispatchTests
     }
 
     [Fact]
+    public async Task Object_dispatch_distinguishes_unknown_requests_from_null_results_and_pending_work()
+    {
+        await using var provider = Services().BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+        Assert.False(mediator.TrySendAsync(new object(), out _, TestToken));
+        Assert.True(mediator.TrySendAsync(new Echo(null), out var empty, TestToken));
+        Assert.Null(await empty);
+        Assert.Equal("label-5", await mediator.SendObjectAsync(new GetLabel(5), TestToken));
+
+        var source = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Assert.True(mediator.TrySendAsync(new Delayed(source.Task), out var pending, TestToken));
+        Assert.False(pending.IsCompleted);
+        source.SetResult(42);
+        Assert.Equal(42, await pending);
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var work = mediator.SendObjectAsync(new LatchCommand(gate), TestToken);
+        Assert.False(work.IsCompleted);
+        var error = new FormatException();
+        gate.SetException(error);
+        Assert.Same(error, await Assert.ThrowsAsync<FormatException>(async () => await work));
+    }
+
+    [Fact]
     public async Task Suspended_operations_cancellation_and_exceptions_are_preserved()
     {
         await using var provider = Services().BuildServiceProvider();

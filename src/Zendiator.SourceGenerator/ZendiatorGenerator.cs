@@ -142,7 +142,15 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
             }).WithTrackingName("Zendiator.Input");
         PubSubGeneration.Register(context, input);
         var output = input.Collect().SelectMany(static (compositions, _) =>
-            compositions.GroupBy(c => c.Namespace).Select(group => new EquatableArray<Composition>(group)))
+            compositions.GroupBy(c => c.Namespace).Select(group =>
+            {
+                var proxy = compositions.Any(c => c.Testing && c.Handlers.Any(h =>
+                    h.Service.Dependencies.Contains("global::" + group.Key + ".IZendiator")));
+                return new EquatableArray<Composition>(group.Select(c => c with
+                {
+                    GenerateTestProxy = proxy
+                }));
+            }))
             .Select(static (group, _) => Fusion.Generate(group.ToArray())).WithTrackingName("Zendiator.Fusion");
         context.RegisterImplementationSourceOutput(output.Select(static (x, _) => x.Plan).Where(static p => p != null).Collect(),
             static (ctx, plans) => ctx.AddSource("Zendiator.Plan.g.cs", plans.IsEmpty ? "" :

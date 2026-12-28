@@ -1,21 +1,23 @@
-# Zendiator 2.0 for .NET 10 and .NET 11
+# Zendiator 2.1 for .NET 10 and .NET 11
 
-[日本語](README.ja.md) · [NuGet](https://www.nuget.org/packages/Zendiator) · [Upgrade from 1.x](docs/upgrading.md) · [Migrate from MediatR](docs/migrating-from-mediatr.md) · [Release notes](docs/release/2.0.0-release-notes.md)
+[日本語](README.ja.md) · [NuGet](https://www.nuget.org/packages/Zendiator) · [Upgrade from 2.0 or 1.x](docs/upgrading.md) · [Migrate from MediatR](docs/migrating-from-mediatr.md) · [Release notes](docs/release/2.1.0-release-notes.md)
 
 Zendiator is a source-generated C# mediator for in-process CQRS commands, queries, notifications and asynchronous streams. It is an MIT-licensed MediatR alternative for applications that need typed dispatch and Native AOT support.
 
 A Roslyn source generator reads `AddZendiator` at build time. It generates `IZendiator` overloads for the selected handlers and closes generic middleware for each route. You can inspect the [execution plan](docs/diagnostics/configuration.md#execution-plan) before running the application.
 
+With [**Zendiator.PubSub**](#track-job-progress-with-pubsub), subscribe to a job by key, replay its latest update and stream progress to the browser. In our [benchmarks](benchmarks/README.md), publishing to 16 subscribers that completed synchronously allocated **0 B** on both .NET 10 and .NET 11.
+
 ## Install
 
-Use .NET 10 and C# 14 or later. C# 15 `union` declarations require the .NET 11 SDK. Add `Zendiator` to the project that registers the mediator. A console app also needs a DI container.
+NuGet selects the matching `net10.0` or `net11.0` library. Use C# 14 or later. For .NET 11, use `-f net11.0` in the example below. The .NET 11 SDK also supports C# 15 `union` declarations. Add `Zendiator` to the project that registers the mediator. A console app also needs a DI container.
 
-The commands assume a NuGet source with version 2.0.0. To try the checkout directly, [run the host or order API](samples/README.md#build-from-the-checkout).
+To try the checkout directly, [run the host or order API](samples/README.md#build-from-the-checkout).
 
 ```sh
 dotnet new console -n FirstRequest -f net10.0
 cd FirstRequest
-dotnet add package Zendiator --version 2.0.0
+dotnet add package Zendiator --version 2.1.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
@@ -44,15 +46,51 @@ public readonly record struct Add(int Left, int Right) : IRequest<int>
 
 `AddZendiator()` discovers handlers in the calling assembly. For a class handler, use `[Handler]` on an `IRequestHandler<TRequest, TResponse>` implementation. The [first application](docs/getting-started.md) adds a middleware stage that trims input before dispatch.
 
+## Track job progress with Pub/Sub
+
+A dashboard opens after an export has started. Subscribe to the job key to get the current percentage immediately, then receive live updates.
+
+In the console project above, add the optional package and replace `Program.cs`. Pub/Sub works independently of `AddZendiator`.
+
+```sh
+dotnet add package Zendiator.PubSub --version 2.1.0
+```
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+using Zendiator.PubSub;
+
+var services = new ServiceCollection();
+services.AddZendiatorPubSub(o => o.AddKeyedTopic<string, int>(replayLatest: true));
+using var provider = services.BuildServiceProvider(validateScopes: true);
+using var scope = provider.CreateScope();
+var publisher = scope.ServiceProvider.GetRequiredService<IPublisher<string, int>>();
+var subscriber = scope.ServiceProvider.GetRequiredService<ISubscriber<string, int>>();
+
+await publisher.PublishAsync("export", 25);
+using var subscription = subscriber.Subscribe(
+    "export", percent => Console.WriteLine($"{percent}%"), replayLatest: true);
+await publisher.PublishAsync("import", 50);
+await publisher.PublishAsync("export", 75);
+```
+
+Run `dotnet run`. The subscriber receives `25%` on subscription and `75%` on the next export update. The `import` event goes to a different key. Disposing the subscription stops delivery.
+
+Use [`StreamAsync` and SSE](docs/pubsub.md#connect-a-topic-to-sse) to send progress to a browser. Use [`UsePubSub()`](docs/pubsub.md#forward-static-notifications) to forward notifications from the mediator. Topics are scoped by default and live in the current process.
+
 ## Which API should I use?
 
-| Goal | Zendiator 2.0 API |
+| Goal | Zendiator 2.1 API |
 | --- | --- |
 | Send a query or command to one handler | [`SendAsync` or synchronous `Send`](docs/dispatch.md) |
 | Collect results from several handlers in order | [`SendAllAsync` or `SendAll`](docs/dispatch.md#multiple-handlers) |
-| Publish an in-process event to subscribers | [`PublishAsync` or synchronous `Publish`](docs/pipelines.md#publish-an-event) |
+| Notify registered handlers | [`PublishAsync` or synchronous `Publish`](docs/pipelines.md#publish-an-event) |
+| Subscribe at runtime by type or key | [`Zendiator.PubSub`](docs/pubsub.md) |
+| Enqueue durable work and notify after commit | [`Cascaded` and `IOutboxSink`](docs/pipelines.md) |
 | Read or cancel an asynchronous stream | [`StreamAsync` with `await foreach`](docs/streaming.md) |
 | Add validation, timing, retry or caching | [`[Middleware]` callbacks and `IMiddleware<TRequest, TResponse>`](docs/pipelines.md) |
+| Send several registered requests through one type | [`GenerateRequestUnion("OrderCommand")`](docs/unions.md) |
 | Return typed success or validation errors without exceptions | [C# 15 response unions and `UnionOutcome<T>`](docs/unions.md) |
 | Dispatch a deserialized request from a known set | [`TrySendAsync` or `SendObjectAsync`](docs/aspnetcore.md#replay-an-outbox-message) |
 
@@ -64,9 +102,10 @@ For separate modules, use `AddZendiator<TModule>()`. Both registration forms sup
 | --- | --- |
 | [Zendiator](src/Zendiator/README.md) | Application or module that calls `AddZendiator`. Includes the runtime, generator and diagnostics. |
 | [Zendiator.Abstractions](src/Zendiator.Abstractions/README.md) | Shared libraries that define messages or implement handlers. |
-| [Zendiator.AspNetCore](src/Zendiator.AspNetCore/README.md) | ASP.NET Core Minimal API that maps requests to POST endpoints. |
+| [Zendiator.PubSub](src/Zendiator.PubSub/README.md) | Applications with typed or keyed subscriptions, latest-value replay or bounded streams. |
+| [Zendiator.AspNetCore](src/Zendiator.AspNetCore/README.md) | Minimal APIs with HTTP routes, OpenAPI metadata and SSE. |
 | [Zendiator.Testing](src/Zendiator.Testing/README.md) | Tests that run handlers with middleware and replace selected nested requests. |
-| [Zendiator.CodeFixes](src/Zendiator.CodeFixes/README.md) | Projects that need Roslyn code actions for missing handlers or 1.x migration. |
+| [Zendiator.CodeFixes](src/Zendiator.CodeFixes/README.md) | Projects that need Roslyn code actions for missing handlers or migration from MediatR or 1.x. |
 
 ## ASP.NET Core Minimal APIs and Native AOT
 

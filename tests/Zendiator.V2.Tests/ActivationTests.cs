@@ -55,6 +55,45 @@ public sealed class VersionHandler(Settings settings) : IRequestHandler<GetVersi
 
 public sealed class ActivationTests
 {
+    public sealed record Capture(List<object> Trace) : ISyncRequest<object>;
+
+    [Middleware(Lifetime = ServiceLifetime.Scoped)]
+    public sealed class TraceReceiver
+    {
+        public void Before(Capture request) => request.Trace.Add(this);
+    }
+
+    [Handler(Lifetime = ServiceLifetime.Scoped)]
+    public sealed class Identity<T> : ISyncRequestHandler<Capture, object>
+    {
+        public object Handle(Capture request, CancellationToken token) => this;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Service_identity_matches_direct_DI_when_a_scoped_graph_has_a_transient_override(bool custom)
+    {
+        var services = new ServiceCollection();
+        if (custom)
+            services.AddTransient<TraceReceiver>();
+        services.AddZendiator<Capture>(c =>
+        {
+            c.UseMiddleware<TraceReceiver>();
+            c.AddHandler<Identity<int>>();
+        });
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var sp = scope.ServiceProvider;
+        var mediator = sp.GetRequiredService<Generated.Capture.IZendiator>();
+        var request = new Capture([]);
+        var first = mediator.Send(request, TestContext.Current.CancellationToken);
+        Assert.Same(sp.GetRequiredService<Identity<int>>(), first);
+        Assert.Same(first, mediator.Send(request, TestContext.Current.CancellationToken));
+        Assert.Equal(!custom, ReferenceEquals(request.Trace[0], request.Trace[1]));
+        Assert.Equal(!custom, ReferenceEquals(request.Trace[0], sp.GetRequiredService<TraceReceiver>()));
+    }
+
     [Fact]
     public async Task Each_provider_supplies_its_own_constructor_dependencies()
     {

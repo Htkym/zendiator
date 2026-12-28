@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -11,12 +11,14 @@
     <PackageTags>$(PackageTags);requests;notifications;async-streams;middleware;dependency-injection</PackageTags>
     <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Zendiator.Abstractions/Zendiator.Abstractions.csproj" />
     <ProjectReference Include="../Zendiator.SourceGenerator/Zendiator.SourceGenerator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
-    <None Update="README.md" Pack="true" PackagePath="/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="../../docs/icon/icon.png" Pack="true" PackagePath="/" />
     <None Include="../Zendiator.SourceGenerator/bin/$(Configuration)/netstandard2.0/Zendiator.SourceGenerator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" />
     <None Include="buildTransitive/Zendiator.targets" Pack="true" PackagePath="buildTransitive/" />

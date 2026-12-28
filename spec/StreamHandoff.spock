@@ -1,0 +1,198 @@
+type Cursor =
+    | Local
+    | Moving
+    | Closing
+    | Returned
+    | Reused
+
+type Reader =
+    | Before
+    | Marked
+    | Permitted
+    | Checked
+    | Entered
+    | Reading
+    | Finished
+
+type Visitor =
+    | Outside
+    | Revoking
+    | Fenced
+    | Acquiring
+    | Running
+    | Done
+
+struct State {
+    cursor: Cursor,
+    reader: Reader,
+    visitor: Visitor,
+    disposing: Bool,
+    stale: Bool,
+    revoked: Bool,
+    visible: Bool,
+}
+
+impl State {
+    action init() -> State {
+        let dispose = one_of({true, false});
+        let stale = one_of({true, false});
+        State {
+            cursor: Local,
+            reader: Before,
+            visitor: Outside,
+            disposing: dispose,
+            stale: stale,
+            revoked: false,
+            visible: false,
+        }
+    }
+
+    action mark(self) -> State {
+        require self.reader == Before;
+        Self {
+            ..self,
+            reader: Marked,
+        }
+    }
+
+    action permit(self) -> State {
+        require self.reader == Marked;
+        let phase = if self.revoked { Finished } else { Permitted };
+        Self {
+            ..self,
+            reader: phase,
+            visible: self.visible && !self.revoked,
+        }
+    }
+
+    action check_lease(self) -> State {
+        require self.reader == Permitted;
+        let valid = self.cursor == Local && !self.stale;
+        Self {
+            ..self,
+            reader: if valid { Checked } else { Finished },
+            visible: self.visible && valid,
+        }
+    }
+
+    action enter(self) -> State {
+        require self.reader == Checked;
+        Self {
+            ..self,
+            reader: Entered,
+            cursor: Moving,
+        }
+    }
+
+    action unmark(self) -> State {
+        require self.reader == Entered;
+        Self {
+            ..self,
+            reader: Reading,
+            visible: false,
+        }
+    }
+
+    action finish(self) -> State {
+        require self.reader == Reading;
+        Self {
+            ..self,
+            reader: Finished,
+            cursor: Local,
+        }
+    }
+
+    action revoke(self) -> State {
+        require self.visitor == Outside && self.cursor == Local;
+        Self {
+            ..self,
+            visitor: Revoking,
+        }
+    }
+
+    action fence(self) -> State {
+        require self.visitor == Revoking;
+        let active = self.reader in {Marked, Permitted, Checked, Entered};
+        Self {
+            ..self,
+            visitor: Fenced,
+            revoked: true,
+            visible: active,
+        }
+    }
+
+    action drain(self) -> State {
+        require self.visitor == Fenced && !self.visible;
+        Self {
+            ..self,
+            visitor: Acquiring,
+        }
+    }
+
+    action acquire(self) -> State {
+        require self.visitor == Acquiring;
+        require self.cursor == Local;
+        Self {
+            ..self,
+            visitor: Running,
+            cursor: if self.disposing { Closing } else { Moving },
+        }
+    }
+
+    action release(self) -> State {
+        require self.visitor == Running;
+        Self {
+            ..self,
+            visitor: Done,
+            cursor: if self.disposing { Returned } else { Local },
+        }
+    }
+
+    action reuse(self) -> State {
+        require self.cursor == Returned;
+        Self {
+            ..self,
+            cursor: Reused,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.mark(),
+            self.permit(),
+            self.check_lease(),
+            self.enter(),
+            self.unmark(),
+            self.finish(),
+            self.revoke(),
+            self.fence(),
+            self.drain(),
+            self.acquire(),
+            self.release(),
+            self.reuse(),
+        }
+    }
+
+    fn exclusive(self) -> Bool {
+        !(self.reader in {Entered, Reading}) || (self.visitor != Running && self.cursor == Moving)
+    }
+
+    fn stale_excluded(self) -> Bool {
+        !self.stale || !(self.reader in {Checked, Entered, Reading})
+    }
+
+    fn lease_retired(self, next: State) -> Bool {
+        !(self.cursor in {Returned, Reused}) || next.cursor in {Returned, Reused}
+    }
+}
+
+model shared_enumerator {
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::exclusive,
+        State::stale_excluded,
+    ];
+    step_properties = [State::lease_retired];
+    deadlock = false;
+}

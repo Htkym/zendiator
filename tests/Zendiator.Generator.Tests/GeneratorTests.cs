@@ -97,6 +97,22 @@ public sealed partial class GeneratorTests
         Assert.DoesNotContain(Sources(rebound), text => text.Contains(".Before<", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Invalid_module_signature_does_not_emit_an_invalid_interceptor()
+    {
+        var source = SyncCompilation(Imports + TypedRoute + """
+            [ZendiatorModule]
+            public sealed class Bad
+            {
+                public static void Configure(int number) { }
+            }
+            """ + Configure("c.AddModule<Bad>();"), "InvalidSignature");
+        var token = TestContext.Current.CancellationToken;
+        SyncDriver().RunGeneratorsAndUpdateCompilation(source, out var generated, out var diagnostics, token);
+        Assert.Equal("ZEN2000", Assert.Single(diagnostics).Id);
+        Assert.DoesNotContain(generated.GetDiagnostics(token), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
     [Theory]
     [InlineData("c.AddModule<Bad>();", "Circular")]
     [InlineData("c.UseMiddleware<Stage>();", "Unsupported parameter")]

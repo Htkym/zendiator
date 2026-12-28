@@ -1,6 +1,6 @@
-# Zendiator 2.0 の登録と呼び出し、DI のライフタイム
+# Zendiator 2.1 の登録と呼び出し、DI のライフタイム
 
-[English](dispatch.md) · [入門ガイド](getting-started.ja.md) · [ミドルウェア](pipelines.ja.md) · [ビルド時の診断](diagnostics/configuration.md)
+[English](dispatch.md) · [入門ガイド](getting-started.ja.md) · [ミドルウェア](pipelines.ja.md) · [ビルド時の診断](diagnostics/configuration.ja.md)
 
 ## 構成を登録する
 
@@ -48,7 +48,7 @@ services.AddZendiator<Orders.Billing>(c =>
 
 静的メソッドに `[Handler]` を付ける場合は最初の引数にメッセージを指定します。生成コードは呼び出し元のキャンセルトークンを渡し、ほかの引数を DI から取得します。[注文 API](../samples/Zendiator.Sample.Api/Program.cs) ではこの方法で `OrderIds` を受け取ります。
 
-通常は具象型を指定して呼び出します。入力がいくつかの型に限られる場合は [C# 15 の Union](unions.ja.md)、デシリアライズしたオブジェクトを送る場合は[登録済みの型に限定した呼び出し](aspnetcore.ja.md)を使えます。
+通常は具象型を指定して呼び出します。.NET 10 と 11 では、`c.GenerateRequestUnion("OrderCommand")` で登録済みのリクエストをまとめた [Union を生成](unions.ja.md)できます。.NET 11 では C# 15 の Union も登録できます。デシリアライズしたオブジェクトを送る場合は[登録済みの型に限定した呼び出し](aspnetcore.ja.md)を使えます。
 
 ## 複数のハンドラーを順に呼ぶ
 
@@ -103,3 +103,29 @@ public sealed class Retail : ISyncRequestHandler<Quote, int>
 すべてのサービスを共有できる構成では、メディエーターの既定のライフタイムはシングルトンです。それ以外ではスコープ単位になります。スコープが必要な構成でシングルトンを指定すると登録に失敗します。
 
 `[ZendiatorComposition(ClosedServiceCache = ClosedServiceCacheMode.Auto)]` はキャッシュ対象が 8 個までならフィールドに格納します。9 個以上では最初の 1 個をフィールドに格納し、残りは必要に応じて 4 個分ずつ領域を確保します。`Inline` と `LazyBlocks` で格納方法を指定することもできます。[151 ルートでの測定結果](benchmarks/2.0.0/report.md#scale-code-generation-and-compatibility)
+
+## 登録をモジュールにまとめる
+
+`services.AddZendiator(c => c.AddModule<BillingRoutes>())` を呼ぶと、その位置にモジュールの登録が展開されます。登録側と同じプロジェクトにクラスを置き、公開された静的な `Configure` メソッドを 1 つ定義してください。別のモジュールも取り込めます。条件分岐、循環参照、未対応の述語は ZEN2000 で報告されます。生成するインターフェイスを分ける場合は名前付き構成を使います。
+
+```csharp
+[ZendiatorModule]
+public sealed class BillingRoutes
+{
+    public static void Configure(ZendiatorConfiguration c)
+    {
+        c.AddHandler<InvoiceHandler>();
+        c.UseMiddleware<Audit>(when: static r =>
+            (r.IsAssignableTo<IInvoice>() || r.HasAttribute<AuditedAttribute>())
+            && !r.HasAttribute<SkipAuditAttribute>());
+    }
+}
+```
+
+既定のインライン配置では、公開コンストラクターが 1 つで破棄処理のない Scoped クラスを生成コードから初期化できます。DI から直接解決しても同じインスタンスを使います。独自ファクトリ、Transient、破棄が必要な型の解決は DI が担当します。外部依存がある場合は初回解決を DI から始め、直接解決と同じ順序でロックを取得します。
+
+ジェネレーターは基底型の記述を見て、無関係な型のシンボル解析を省きます。[実行計画](diagnostics/configuration.ja.md#実行計画)の `fused-scoped` は生成したスロットを表します。事前に登録したサービスには、設定済みの DI ファクトリを使用します。
+
+## オブジェクトからの送信
+
+`SendObjectAsync` と `TrySendAsync` は実行時の型で完全一致を調べます。対象が 16 型以下なら `switch` を使います。17 型以上なら、オブジェクトでの初回送信時に `FrozenDictionary` と 256 枠の索引を作ります。索引で型が一致しない場合は辞書で調べます。派生型は個別に登録してください。

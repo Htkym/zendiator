@@ -14,12 +14,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 JAR_SHA = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
-ASSETS = {"Zendiator": ["lib/net10.0/Zendiator.dll", "analyzers/dotnet/cs/Zendiator.SourceGenerator.dll"],
-          "Zendiator.Abstractions": ["lib/net10.0/Zendiator.Abstractions.dll"],
-          "Zendiator.PubSub": ["lib/net10.0/Zendiator.PubSub.dll"],
-          "Zendiator.Testing": ["lib/net10.0/Zendiator.Testing.dll"],
-          "Zendiator.AspNetCore": ["lib/net10.0/Zendiator.AspNetCore.dll"],
-          "Zendiator.CodeFixes": ["analyzers/dotnet/cs/Zendiator.CodeFixes.dll"]}
+ASSETS = {name: [f"lib/{tfm}/{name}.dll" for tfm in ("net10.0", "net11.0")]
+          for name in ("Zendiator", "Zendiator.Abstractions", "Zendiator.PubSub", "Zendiator.Testing", "Zendiator.AspNetCore")}
+ASSETS["Zendiator"].append("analyzers/dotnet/cs/Zendiator.SourceGenerator.dll")
+ASSETS["Zendiator.CodeFixes"] = ["analyzers/dotnet/cs/Zendiator.CodeFixes.dll", "analyzers/dotnet/cs/Zendiator.CodeFixes.Analyzers.dll"]
 
 
 def sha(path):
@@ -76,9 +74,10 @@ def extract_packages(feed, manifest_sha, commit, target):
             for member in members:
                 if z.namelist().count(member) != 1:
                     raise ValueError(f"Expected one {member} in {path}")
-                (target / Path(member).name).write_bytes(z.read(member))
+                (target / member).parent.mkdir(exist_ok=True, parents=True)
+                (target / member).write_bytes(z.read(member))
         packages[name] = {"file": str(path), "sha256": checksum,
-                          "members": {m: sha(target / Path(m).name) for m in members}}
+                          "members": {m: sha(target / m) for m in members}}
     return packages
 
 
@@ -174,10 +173,10 @@ def main():
                   if Path(line).name == "Zendiator.SourceGenerator.dll"]
     runtime = {name: sha(probe.parent / (name + ".dll")) for name in ("Zendiator", "Zendiator.Abstractions")}
     if packages:
-        if generator.resolve() != (out / "packages/Zendiator.SourceGenerator.dll").resolve():
+        if generator.resolve() != (out / "packages/analyzers/dotnet/cs/Zendiator.SourceGenerator.dll").resolve():
             raise ValueError("The compiler used a different source generator")
         for name, digest in runtime.items():
-            if digest != sha(out / "packages" / (name + ".dll")):
+            if digest != sha(out / "packages/lib/net11.0" / (name + ".dll")):
                 raise ValueError(f"The probe loaded a different {name} assembly")
     receipts = {}
     status_code = 0

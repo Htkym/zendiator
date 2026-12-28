@@ -108,7 +108,8 @@ internal sealed partial class Fusion
             _body.AppendLine("private ValueTask<bool> IteratorNextAsync() => _source.MoveNextAsync();");
         }
         var synchronous = transforms.All(s => s.Filter?.Awaits != true && s.Map?.Awaits != true);
-        if (handler.ContextFree && synchronous && transforms.All(s => s.Map?.ContextFree != false && s.Filter?.ContextFree != false))
+        var inline = handler.ContextFree && synchronous && transforms.All(s => s.Map?.ContextFree != false && s.Filter?.ContextFree != false);
+        if (inline)
             _body.AppendLine("protected override bool IsolatesExecutionContext => false;");
         if (synchronous)
             _body.AppendLine("protected override ValueTask<bool> MoveNextCoreAsync() => IteratorNextAsync();");
@@ -118,10 +119,22 @@ internal sealed partial class Fusion
         }
         else
         {
-            _body.AppendLine($"private {output} _item = default!;");
-            clear.AppendLine("_item = default!;");
-            _body.AppendLine($"protected override {output} CurrentCore => _item;");
-            if (synchronous)
+            _body.AppendLine($"public {name}() => UsesBufferedCurrent = true;");
+            _body.AppendLine($"protected override {output} CurrentCore => BufferedCurrent;");
+            var repeated = inline ? transforms.Where(s => !s.Stage.Service.Static && !s.Stage.Service.ValueType)
+                .GroupBy(s => s.Stage.Service.Type)
+                .SelectMany(group => group.Skip(1).Select(s => (s.Variable, First: group.First().Variable)))
+                .ToDictionary(pair => pair.Variable, pair => pair.First) : null;
+            if (repeated is { Count: > 0 })
+            {
+                _body.AppendLine("private bool _sharedTransforms;");
+                open.AppendLine("_sharedTransforms = " + string.Join(" && ", repeated.Select(pair => $"ReferenceEquals({pair.Key}, {pair.Value})")) + ";");
+                _body.AppendLine("[MethodImpl(MethodImplOptions.AggressiveInlining)]");
+                _body.AppendLine("protected override bool TryAcceptCurrent() => _sharedTransforms ? Transform(true) : Transform(false);");
+                _body.AppendLine("[MethodImpl(MethodImplOptions.AggressiveInlining)]");
+                _body.AppendLine("private bool Transform(bool shared) { var request = Request; var item = IteratorCurrent;");
+            }
+            else if (synchronous)
                 _body.AppendLine("protected override bool TryAcceptCurrent() { var request = Request; var item = IteratorCurrent;");
             else
             {
@@ -134,12 +147,14 @@ internal sealed partial class Fusion
             var current = "item";
             foreach (var step in transforms)
             {
+                var target = repeated != null && repeated.TryGetValue(step.Variable, out var first)
+                    ? $"(shared ? {first} : {step.Variable})" : null;
                 if (step.Filter != null)
-                    _body.AppendLine($"if (!({Invoke(route, step, step.Filter, token: "Token", item: current)})) {(synchronous ? "return false" : "continue")};");
+                    _body.AppendLine($"if (!({Invoke(route, step, step.Filter, token: "Token", item: current, target: target)})) {(synchronous ? "return false" : "continue")};");
                 if (step.Map != null)
                 {
                     var next = "item" + step.Index;
-                    _body.AppendLine($"var {next} = {Invoke(route, step, step.Map, token: "Token", item: current)};");
+                    _body.AppendLine($"var {next} = {Invoke(route, step, step.Map, token: "Token", item: current, target: target)};");
                     current = next;
                     route = route with
                     {
@@ -147,7 +162,7 @@ internal sealed partial class Fusion
                     };
                 }
             }
-            _body.AppendLine($"_item = {current}; return true; }}");
+            _body.AppendLine($"BufferedCurrent = {current}; return true; }}");
             if (!synchronous)
                 _body.AppendLine("return false; }");
         }

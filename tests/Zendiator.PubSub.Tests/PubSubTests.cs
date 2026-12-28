@@ -70,7 +70,7 @@ public sealed partial class PubSubTests
         {
             messages.Add(i);
             return default;
-        }, replayLatest: true);
+        }, static (in int i) => i == 0, replayLatest: true);
         Assert.Equal([0], messages);
         Assert.Equal(2, root.SubscriberCount);
         var keyed = provider.GetRequiredService<IPublisher<string, int>>();
@@ -84,10 +84,12 @@ public sealed partial class PubSubTests
         Assert.Equal(1, root.SubscriberCount);
         Assert.Equal(0, byKey.TotalSubscriberCount);
         Assert.Throws<ObjectDisposedException>(() => child.Subscribe(messages.Add));
+        using var replacement = root.Subscribe(i => messages.Add(-i));
+        local.Dispose();
         await publisher.PublishAsync(2, Token);
         Assert.True(root.TryGetLatest(out var latest));
         Assert.Equal(2, latest);
-        Assert.Equal([0, 1, 2], messages);
+        Assert.Equal([0, 1, 2, -2], messages);
     }
 
     [Fact]
@@ -109,6 +111,12 @@ public sealed partial class PubSubTests
         sync.Publish(1, Token);
         await publisher.PublishAsync(2, Token);
         Assert.Equal([1, 1, -2], messages);
+
+        scope.Dispose();
+        Assert.False(first.IsActive);
+        Assert.False(second.IsActive);
+        Assert.Throws<ObjectDisposedException>(() => sync.Publish(2, CancellationToken.None));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await publisher.PublishAsync(3, CancellationToken.None));
     }
 
     [Fact]
@@ -214,6 +222,13 @@ public sealed partial class PubSubTests
         var publisher = provider.GetRequiredService<ISyncPublisher<int>>();
         var subscriber = provider.GetRequiredService<ISyncSubscriber<int>>();
         Assert.Throws<ArgumentOutOfRangeException>(() => publisher.Publish(0, Token, (PublishStrategy)3));
+        using var stop = new CancellationTokenSource();
+        using (subscriber.Subscribe((in int _) => stop.Cancel()))
+        using (subscriber.Subscribe((in int _) => throw new InvalidOperationException()))
+        {
+            var cancelled = Assert.Throws<OperationCanceledException>(() => publisher.Publish(1, stop.Token));
+            Assert.Equal(stop.Token, cancelled.CancellationToken);
+        }
         using var one = subscriber.Subscribe((in int _) => throw new InvalidOperationException());
         using var two = subscriber.Subscribe((in int _) => throw new ArgumentException());
         Assert.Throws<OperationCanceledException>(() => publisher.Publish(1, new CancellationToken(true)));
@@ -221,6 +236,32 @@ public sealed partial class PubSubTests
         var error = Assert.Throws<AggregateException>(() => publisher.Publish(1, Token, PublishStrategy.ParallelWhenAll));
         Assert.IsType<InvalidOperationException>(error.InnerExceptions[0]);
         Assert.IsType<ArgumentException>(error.InnerExceptions[1]);
+    }
+
+    [Fact]
+    public async Task Sequential_delivery_resumes_after_a_pending_callback_and_leaves_an_empty_topic_cancellable()
+    {
+        using var provider = Build(o => o.AddTopic<int>(ServiceLifetime.Singleton));
+        var subscriber = provider.GetRequiredService<ISubscriber<int>>();
+        var publisher = provider.GetRequiredService<IPublisher<int>>();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var log = new List<int>();
+        using (subscriber.SubscribeAsync((_, _) => new(release.Task), static (in int i) => i > 0))
+        using (subscriber.Subscribe(log.Add))
+        {
+            var filtered = publisher.PublishAsync(-1, CancellationToken.None);
+            Assert.True(filtered.IsCompletedSuccessfully);
+            await filtered;
+            var pending = publisher.PublishAsync(2, CancellationToken.None);
+            Assert.False(pending.IsCompleted);
+            Assert.Equal([-1], log);
+            release.SetResult();
+            await pending.AsTask().WaitAsync(Token);
+            Assert.Equal([-1, 2], log);
+        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await publisher.PublishAsync(3, new CancellationToken(true)));
+        provider.Dispose();
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await publisher.PublishAsync(4, CancellationToken.None));
     }
 
     [Fact]

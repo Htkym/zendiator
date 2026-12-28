@@ -37,6 +37,95 @@ public sealed class CursorTests
         Assert.Equal(3, probe.Closes);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Synchronous_enumeration_can_change_threads_or_be_disposed_by_a_copy(bool dispose)
+    {
+        var probe = new Probe { Count = 18 };
+        var token = TestContext.Current.CancellationToken;
+        var stream = probe.Read(token);
+        var owner = stream.GetAsyncEnumerator(token);
+        var copy = owner;
+        for (var i = 1; i <= 16; i++)
+        {
+            Assert.True(await owner.MoveNextAsync());
+            Assert.Equal(i, owner.Current);
+        }
+
+        await Task.Factory.StartNew(async () =>
+        {
+            if (dispose)
+                await copy.DisposeAsync();
+            else
+            {
+                Assert.True(await copy.MoveNextAsync());
+                Assert.Equal(17, copy.Current);
+            }
+        }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+
+        if (!dispose)
+        {
+            Assert.True(await owner.MoveNextAsync());
+            Assert.Equal(18, owner.Current);
+            await owner.DisposeAsync();
+        }
+        Assert.Equal(1, probe.Closes);
+        var next = stream.GetAsyncEnumerator(token);
+        Assert.True(await next.MoveNextAsync());
+        Assert.False(await copy.MoveNextAsync());
+        await copy.DisposeAsync();
+        Assert.Equal(1, next.Current);
+        await next.DisposeAsync();
+        Assert.Equal(2, probe.Closes);
+    }
+
+    [Fact]
+    public async Task A_late_suspension_excludes_copies_until_the_result_has_been_consumed()
+    {
+        var probe = new Probe { Count = 18 };
+        var token = TestContext.Current.CancellationToken;
+        var stream = new PooledStream<Probe, int>(probe, probe, token, static () => new Cursor());
+        await using var owner = stream.GetAsyncEnumerator(token);
+        for (var i = 0; i < 16; i++)
+            Assert.True(await owner.MoveNextAsync());
+        using var entered = new ManualResetEventSlim();
+        using var observed = new ManualResetEventSlim();
+        probe.ReadGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        probe.OnRead = () =>
+        {
+            entered.Set();
+            observed.Wait(token);
+        };
+        var competing = Task.Factory.StartNew(() =>
+        {
+            entered.Wait(token);
+            try
+            {
+                Assert.Throws<InvalidOperationException>(() => owner.Current);
+                Assert.Throws<InvalidOperationException>(() => { _ = owner.MoveNextAsync(); });
+                Assert.Throws<InvalidOperationException>(() => { _ = owner.DisposeAsync(); });
+            }
+            finally
+            {
+                observed.Set();
+            }
+        }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        var pending = owner.MoveNextAsync();
+        Assert.False(pending.IsCompleted);
+        await competing;
+        Assert.Throws<InvalidOperationException>(() => { _ = owner.DisposeAsync(); });
+        probe.OnRead = null;
+        probe.ReadGate.SetResult(true);
+        Assert.True(await pending);
+        Assert.Equal(17, owner.Current);
+        probe.ReadGate = null;
+        Assert.True(await owner.MoveNextAsync());
+        Assert.Equal(18, owner.Current);
+        Assert.False(await owner.MoveNextAsync());
+        Assert.Equal(1, probe.Closes);
+    }
+
     [Fact]
     public async Task Move_is_exclusive_until_consumed_and_pending_disposers_share_one_cleanup()
     {
@@ -122,6 +211,58 @@ public sealed class CursorTests
         Assert.Equal(1, probe.Closes);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Configured_moves_and_disposal_honor_the_capture_setting(bool capture)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var probe = new Probe { ReadGate = new(), DisposeGate = new() };
+        var context = new CountingContext();
+        var cursor = probe.Read(token).ConfigureAwait(capture).GetAsyncEnumerator();
+        var move = Start(Move);
+        Assert.False(move.IsCompleted);
+        probe.ReadGate.SetResult(true);
+        await move.WaitAsync(token);
+        Assert.Equal(1, cursor.Current);
+        Assert.Equal(capture ? 1 : 0, context.Posts);
+
+        var close = Start(Dispose);
+        Assert.False(close.IsCompleted);
+        probe.DisposeGate.SetResult();
+        await close.WaitAsync(token);
+        Assert.Equal(capture ? 2 : 0, context.Posts);
+        Assert.Equal(1, probe.Closes);
+
+        async Task Move() => Assert.True(await cursor.MoveNextAsync());
+        async Task Dispose() => await cursor.DisposeAsync();
+
+        Task Start(Func<Task> operation)
+        {
+            var previous = SynchronizationContext.Current;
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(context);
+                return operation();
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(previous);
+            }
+        }
+    }
+
+    private sealed class CountingContext : SynchronizationContext
+    {
+        public int Posts;
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            Interlocked.Increment(ref Posts);
+            base.Post(d, state);
+        }
+    }
+
     [Fact]
     public async Task Configured_early_break_and_sink_stop_release_the_producer_once()
     {
@@ -142,7 +283,8 @@ public sealed class CursorTests
     {
         public TaskCompletionSource? OpenGate, DisposeGate;
         public TaskCompletionSource<bool>? ReadGate;
-        public int Opens, Reads, Closes, First;
+        public Action? OnRead;
+        public int Count = 2, Opens, Reads, Closes, First;
         public CancellationToken Token;
         public Exception? Error;
 
@@ -161,6 +303,7 @@ public sealed class CursorTests
         private int _index;
 
         protected override int CurrentCore => _index;
+        protected override bool IsolatesExecutionContext => false;
 
         protected override ValueTask OpenAsync()
         {
@@ -171,9 +314,10 @@ public sealed class CursorTests
 
         protected override ValueTask<bool> MoveNextCoreAsync()
         {
+            Request.OnRead?.Invoke();
             Request.Reads++;
             _index++;
-            return Request.ReadGate is null ? new(_index <= 2) : new(Request.ReadGate.Task.WaitAsync(Token));
+            return Request.ReadGate is null ? new(_index <= Request.Count) : new(Request.ReadGate.Task.WaitAsync(Token));
         }
 
         protected override ValueTask CloseAsync(Exception? error)

@@ -5,8 +5,10 @@ namespace Zendiator.PubSub.Tests;
 
 public sealed partial class PubSubTests
 {
-    [Fact]
-    public void Warm_publish_and_single_subscriber_turnover_allocate_nothing()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Warm_publish_and_single_subscriber_turnover_allocate_nothing(bool cancellable)
     {
         using var provider = Build(o => o.AddTopic<int>().AddKeyedTopic<string, int>().AddKeyedTopic<int, int>());
         using var scope = provider.CreateScope();
@@ -14,7 +16,7 @@ public sealed partial class PubSubTests
         var subscriber = sp.GetRequiredService<ISubscriber<int>>();
         var publisher = sp.GetRequiredService<IPublisher<int>>();
         var visits = 0;
-        var token = Token;
+        var token = cancellable ? Token : CancellationToken.None;
         ValueTask Deliver(int value, CancellationToken _)
         {
             visits += value;
@@ -22,6 +24,8 @@ public sealed partial class PubSubTests
         }
         Func<int, CancellationToken, ValueTask> callback = Deliver;
         void Publish() => publisher.PublishAsync(1, token).GetAwaiter().GetResult();
+        void PublishDefault() => publisher.PublishAsync(1).GetAwaiter().GetResult();
+        Measure(PublishDefault, 0);
         Measure(Publish, 0);
         Measure(() =>
         {
@@ -40,6 +44,7 @@ public sealed partial class PubSubTests
             if ((i & 3) != 0)
                 subscriptions[i].Dispose();
         Assert.Equal(16, subscriber.SubscriberCount);
+        Measure(PublishDefault, 16);
         Measure(Publish, 16);
         foreach (var strategy in new[] { PublishStrategy.SequentialContinueAndAggregate, PublishStrategy.ParallelWhenAll })
             Measure(() => publisher.PublishAsync(1, token, strategy).GetAwaiter().GetResult(), 16);

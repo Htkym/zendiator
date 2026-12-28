@@ -1,4 +1,4 @@
-# Zendiator 2.0 でストリームを読み取る
+# Zendiator 2.1 でストリームを読み取る
 
 [English](streaming.md) · [プロジェクトの作成](getting-started.ja.md) · [要素の選別と変換の例](../samples/Zendiator.Sample.GettingStarted/Program.cs)
 
@@ -67,10 +67,42 @@ public sealed class ReadNumbersHandler : IStreamHandler<ReadNumbers, int>
 
 取得元を閉じた後、ミドルウェアは開始時と逆の順序で終了処理を実行します。各段のコールバックが受け取るのは、その段が次に渡したリクエストです。`After` で失敗しても、その段の `OnError` と `Finally` は動きます。取得した状態は `Finally` の後に破棄されます。後処理で例外が発生すると、その例外が元の例外に代わって呼び出し元に届く場合があります。
 
-取得元のカーソルを直接制御するには `IStreamSourceHandler<TRequest, TItem, TCursor>` を実装し、`OpenAsync` で列挙ごとに独立したカーソルを返します。受け取り側に `IStreamSink<TItem>` を使う場合は `await mediator.StreamSource(request, token).ConsumeAsync(sink)` を呼びます。受け取り側が `false` を返すと正常に終了します。受け取り側の破棄は呼び出し元が担当します。
+取得元のカーソルを直接制御するには `IStreamSourceHandler<TRequest, TItem, TCursor>` を実装し、`OpenAsync` で列挙ごとに独立したカーソルを返します。
+
+## シンクで要素を受け取る
+
+すべての要素を 1 つのシンクで処理する場合は、`ConsumeAsync` を使えます。呼び出しごとにカーソルを管理し、コールバックの完了を待って次の要素を生成します。同期的に処理できる場合は、公開列挙子で必要な同時操作の検査を省けます。シンクが `false` を返すと正常に終了します。シンクの破棄は呼び出し元が担当します。
+
+冒頭の例の `await foreach` ループを次のコードに置き換えます。リクエストとハンドラーの宣言は残してください。0 から 15 までの合計は 120 です。
+
+```csharp
+var total = new Total();
+await mediator.StreamSource(new ReadNumbers(16), request.Token)
+    .WithCancellation(reader.Token).ConsumeAsync(total);
+Console.WriteLine(total.Value);
+
+public sealed class Total : IStreamSink<int>
+{
+    public int Value { get; private set; }
+
+    public ValueTask<bool> OnNextAsync(int item, CancellationToken cancellationToken)
+    {
+        Value += item;
+        return new(true);
+    }
+}
+```
 
 ## メモリの割り当てが発生する場合
 
-ジェネレーターは対応するイテレーターの本体を再利用できるカーソルに変換します。単純な `yield` や末尾の単一の `for` ループなどが対象です。属性を付ける必要はありません。変換できない場合や、別アセンブリの実装でソースを取得できない場合は元の列挙子を使います。
+ジェネレーターは対応するイテレーターの本体を再利用できるカーソルに変換します。単純な `yield` や末尾の `for` または `while` ループなどが対象です。属性を付ける必要はありません。変換できない場合や、別アセンブリの実装でソースを取得できない場合は元の列挙子を使います。
 
 プールに保持する未使用のカーソルは、生成した型ごとに 1 個です。初回実行、同時列挙、キャンセル、インターフェイスへの変換、元の列挙子や利用者の処理でメモリの割り当てが発生する場合があります。[測定結果](benchmarks/2.0.0/report.md#how-to-interpret-zero-allocation)では単一スレッドとスレッドプールを分けて示しています。独自のカーソルで非公開の非同期メソッドを使う場合は [GeneratePooledProducer](pooled-producer.md) を参照してください。
+
+実行コンテキストへの影響がないと判定でき、同じスレッドで同期完了が続くと、カーソルは要素ごとの排他制御を軽くします。初回はスレッドごとに小さな管理オブジェクトを確保する場合があります。途中で非同期処理を待つと、通常の排他制御に戻ります。最適化中に別のスレッドが処理を引き継ぐ場合、そのカーソルでは一度だけプロセス全体にメモリバリアを適用し、再利用後も通常の排他制御を続けます。次の要素の取得や破棄は、直前の操作が完了してから行ってください。
+
+## カーソルへの変換を必須にする
+
+`[Handler(RequirePooledStream = true)]` を指定すると、通常の列挙子が必要な場合に ZEN2020 が理由を示してビルドを止めます。実行計画では `pooled-cursor` または `iterator-fallback` と理由を確認できます。
+
+末尾の `while` ループ、ループ内の `if (condition) yield break;`、変数 1 個の `using var` と `await using var` に対応します。フィルターと変換がすべて同期処理なら、同じループ内で要素を処理します。外部呼び出しや `AsyncLocal` へのアクセスがあり、呼び出し元への影響を除外できない場合は実行コンテキストを分離します。[テスト例](../tests/Zendiator.Stream.Tests/GeneratedStreamTests.cs)

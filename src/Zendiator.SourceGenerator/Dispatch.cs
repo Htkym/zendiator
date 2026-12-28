@@ -20,6 +20,7 @@ internal sealed partial class Fusion
         }
         internal bool Owned => State && Before is { Disposable: true } or { AsyncDisposable: true };
         internal bool Protected => Error != null || Finally != null || Owned;
+        internal bool CanShortCircuit => Before != null && (IsOutcome(Before.Result) || Before.Nullable && !State);
         internal string Variable => "s" + Index;
         internal string Local => "state" + Index;
         internal string Exception => "error" + Index;
@@ -81,7 +82,8 @@ internal sealed partial class Fusion
         return step;
     }
 
-    private string Invoke(Route route, Step step, Callback method, string token = "token", string? item = null, bool raw = false)
+    private string Invoke(Route route, Step step, Callback method, string token = "token", string? item = null, bool raw = false,
+        string? target = null)
     {
         var request = method == step.Before ? "request" : step.Saved ?? "request";
         var args = new List<string>();
@@ -130,7 +132,7 @@ internal sealed partial class Fusion
             1 => $"<{route.Request.Type}>",
             _ => $"<{route.Request.Type}, {(route.Void ? "Unit" : route.Result)}>"
         };
-        var receiver = method.Static ? step.Stage.Service.Type : Instance(step.Stage.Service, step.Variable);
+        var receiver = method.Static ? step.Stage.Service.Type : Instance(step.Stage.Service, target ?? step.Variable);
         var expression = $"{receiver}.{method.Name}{generic}({string.Join(", ", args)})";
         return method.Awaits && !raw ? $"await {expression}.ConfigureAwait(false)" : expression;
     }
@@ -157,6 +159,9 @@ internal sealed partial class Fusion
             return;
         }
         var steps = BindStages(route);
+        var sharedCascade = route.Cascade != null && steps.Any(s => s.Around != null);
+        if (sharedCascade)
+            _fields.AppendLine($"private sealed class Pending{route.Index} {{ internal {route.Cascade!.Envelope}? Value; }}");
         var start = 0;
         while (true)
         {
@@ -165,7 +170,7 @@ internal sealed partial class Fusion
             var wrapped = start != 0;
             var name = wrapped ? $"Run{route.Index}_{start}" : branch ?? route.Method;
             var measured = !wrapped && composition.Telemetry && !subscriberOnly;
-            var awaits = route.Async && (route.Publish ||
+            var awaits = route.Async && (route.Publish || route.Cascade != null ||
                 hooks.Any(s => s.Before?.Awaits == true || s.After != null || s.Protected));
             var strategy = route.Publish ? ", PublishStrategy? strategy = null" : "";
             var signature = $"{route.Return} {name}({(route.Async || wrapped ? "" : "in ")}{route.Request.Type} request, CT token = default{strategy})";
@@ -186,7 +191,9 @@ internal sealed partial class Fusion
                 _body.AppendLine((route.Void ? "" : "return ") + (route.Async ? $"await {call}.ConfigureAwait(false);" : call + ";") + " }");
                 signature = signature.Replace(" " + name + "(", $" Core{route.Index}(");
             }
-            if (route.Family is Family.SendAsync or Family.Send && hooks.Length == 0 && around == null &&
+            if (sharedCascade && wrapped)
+                signature = signature.Replace("CT token = default", $"CT token, Pending{route.Index} cascade");
+            if (route.Cascade == null && route.Family is Family.SendAsync or Family.Send && hooks.Length == 0 && around == null &&
                 !route.Request.Bases.Contains("class") &&
                 route.Handlers[0].Service is { Static: false, ValueType: false } service &&
                 (_slots.TryGetValue(service.Type, out var slot) && _blocks || service.Shared && service.Dependencies.Count == 0))
@@ -196,14 +203,14 @@ internal sealed partial class Fusion
                 _body.AppendLine((wrapped || measured || branch != null ? "private " : "public ") + signature + " => " + call + ";");
                 break;
             }
-            if (CanSplit(route, hooks, around, awaits))
+            if (route.Cascade == null && CanSplit(route, hooks, around, awaits))
             {
                 Split(route, hooks, (wrapped || measured || branch != null ? "private " : "public ") + signature);
                 break;
             }
             if (awaits)
                 _body.AppendLine(Pool(route.Void));
-            var simple = !awaits && !route.Publish && around == null &&
+            var simple = route.Cascade == null && !awaits && !route.Publish && around == null &&
                 hooks.All(s => s.Before != null && s.After == null && !s.Protected);
             var shared = simple && hooks.Any(s => !s.Stage.Service.Static) && hooks.Select(s => s.Stage.Service)
                 .Append(route.Handlers[0].Service).All(s => s.Shared && !s.ValueType && s.Dependencies.Count == 0);
@@ -215,6 +222,10 @@ internal sealed partial class Fusion
             if (transform)
                 _body.AppendLine("var request = input;");
             Guard(route, !shared);
+            if (sharedCascade)
+                _body.AppendLine(wrapped ? "cascade.Value = null; try {" : $"var cascade = new Pending{route.Index}();");
+            else if (route.Cascade != null)
+                _body.AppendLine($"{route.Cascade.Envelope} completed;");
             if (shared)
             {
                 _body.AppendLine("if (_overrides == null && !token.CanBeCanceled) {");
@@ -239,7 +250,9 @@ internal sealed partial class Fusion
             {
                 var expression = around == null ? Call(route.Handlers[0], Argument(route, route.Handlers[0]), "token") : Around(route, around);
                 var direct = !awaits && route.Async;
-                if (direct)
+                if (route.Cascade != null && around == null)
+                    CaptureCascade(route, expression, sharedCascade);
+                else if (direct)
                     _body.AppendLine("return " + expression + ";");
                 else
                 {
@@ -248,6 +261,7 @@ internal sealed partial class Fusion
                     _body.AppendLine((awaits ? $"await {expression}.ConfigureAwait(false)" : expression) + ";");
                 }
             }
+            var noEarlyReturn = route.Family == Family.SendAsync && route.Cascade == null && !hooks.Any(s => s.CanShortCircuit);
             foreach (var step in hooks.AsEnumerable().Reverse())
             {
                 if (step.After != null)
@@ -256,10 +270,14 @@ internal sealed partial class Fusion
                         _body.Append("result = ");
                     _body.AppendLine(Invoke(route, step, step.After) + ";");
                 }
-                Exit(route, step);
+                Exit(route, step, noEarlyReturn: noEarlyReturn);
             }
+            if (route.Cascade != null && !wrapped)
+                DeliverCascade(route, sharedCascade);
             if (needsResult)
                 _body.AppendLine("return result;");
+            if (sharedCascade && wrapped)
+                _body.AppendLine("} catch { cascade.Value = null; throw; }");
             _body.AppendLine("}");
             if (around == null)
                 break;
@@ -302,7 +320,7 @@ internal sealed partial class Fusion
     private void ApplyBefore(Route route, Step step, string call, bool awaits, bool shared = false, bool split = false)
     {
         var before = step.Before!;
-        if (IsOutcome(before.Result) || before.Nullable && !step.State)
+        if (step.CanShortCircuit)
         {
             var outcome = IsOutcome(before.Result);
             var type = outcome ? before.Result.Substring(0, before.Result.Length - 1).Substring(before.Result.IndexOf('<') + 1) : before.Result.TrimEnd('?');
@@ -332,7 +350,7 @@ internal sealed partial class Fusion
             _body.AppendLine((split ? "if (cancellable) " : "") + "token.ThrowIfCancellationRequested();");
     }
 
-    private void Exit(Route route, Step step, bool split = false)
+    private void Exit(Route route, Step step, bool split = false, bool noEarlyReturn = false)
     {
         if (!step.Protected)
             return;
@@ -340,6 +358,16 @@ internal sealed partial class Fusion
         if (step.Error != null || step.Finally != null)
         {
             _body.AppendLine($"catch (Exception e{step.Index}) {{ {step.Exception} = e{step.Index};");
+            if (noEarlyReturn && !step.Owned && step.Error?.Awaits == true && step.Finally?.Awaits == true)
+            {
+                if (!route.Void)
+                    _body.AppendLine("result = default!;");
+                _body.AppendLine($"try {{ {Invoke(route, step, step.Error)}; }}");
+                _body.AppendLine($"catch (Exception replacement) {{ {step.Exception} = replacement; }} }}");
+                _body.AppendLine(Invoke(route, step, step.Finally) + ";");
+                _body.AppendLine($"if ({step.Exception} is not null) global::System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw({step.Exception});");
+                return;
+            }
             if (step.Error != null)
             {
                 if (step.Finally != null)
@@ -391,7 +419,7 @@ internal sealed partial class Fusion
         var method = step.Around!;
         var receiver = Receiver(step.Stage.Service);
         receiver = method.Contract != null ? $"(({Close(route, method.Contract)}){receiver})" : Instance(step.Stage.Service, receiver);
-        var expression = $"{receiver}.{method.Name}(request, new Next{route.Index}_{step.Index + 1}(this), token)";
+        var expression = $"{receiver}.{method.Name}(request, new Next{route.Index}_{step.Index + 1}(this{(route.Cascade == null ? "" : ", cascade")}), token)";
         return route.Void && route.Async ? $"Ignore({expression})" : expression;
     }
 
@@ -402,8 +430,9 @@ internal sealed partial class Fusion
         var result = route.Void ? "Unit" : route.Result;
         var continuation = route.Async ? "IContinuation" : "ISyncContinuation";
         var signature = route.Async ? $"ValueTask<{result}> InvokeAsync(" : $"{result} Invoke(" + (route.Request.RefLike ? "scoped " : "");
-        var call = $"owner.Run{tag}(request, token)";
-        _body.AppendLine($"private readonly struct Next{tag}(Mediator owner) : {continuation}<{request}, {result}> {{");
+        var call = $"owner.Run{tag}(request, token{(route.Cascade == null ? "" : ", cascade")})";
+        var pending = route.Cascade == null ? "" : $", Pending{route.Index} cascade";
+        _body.AppendLine($"private readonly struct Next{tag}(Mediator owner{pending}) : {continuation}<{request}, {result}> {{");
         _body.AppendLine($"public {signature}{request} request, CancellationToken token)");
         if (!route.Void)
             _body.AppendLine($"=> {call};");

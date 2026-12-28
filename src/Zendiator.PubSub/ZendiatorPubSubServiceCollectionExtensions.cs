@@ -29,30 +29,31 @@ public sealed class ZendiatorPubSubOptions
     }
 
     public ZendiatorPubSubOptions AddTopic<TMessage>(ServiceLifetime? lifetime = null, bool replayLatest = false) =>
-        Add<IPublisher<TMessage>, ISubscriber<TMessage>, TopicCore<TMessage>>(lifetime, replayLatest,
-            static options => new(options), static core => new Publisher<TMessage>(core),
-            static (core, tracker) => new Subscriber<TMessage>(core, tracker));
+        Add<IPublisher<TMessage>, ISubscriber<TMessage>, TopicLifetime<TMessage>>(lifetime, replayLatest,
+            static options => new(options),
+            static (topic, scope) => scope == ServiceLifetime.Transient ? new TransientPublisher<TMessage>(topic.Publisher) : topic.Publisher,
+            static (topic, tracker) => new Subscriber<TMessage>(topic.Publisher, tracker));
 
     public ZendiatorPubSubOptions AddKeyedTopic<TKey, TMessage>(ServiceLifetime? lifetime = null, bool replayLatest = false) where TKey : notnull =>
         Add<IPublisher<TKey, TMessage>, ISubscriber<TKey, TMessage>, KeyedTopicCore<TKey, TMessage>>(lifetime, replayLatest,
-            static options => new(options), static core => new Publisher<TKey, TMessage>(core),
+            static options => new(options), static (core, _) => new Publisher<TKey, TMessage>(core),
             static (core, tracker) => new Subscriber<TKey, TMessage>(core, tracker));
 
     public ZendiatorPubSubOptions AddSyncTopic<TMessage>(ServiceLifetime? lifetime = null, bool replayLatest = false) =>
-        Add<ISyncPublisher<TMessage>, ISyncSubscriber<TMessage>, TopicCore<TMessage>>(lifetime, replayLatest,
-            static options => new(options), static core => new SyncPublisher<TMessage>(core),
+        Add<ISyncPublisher<TMessage>, ISyncSubscriber<TMessage>, SyncTopic<TMessage>>(lifetime, replayLatest,
+            static options => new(options), static (core, _) => new SyncPublisher<TMessage>(core),
             static (core, tracker) => new SyncSubscriber<TMessage>(core, tracker));
 
     public ZendiatorPubSubOptions AddSyncKeyedTopic<TKey, TMessage>(ServiceLifetime? lifetime = null, bool replayLatest = false) where TKey : notnull =>
         Add<ISyncPublisher<TKey, TMessage>, ISyncSubscriber<TKey, TMessage>, KeyedTopicCore<TKey, TMessage>>(lifetime, replayLatest,
-            static options => new(options), static core => new SyncPublisher<TKey, TMessage>(core),
+            static options => new(options), static (core, _) => new SyncPublisher<TKey, TMessage>(core),
             static (core, tracker) => new SyncSubscriber<TKey, TMessage>(core, tracker));
 
     private static ServiceLifetime Validate(ServiceLifetime value) =>
         (uint)value <= (uint)ServiceLifetime.Transient ? value : throw new ArgumentOutOfRangeException(nameof(value));
 
     private ZendiatorPubSubOptions Add<TPublisher, TSubscriber, TCore>(ServiceLifetime? lifetime, bool replayLatest,
-        Func<TopicOptions, TCore> create, Func<TCore, TPublisher> publisher, Func<TCore, PubSubScopeTracker?, TSubscriber> subscriber)
+        Func<TopicOptions, TCore> create, Func<TCore, ServiceLifetime, TPublisher> publisher, Func<TCore, PubSubScopeTracker?, TSubscriber> subscriber)
         where TCore : class where TSubscriber : class where TPublisher : class
     {
         if (lifetime.HasValue)
@@ -62,7 +63,7 @@ public sealed class ZendiatorPubSubOptions
         {
             var shared = scope == ServiceLifetime.Singleton;
             services.Add(new ServiceDescriptor(typeof(TCore), key, (_, _) => create(options), shared ? scope : ServiceLifetime.Scoped));
-            services.Add(new ServiceDescriptor(key, sp => publisher(sp.GetRequiredKeyedService<TCore>(key)), scope));
+            services.Add(new ServiceDescriptor(key, sp => publisher(sp.GetRequiredKeyedService<TCore>(key), scope), scope));
             services.Add(new ServiceDescriptor(typeof(TSubscriber), sp => subscriber(sp.GetRequiredKeyedService<TCore>(key),
                 shared && sp != sp.GetRequiredService<PubSubRoot>().Provider ? sp.GetRequiredService<PubSubScopeTracker>() : null),
                 shared ? ServiceLifetime.Transient : scope));

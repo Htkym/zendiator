@@ -1,21 +1,23 @@
-# .NET 10 と .NET 11 向けの C# メディエーター Zendiator 2.0
+# .NET 10 と .NET 11 向けの C# メディエーター Zendiator 2.1
 
-[English](README.md) · [NuGet](https://www.nuget.org/packages/Zendiator) · [1.x からの更新](docs/upgrading.ja.md) · [MediatR からの移行](docs/migrating-from-mediatr.ja.md) · [リリースノート](docs/release/2.0.0-release-notes.md)
+[English](README.md) · [NuGet](https://www.nuget.org/packages/Zendiator) · [2.0・1.x からの更新](docs/upgrading.ja.md) · [MediatR からの移行](docs/migrating-from-mediatr.ja.md) · [リリースノート](docs/release/2.1.0-release-notes.ja.md)
 
 Zendiator は CQRS のコマンドやクエリ、通知、非同期ストリームを同じプロセス内で処理するメディエーターです。Native AOT に対応しており、MediatR の代替として MIT ライセンスで利用できます。
 
-Roslyn のソースジェネレーターがビルド時に `AddZendiator` の登録を読み取り、ハンドラーごとに `IZendiator` のメソッドを生成します。ジェネリックなミドルウェアの型引数もルートごとに決まります。アプリを起動する前に[実行計画](docs/diagnostics/configuration.md#execution-plan)で呼び出し順を確認できます。
+Roslyn のソースジェネレーターがビルド時に `AddZendiator` の登録を読み取り、ハンドラーごとに `IZendiator` のメソッドを生成します。ジェネリックなミドルウェアの型引数もルートごとに決まります。アプリを起動する前に[実行計画](docs/diagnostics/configuration.ja.md#実行計画)で呼び出し順を確認できます。
+
+[**Zendiator.PubSub**](#pubsub-でジョブの進捗を受け取る) では、キーを指定してジョブを購読し、最新の進捗とその後の更新をブラウザーに届けられます。購読者 16 人が同期的に処理を完了する場合、1 回の配信での割り当ては [.NET 10 と 11 の実測](benchmarks/README.ja.md) でともに **0 B** でした。
 
 ## インストール
 
-.NET 10 と C# 14 以降を使います。C# 15 の `union` を使う場合は .NET 11 SDK が必要です。メディエーターを登録するプロジェクトに `Zendiator` を追加します。コンソールアプリには DI コンテナーも追加してください。
+NuGet がプロジェクトに合わせて `net10.0` または `net11.0` のライブラリを選びます。C# 14 以降を使ってください。.NET 11 で試す場合は下の例で `-f net11.0` を指定します。.NET 11 SDK では C# 15 の `union` も使えます。メディエーターを登録するプロジェクトに `Zendiator` を追加します。コンソールアプリには DI コンテナーも追加してください。
 
-次のコマンドでは 2.0.0 を取得できる NuGet ソースを使います。チェックアウトしたソースをそのまま試す場合は[ホストや注文 API の実行手順](samples/README.md#build-from-the-checkout)を参照してください。
+チェックアウトしたソースを試すには、[ホストや注文 API の実行手順](samples/README.md#build-from-the-checkout)を参照してください。
 
 ```sh
 dotnet new console -n FirstRequest -f net10.0
 cd FirstRequest
-dotnet add package Zendiator --version 2.0.0
+dotnet add package Zendiator --version 2.1.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
@@ -44,15 +46,51 @@ public readonly record struct Add(int Left, int Right) : IRequest<int>
 
 `AddZendiator()` は呼び出し元のアセンブリからハンドラーを探します。処理を別のクラスに書く場合は `IRequestHandler<TRequest, TResponse>` を実装してクラスに `[Handler]` を付けます。[入門ガイド](docs/getting-started.ja.md)ではミドルウェアで入力の前後の空白を取り除いてからハンドラーに渡します。
 
+## Pub/Sub でジョブの進捗を受け取る
+
+エクスポートの開始後に進捗画面を開いたとします。ジョブのキーを指定して購読すると、現在の進捗がすぐに届き、その後の更新も受け取れます。
+
+上のコンソールプロジェクトにパッケージを追加し、`Program.cs` を次の内容に置き換えます。Pub/Sub は `AddZendiator` を呼ばずに単独でも使えます。
+
+```sh
+dotnet add package Zendiator.PubSub --version 2.1.0
+```
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+using Zendiator.PubSub;
+
+var services = new ServiceCollection();
+services.AddZendiatorPubSub(o => o.AddKeyedTopic<string, int>(replayLatest: true));
+using var provider = services.BuildServiceProvider(validateScopes: true);
+using var scope = provider.CreateScope();
+var publisher = scope.ServiceProvider.GetRequiredService<IPublisher<string, int>>();
+var subscriber = scope.ServiceProvider.GetRequiredService<ISubscriber<string, int>>();
+
+await publisher.PublishAsync("export", 25);
+using var subscription = subscriber.Subscribe(
+    "export", percent => Console.WriteLine($"{percent}%"), replayLatest: true);
+await publisher.PublishAsync("import", 50);
+await publisher.PublishAsync("export", 75);
+```
+
+`dotnet run` を実行すると、購読開始時に `25%`、次の更新で `75%` が表示されます。`import` は別のキーなので、この購読者には届きません。購読ハンドルを破棄すると配信が止まります。
+
+ブラウザーに進捗を送る場合は [`StreamAsync` と SSE](docs/pubsub.ja.md#sse-でブラウザーに配信する) を組み合わせます。[`UsePubSub()`](docs/pubsub.ja.md#静的な通知を転送する) を使えば、メディエーターの通知も転送できます。トピックは同じプロセス内で動作し、既定では DI スコープごとに分かれます。
+
 ## 用途に合う API を選ぶ
 
-| 用途 | Zendiator 2.0 の API |
+| 用途 | Zendiator 2.1 の API |
 | --- | --- |
 | クエリやコマンドを 1 つのハンドラーに送る | [`SendAsync`、同期の `Send`](docs/dispatch.ja.md) |
 | 複数のハンドラーから順に結果を集める | [`SendAllAsync`、`SendAll`](docs/dispatch.ja.md#複数のハンドラーを順に呼ぶ) |
-| アプリ内の購読者にイベントを通知する | [`PublishAsync`、同期の `Publish`](docs/pipelines.ja.md#イベントを通知する) |
+| 登録したハンドラーにイベントを通知する | [`PublishAsync`、同期の `Publish`](docs/pipelines.ja.md#イベントを通知する) |
+| 実行中に型やキーを指定して購読する | [`Zendiator.PubSub`](docs/pubsub.ja.md) |
+| トランザクションの前後でイベントを連鎖させる | [`Cascaded` と `IOutboxSink`](docs/pipelines.ja.md) |
 | 非同期ストリームを読み取る、途中で止める | [`StreamAsync` と `await foreach`](docs/streaming.ja.md) |
 | 入力検証、計測、再試行、キャッシュを追加する | [`[Middleware]` のコールバックと `IMiddleware<TRequest, TResponse>`](docs/pipelines.ja.md) |
+| 登録したリクエストを 1 つの型で送る | [`GenerateRequestUnion("OrderCommand")`](docs/unions.ja.md) |
 | 成功と入力エラーを型で区別して返す | [C# 15 の応答 Union と `UnionOutcome<T>`](docs/unions.ja.md) |
 | デシリアライズしたリクエストを登録済みの型に限って送る | [`TrySendAsync`、`SendObjectAsync`](docs/aspnetcore.ja.md#outbox-のメッセージを再送する) |
 
@@ -64,9 +102,10 @@ public readonly record struct Add(int Left, int Right) : IRequest<int>
 | --- | --- |
 | [Zendiator](src/Zendiator/README.md) | `AddZendiator` を呼ぶアプリやモジュール。ランタイム、ジェネレーター、診断機能を含みます。 |
 | [Zendiator.Abstractions](src/Zendiator.Abstractions/README.md) | メッセージを定義したりハンドラーを実装したりする共有ライブラリ |
-| [Zendiator.AspNetCore](src/Zendiator.AspNetCore/README.md) | リクエストを POST で受け付ける ASP.NET Core Minimal API |
+| [Zendiator.PubSub](src/Zendiator.PubSub/README.md) | 型別・キー別の購読、最新値の再配信、容量制限付きストリームを使うアプリ |
+| [Zendiator.AspNetCore](src/Zendiator.AspNetCore/README.md) | HTTP エンドポイント、OpenAPI、SSE を使う ASP.NET Core アプリ |
 | [Zendiator.Testing](src/Zendiator.Testing/README.md) | ミドルウェアを含めてハンドラーをテストし、内部の呼び出しだけを差し替えるテストプロジェクト |
-| [Zendiator.CodeFixes](src/Zendiator.CodeFixes/README.md) | ハンドラーの追加や 1.x からの移行に Roslyn のコード修正を使うプロジェクト |
+| [Zendiator.CodeFixes](src/Zendiator.CodeFixes/README.md) | ハンドラーの追加や MediatR・1.x からの移行に Roslyn のコード修正を使うプロジェクト |
 
 ## ASP.NET Core Minimal API と Native AOT
 
