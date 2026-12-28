@@ -132,6 +132,8 @@ python $driver --paired --runtime 10.0.16 --affinity 0xF --output ../paired-10
 
 [V2 の測定プログラム](Zendiator.V2Benchmarks/Program.cs)は .NET 10 と .NET 11 で動作します。`--allocations` を付けると、中断した処理を同じスレッドで再開して結果の合計値を検査します。引数なしで実行すると、スレッドプールを使って測定し、結果を CSV に出力します。151 ルートの構成、入力検証と応答の Union、リスナーがないときの計測負荷も対象です。
 
+各ケースで同じ処理を 1 万回実行してから、同じループを使って次の 1 万回を測定します。どちらの合計値も期待値と照合します。本計測中に実行スレッドで 1 B でも割り当てが発生すると検査は失敗します。
+
 ```powershell
 $project = 'benchmarks/Zendiator.V2Benchmarks'
 dotnet build $project -c Release

@@ -132,6 +132,8 @@ Keep `paired.json`, the plan, process identities, binary hashes, validation trac
 
 Use .NET 10 and .NET 11 for the [V2 probes](Zendiator.V2Benchmarks/Program.cs). The `--allocations` run resumes each suspended operation on the same thread and verifies the checksum. The second invocation uses the thread pool and reports CSV. The probes also cover 151 routes, validation unions and disabled telemetry.
 
+Each case warms up with 10,000 calls, then measures another 10,000 calls through the same loop. Both checksums must match the expected value. Any managed allocation on the measuring thread during the second batch fails the check.
+
 ```powershell
 $project = 'benchmarks/Zendiator.V2Benchmarks'
 dotnet build $project -c Release
