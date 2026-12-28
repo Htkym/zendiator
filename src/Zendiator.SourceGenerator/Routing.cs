@@ -28,6 +28,33 @@ internal sealed partial class Fusion
         code.AppendLine("return root; }");
     }
 
+    private EquatableArray<Union> RequestUnions()
+    {
+        if (composition.UnionSelections.Count == 0)
+            return composition.Unions;
+        var unions = composition.Unions.ToList();
+        foreach (var selection in composition.UnionSelections)
+        {
+            var type = "global::" + composition.Namespace + "." + selection.Name;
+            var routes = _routes.Where(r => !r.Publish && r.Request.Matches(selection.Predicate)).ToArray();
+            if (unions.Any(u => u.Type == type) || _routes.Any(r => r.Request.Type == type))
+            {
+                Reject($"Union {type} conflicts with an existing registration.");
+                continue;
+            }
+            if (routes.Length < 2 || routes.Any(r => !r.Request.IsPublic || !r.Request.UnionCase ||
+                    r.Method != routes[0].Method) || !UnionDiscovery.EquivalentResults(routes.Select(r => r.Return)))
+            {
+                Reject($"GenerateRequestUnion for {type} needs at least two public, non-nullable request types with the same dispatch method and result type. Use a route predicate to select compatible cases.");
+                continue;
+            }
+            _files.Add(InlineUnions.Emit(composition.Namespace, selection.Name,
+                routes.Select(r => (r.Request.Type, r.Request.Bases.Contains("class"))).ToArray()));
+            unions.Add(new(type, new(routes.Select(r => r.Request.Type)), false, false, true, new(routes.Select(_ => true)), routes[0].Family));
+        }
+        return new(unions);
+    }
+
     private void EmitUnion(Union union)
     {
         if (union.Cases.Count < 2 || union.Cases.Any(c => c.EndsWith("?", StringComparison.Ordinal)))
@@ -38,7 +65,8 @@ internal sealed partial class Fusion
         var found = false;
         foreach (var family in _routes.GroupBy(r => r.Family))
         {
-            if (union.Notification && family.Key is not (Family.Publish or Family.PublishAsync))
+            if (union.SelectedFamily is { } selected && selected != family.Key ||
+                union.Notification && family.Key is not (Family.Publish or Family.PublishAsync))
                 continue;
             var matches = family.Where(r => UnionDiscovery.Matches(union.Cases, r.Request.Type)).ToArray();
             if (matches.Length != union.Cases.Count || !UnionDiscovery.EquivalentResults(matches.Select(r => r.Return)))
@@ -55,13 +83,24 @@ internal sealed partial class Fusion
             var parameter = union.Oblivious ? $"\n#nullable disable annotations\n{union.Type}\n#nullable enable annotations\n" : union.Type;
             var signature = $"{result} {method}({(route.Async ? "" : "in ")}{parameter} request, CancellationToken token = default{strategy})";
             _api.AppendLine(signature + ";");
-            _body.AppendLine($"public {signature} {{ global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.ThrowIfEmpty(in request); switch (request.Value) {{");
-            foreach (var match in matches)
+            const string invalid = "throw global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.InvalidCase();";
+            _body.AppendLine($"public {signature} {{");
+            _body.AppendLine(union.HasHasValue ? "if (!request.HasValue) " + invalid :
+                "global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.ThrowIfEmpty(in request);");
+            if (!union.NonBoxing)
+                _body.AppendLine("switch (request.Value) {");
+            for (var i = 0; i < matches.Length; i++)
             {
-                var call = $"{method}(value, token{(route.Publish ? ", strategy" : "")})";
-                _body.AppendLine($"case {match.Request.Type} value: " + (result == "void" ? call + "; return;" : "return " + call + ";"));
+                var request = matches[i].Request;
+                var type = request.Type;
+                var output = request.Bases.Contains("class") ? type + "?" : type;
+                var call = $"{method}(v{i}, token{(route.Publish ? ", strategy" : "")})";
+                var dispatch = result == "void" ? call + "; return;" : "return " + call + ";";
+                _body.AppendLine(union.NonBoxing
+                    ? $"if (request.TryGetValue(out {output} v{i})) {{ {dispatch} }}"
+                    : $"case {type} v{i}: {dispatch}");
             }
-            _body.AppendLine("default: throw global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.InvalidCase(); } }");
+            _body.AppendLine(union.NonBoxing ? invalid + " }" : "default: " + invalid + " } }");
             found = true;
         }
         if (!found)
@@ -88,16 +127,37 @@ internal sealed partial class Fusion
             code.AppendLine("throw new ArgumentException(\"Unknown notification type.\", nameof(notification)); }");
         }
         code.AppendLine("public ValueTask<object?> SendObjectAsync(object request, CancellationToken token = default) => TrySendAsync(request, out var result, token) ? result : throw ZendiatorRuntime.UnknownRequest();");
-        code.AppendLine("public bool TrySendAsync(object request, out ValueTask<object?> result, CancellationToken token = default) { switch (request) {");
-        foreach (var route in types)
+        const string trySend = "public bool TrySendAsync(object request, out ValueTask<object?> result, CancellationToken token = default) {";
+        if (types.Length > 16)
         {
-            var call = $"{route.Method}(value, token)";
-            var operation = route.Async ? $"result = Box({call});" : route.Void ?
-                $"{call}; result = default;" : $"result = new((object?){call});";
-            var guard = route.Request.Bases.Contains("sealed") ? "" : $" when request.GetType() == typeof({route.Request.Type})";
-            code.AppendLine($"case {route.Request.Type} value{guard}: {operation} return true;");
+            const string entry = "Func<Mediator, object, CT, ValueTask<object?>>";
+            code.AppendLine($"private static readonly global::System.Collections.Frozen.FrozenDictionary<Type, {entry}> Routes =");
+            code.AppendLine($"global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<Type, {entry}> {{");
+            foreach (var route in types)
+            {
+                var type = route.Request.Type;
+                var call = $"owner.{route.Method}(({type})value, token)";
+                var op = route.Async ? $"Box({call})" : route.Void ? $"{{ {call}; return default; }}" : $"new((object?){call})";
+                code.AppendLine($"[typeof({type})] = static (owner, value, token) => {op},");
+            }
+            code.AppendLine("});");
+            code.AppendLine(trySend);
+            code.AppendLine("if (request != null && Routes.TryGetValue(request.GetType(), out var send)) { result = send(this, request, token); return true; }");
+            code.AppendLine("result = default; return false; }");
         }
-        code.AppendLine("default: result = default; return false; } }");
+        else
+        {
+            code.AppendLine(trySend + " switch (request) {");
+            foreach (var route in types)
+            {
+                var call = $"{route.Method}(value, token)";
+                var operation = route.Async ? $"result = Box({call});" : route.Void ?
+                    $"{call}; result = default;" : $"result = new((object?){call});";
+                var guard = route.Request.Bases.Contains("sealed") ? "" : $" when request.GetType() == typeof({route.Request.Type})";
+                code.AppendLine($"case {route.Request.Type} value{guard}: {operation} return true;");
+            }
+            code.AppendLine("default: result = default; return false; } }");
+        }
         _api.AppendLine("ValueTask<object?> SendObjectAsync(object request, CancellationToken token = default);");
         _api.AppendLine("bool TrySendAsync(object request, out ValueTask<object?> result, CancellationToken token = default);");
         var ns = composition.Namespace;

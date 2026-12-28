@@ -30,13 +30,34 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
         return false;
     }
 
+    private static void RegisterDeclarations(IncrementalGeneratorInitializationContext context)
+    {
+        var inputs = context.SyntaxProvider.CreateSyntaxProvider(
+            static (node, _) => node is StructDeclarationSyntax { AttributeLists.Count: > 0 } or
+                RecordDeclarationSyntax { AttributeLists.Count: > 0, ClassOrStructKeyword.ValueText: "struct" } ||
+                node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "AddModule" or "GenerateRequestUnion" } },
+            static (ctx, token) => ctx.Node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "AddModule" } }
+                ? new Declaration(Discovery.ModuleInterceptor(ctx, token))
+                : InlineUnions.Read(ctx, token)).Where(static entry => entry != default);
+        context.RegisterSourceOutput(inputs.Collect(), static (ctx, entries) =>
+        {
+            string? contracts = null;
+            foreach (var entry in entries)
+            {
+                if (entry.File is { } file)
+                    ctx.AddSource(file.Name, file.Body);
+                entry.Error?.Report(ctx);
+                contracts ??= entry.Contracts;
+            }
+            if (contracts != null)
+                ctx.AddSource("InlineUnion.Contracts.g.cs", contracts);
+        });
+    }
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         PooledProducerGeneration.Register(context);
-        var modules = context.SyntaxProvider.CreateSyntaxProvider(
-            static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "AddModule" } },
-            static (ctx, ct) => Discovery.ModuleInterceptor(ctx, ct)).Where(static file => file != null);
-        context.RegisterSourceOutput(modules, static (ctx, file) => ctx.AddSource(file!.Name, file.Body));
+        RegisterDeclarations(context);
         var migrations = context.SyntaxProvider.CreateSyntaxProvider(
             static (node, _) => node is UsingDirectiveSyntax { Name: QualifiedNameSyntax { Right.Identifier.ValueText: "DependencyInjection" } }
                 || node is TypeDeclarationSyntax { BaseList: { } bases } && MayMatch(bases, true),

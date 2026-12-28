@@ -54,6 +54,10 @@ public sealed class ZendiatorConfiguration
     public void RequestUnion<T>()
     {
     }
+    /// <summary>Generates an inline union and dispatch overload for the selected request routes.</summary>
+    public void GenerateRequestUnion(string name, Func<Route, bool>? when = null)
+    {
+    }
     /// <summary>Generates publication overloads for a union of notification types.</summary>
     public void NotificationUnion<T>()
     {

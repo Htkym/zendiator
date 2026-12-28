@@ -42,6 +42,7 @@ internal sealed partial class Fusion(Composition composition)
     private readonly List<Issue> _issues = new();
     private readonly List<SourceFile> _files = new();
     private readonly List<Route> _routes = new();
+    private EquatableArray<Union> _unions;
     private readonly List<Service> _services = new();
     private readonly Dictionary<string, int> _slots = new();
     private readonly Dictionary<string, int> _fused = new();
@@ -118,6 +119,7 @@ internal sealed partial class Fusion(Composition composition)
                 Add(message, Family.Publish, "void", matches.Where(h => h.Family == Family.Publish));
             Add(message, Family.PublishAsync, "void", matches);
         }
+        _unions = RequestUnions();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var service in _routes.SelectMany(Services))
             if (!service.Static && seen.Add(service.Type))
@@ -146,7 +148,7 @@ internal sealed partial class Fusion(Composition composition)
             if (composition.Plan)
                 Describe(route);
         }
-        foreach (var union in composition.Unions.GroupBy(u => u.Type))
+        foreach (var union in _unions.GroupBy(u => u.Type))
         {
             if (union.Count() != 1 || _routes.Any(r => r.Request.Type == union.Key))
                 Reject($"Union {union.Key} conflicts with an existing registration.");

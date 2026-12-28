@@ -32,6 +32,7 @@ internal sealed record Issue(string Id, string Message, string File, TextSpan Sp
 }
 
 internal sealed record SourceFile(string Name, string Body);
+internal readonly record struct Declaration(SourceFile? File, Issue? Error = null, string? Contracts = null);
 internal enum Family
 {
     Send, SendAsync, Stream, Publish, PublishAsync
@@ -39,7 +40,7 @@ internal enum Family
 
 internal sealed record JsonRoot(string Type, string? Declaration);
 internal sealed record Message(string Type, string Name, EquatableArray<string> Bases, EquatableArray<Stage> Stages,
-    int? Strategy, bool Multi, bool RefLike, string? Endpoint, JsonRoot? JsonBase, bool IsPublic, EquatableArray<string> AttributeTypes = default)
+    int? Strategy, bool Multi, bool RefLike, string? Endpoint, JsonRoot? JsonBase, bool IsPublic, EquatableArray<string> AttributeTypes = default, bool UnionCase = false)
 {
     internal bool Matches(string? type)
     {
@@ -87,12 +88,18 @@ internal sealed record Callback(string Name, bool Static, int Arity, EquatableAr
 
 internal sealed record Stage(Service Service, EquatableArray<Callback> Methods, string? Predicate,
     EquatableArray<string> Constraints, string? ConfigType = null, string? Config = null);
-internal sealed record Union(string Type, EquatableArray<string> Cases, bool Notification, bool Oblivious);
+internal sealed record UnionSelection(string Name, string? Predicate);
+internal sealed record Union(string Type, EquatableArray<string> Cases, bool Notification, bool Oblivious,
+    bool HasHasValue, EquatableArray<bool> HasTryGetValue, Family? SelectedFamily = null)
+{
+    internal bool NonBoxing => HasHasValue && HasTryGetValue.All(supported => supported);
+}
 internal sealed record Options(string Marker, int Cache, bool Plan);
 internal sealed record MiddlewareUse(string Type, string? Predicate, Stage? Definition);
 internal sealed record Composition(string Namespace, string? Marker, int Cache, bool Plan, bool Telemetry,
     EquatableArray<Handler> Handlers, EquatableArray<Message> Notifications, EquatableArray<Stage> Stages,
     EquatableArray<Union> Unions, bool Scan, string Intercept, bool Extension, Issue Site, EquatableArray<Issue> Issues,
-    bool Testing = false, EquatableArray<MiddlewareUse> Uses = default, bool AspNet = false);
+    bool Testing = false, EquatableArray<MiddlewareUse> Uses = default, bool AspNet = false,
+    EquatableArray<UnionSelection> UnionSelections = default);
 internal sealed record Adapter(string Namespace, Issue Site, Message Request, bool Http, bool Void, EquatableArray<string> Cases);
 internal sealed record Output(EquatableArray<SourceFile> Files, EquatableArray<Issue> Issues, EquatableArray<Adapter> Adapters = default, string? Plan = null);
