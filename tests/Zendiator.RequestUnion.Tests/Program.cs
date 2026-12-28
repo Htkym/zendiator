@@ -1,3 +1,6 @@
+#if NET11_0_OR_GREATER && !CONTROL_ONLY
+extern alias framework;
+#endif
 global using @nint = System.String;
 global using @nuint = System.Decimal;
 
@@ -44,6 +47,9 @@ services.AddZendiator(static configuration =>
     configuration.AddHandler<NumberStream>();
     configuration.AddHandler<NoticeObserver>();
     configuration.RequestUnion<NumberRequest>();
+#if NET11_0_OR_GREATER
+    configuration.RequestUnion<InlineNumbers>();
+#endif
     configuration.NotificationUnion<Notice>();
 });
 #endif
@@ -241,6 +247,23 @@ var bytesAllocated = GC.GetAllocatedBytesForCurrentThread() - bytesBefore;
 Check(bytesAllocated == 0, $"GeneratedRequest dispatch allocated {bytesAllocated} bytes.");
 Console.WriteLine("GeneratedRequest 0 B/op");
 
+#if NET11_0_OR_GREATER
+var inlineNumber = new InlineNumbers(new DoubleNumber(21));
+Check(other.SendAsync(new InlineNumbers(new TripleNumber(15))).Result == 45, "inline reference case");
+SendInline();
+bytesBefore = GC.GetAllocatedBytesForCurrentThread();
+SendInline();
+bytesAllocated = GC.GetAllocatedBytesForCurrentThread() - bytesBefore;
+Check(bytesAllocated == 0, $"InlineNumbers dispatch allocated {bytesAllocated} bytes.");
+Console.WriteLine("InlineNumbers 0 B/op");
+
+void SendInline()
+{
+    for (var i = 0; i < 10_000; i++)
+        Check(other.Send(in inlineNumber) == 42 && other.SendAsync(inlineNumber).Result == 42, "inline value case");
+}
+#endif
+
 void SendGenerated()
 {
     for (var i = 0; i < 10_000; i++)
@@ -290,6 +313,29 @@ public union ManualRequest(ReferenceRequest, StructRequest) : IRequest<Outcome>;
 public readonly record struct DoubleNumber(int Value) : IRequest<int>, ISyncRequest<int>, IStreamRequest<int>;
 public sealed record TripleNumber(int Value) : IRequest<int>, ISyncRequest<int>, IStreamRequest<int>;
 public union NumberRequest(DoubleNumber, TripleNumber);
+
+#if NET11_0_OR_GREATER
+[framework::System.Runtime.CompilerServices.Union]
+public readonly struct InlineNumbers : framework::System.Runtime.CompilerServices.IUnion
+{
+    private readonly DoubleNumber? _number;
+    private readonly TripleNumber? _other;
+    public InlineNumbers(DoubleNumber number) => _number = number;
+    public InlineNumbers(TripleNumber other) => _other = other;
+    public bool HasValue => _number.HasValue || _other != null;
+    public object? Value => _number.HasValue ? (object)_number.Value : _other;
+    public bool TryGetValue(out DoubleNumber value)
+    {
+        value = _number.GetValueOrDefault();
+        return _number.HasValue;
+    }
+    public bool TryGetValue(out TripleNumber value)
+    {
+        value = _other!;
+        return _other != null;
+    }
+}
+#endif
 
 [Handler]
 public sealed class Numbers : IRequestHandler<DoubleNumber, int>, ISyncRequestHandler<DoubleNumber, int>,

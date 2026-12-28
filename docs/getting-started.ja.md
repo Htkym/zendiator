@@ -1,15 +1,15 @@
-# Zendiator 2.0 でリクエストを処理する
+# Zendiator 2.1 でリクエストを処理する
 
 [English](getting-started.md) · [サンプル一覧](../samples/README.md) · [1.x からの更新](upgrading.ja.md)
 
-名前を受け取ってあいさつを返すコンソールアプリを作ります。ハンドラーに名前を渡す前に、ミドルウェアで名前の前後の空白を取り除きます。.NET 10 と C# 14 以降を使ってください。
+名前を受け取ってあいさつを返すコンソールアプリを作ります。ハンドラーに名前を渡す前に、ミドルウェアで名前の前後の空白を取り除きます。.NET 10 または .NET 11 と C# 14 以降を使ってください。.NET 11 を使う場合は、次のコマンドで `-f net10.0` を `-f net11.0` に変更します。NuGet が対応するライブラリを選びます。
 
 ## プロジェクトを作る
 
 ```sh
 dotnet new console -n Greetings -f net10.0
 cd Greetings
-dotnet add package Zendiator --version 2.0.0
+dotnet add package Zendiator --version 2.1.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
@@ -76,6 +76,6 @@ namespace Orders
 
 もう一度 `dotnet run` を実行すると、同じく `Hello, Ada!` と表示されます。請求モジュールで呼べるのは明示的に登録したハンドラーだけです。リクエストに指定した `TrimName` も引き続き動作します。
 
-明示的に登録したクラスに `[Handler]` がない場合は [ZEN0035](diagnostics/ZEN0035.md) が出ます。呼びたいメソッドが見つからない場合は[登録内容と実行計画](diagnostics/configuration.md)を確認してください。
+明示的に登録したクラスに `[Handler]` がない場合は [ZEN0035](diagnostics/ZEN0035.md) が出ます。呼びたいメソッドが見つからない場合は[登録内容と実行計画](diagnostics/configuration.ja.md)を確認してください。
 
 [別のアセンブリからハンドラーを選ぶ](dispatch.ja.md) · [コールバックや再試行を追加する](pipelines.ja.md) · [ストリームを読み取る](streaming.ja.md)

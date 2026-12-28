@@ -78,6 +78,19 @@ public sealed class StreamPropertyTests
                     actual.Add(value);
                 Assert.Equal(all, actual);
                 Assert.Equal(2, request.Closed);
+                actual.Clear();
+                await stream.ConsumeAsync(new Take(actual, take));
+                Assert.Equal(all.Take(take), actual);
+                Assert.Equal(3, request.Closed);
             }, iter: 10_000);
+    }
+
+    private sealed class Take(List<int> values, int limit) : IStreamSink<int>
+    {
+        public ValueTask<bool> OnNextAsync(int item, CancellationToken cancellationToken)
+        {
+            values.Add(item);
+            return new(values.Count < limit);
+        }
     }
 }

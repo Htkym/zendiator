@@ -58,8 +58,8 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (node is AwaitExpressionSyntax awaitExpression &&
-                model.GetSymbolInfo(awaitExpression.Expression, cancellationToken).Symbol is IMethodSymbol { Name: "Yield", IsStatic: true } yield &&
-                yield.ContainingType.ToDisplayString() == "System.Threading.Tasks.Task")
+                model.GetSymbolInfo(awaitExpression.Expression, cancellationToken).Symbol is IMethodSymbol methodSymbol &&
+                IsTaskYield(methodSymbol))
                 converter._yields = true;
             if (node is VariableDeclaratorSyntax variable)
             {
@@ -101,9 +101,10 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
         }
 
         var rewritten = (BlockSyntax)converter.Visit(body)!;
-        var code = converter._reason == null ? converter.Emit(rewritten, result.TypeArguments[0]) : null;
+        var safe = converter._reason == null && ContextFree(model.GetOperation(body, cancellationToken));
+        var code = converter._reason == null ? converter.Emit(rewritten, result.TypeArguments[0], safe) : null;
         reason = converter._reason;
-        contextFree = code != null && ContextFree(model.GetOperation(body, cancellationToken));
+        contextFree = code != null && safe;
         return code;
     }
 
@@ -119,12 +120,15 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
     private static bool ContextFree(IOperation? body) => body != null && body.DescendantsAndSelf().All(static operation =>
         operation.Type?.TypeKind != TypeKind.Dynamic && IsSafe(operation));
 
+    private static bool IsTaskYield(IMethodSymbol method) => method is { Name: "Yield", IsStatic: true } &&
+        method.ContainingType.ToDisplayString() == "System.Threading.Tasks.Task";
+
     private static bool IsSafe(IOperation operation) => operation switch
     {
         IMethodBodyOperation or IBlockOperation or IExpressionStatementOperation or IReturnOperation or ITryOperation or
         IConditionalOperation or ILoopOperation or IVariableDeclarationGroupOperation or IVariableDeclarationOperation or
         IVariableDeclaratorOperation or IVariableInitializerOperation or IParameterReferenceOperation or ILocalReferenceOperation or
-        ILiteralOperation or ISimpleAssignmentOperation or IAwaitOperation or IInstanceReferenceOperation or
+        ILiteralOperation or ISimpleAssignmentOperation or IInstanceReferenceOperation or
         IFieldReferenceOperation { Field.IsStatic: false } or IParenthesizedOperation => true,
         IConversionOperation conversion => !conversion.Conversion.IsUserDefined,
         IUnaryOperation unary => unary.OperatorMethod == null,
@@ -139,8 +143,9 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
                 PropertyDeclarationSyntax { AccessorList: { } list } => list.Accessors.All(a => a.Body == null && a.ExpressionBody == null),
                 _ => false
             },
-        IInvocationOperation call => (call.TargetMethod.ContainingType.ToDisplayString(), call.TargetMethod.Name) is
-            ("System.Threading.CancellationToken", "ThrowIfCancellationRequested") or ("System.Threading.Tasks.Task", "Yield"),
+        IAwaitOperation { Operation: IInvocationOperation invocation } => IsTaskYield(invocation.TargetMethod),
+        IInvocationOperation call => IsTaskYield(call.TargetMethod) || call.TargetMethod.Name == "ThrowIfCancellationRequested" &&
+            call.TargetMethod.ContainingType.ToDisplayString() == "System.Threading.CancellationToken",
         _ => false
     };
 
@@ -242,7 +247,7 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
         return null;
     }
 
-    private string? Emit(BlockSyntax body, ITypeSymbol item)
+    private string? Emit(BlockSyntax body, ITypeSymbol item, bool contextFree)
     {
         var statements = body.Statements;
         if (statements.Count == 0)
@@ -269,10 +274,8 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
         }
         var code = new StringBuilder();
         var output = item.ToDisplayString(NameFormat);
-        code.Append(_fields)
-            .AppendLine($"private {output} __value = default!;")
-            .AppendLine($"private {output} IteratorCurrent => __value;")
-            .AppendLine("private int __position;");
+        var current = "__value";
+        code.Append(_fields).AppendLine("private int __position;");
         var loopBody = (loop as ForStatementSyntax)?.Statement ?? (loop as WhileStatementSyntax)?.Statement;
         var parts = loopBody is BlockSyntax block ? block.Statements :
             loopBody == null ? default : SyntaxFactory.SingletonList(loopBody);
@@ -280,18 +283,31 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
         var yield = _yields && !_asyncIteration && body.DescendantNodes().OfType<AwaitExpressionSyntax>().Count() == 1 ?
             head.SingleOrDefault(IsYield) : null;
         var async = _asyncIteration || yield == null && (work.Any(HasAwait) || guarded != null && statements.Take(statements.Count - 1).Any(HasAwait));
-        var end = async ? "return false;" : "return new(false);";
-        var emit = async ? "return true;" : "return new(true);";
-        if (async)
-            code.AppendLine($"[{Builders}AsyncMethodBuilder(typeof({Builders}PoolingAsyncValueTaskMethodBuilder<>))]");
-        code.AppendLine($"private {(async ? "async " : "")}{TaskType}<bool> IteratorNextAsync()")
-            .AppendLine("{");
+        var inline = !async && contextFree && loop != null;
+        var end = async || inline ? "return false;" : "return new(false);";
+        var emit = async || inline ? "return true;" : "return new(true);";
+        if (inline)
+        {
+            code.AppendLine($"[{Builders}MethodImpl({Builders}MethodImplOptions.AggressiveInlining)]")
+                .AppendLine("protected override bool TryAdvanceInline() { while (IteratorStep(false, out _)) {")
+                .AppendLine("if (TryAcceptCurrent()) return true; Token.ThrowIfCancellationRequested(); } return false; }")
+                .AppendLine($"private {TaskType}<bool> IteratorNextAsync() => IteratorStep(__position == 0, out var pending) ? new(true) : pending;")
+                .AppendLine($"[{Builders}MethodImpl({Builders}MethodImplOptions.AggressiveInlining)]")
+                .AppendLine($"private bool IteratorStep(bool initial, out {TaskType}<bool> pending) {{ pending = default;");
+        }
+        else
+        {
+            if (async)
+                code.AppendLine($"[{Builders}AsyncMethodBuilder(typeof({Builders}PoolingAsyncValueTaskMethodBuilder<>))]");
+            code.AppendLine($"private {(async ? "async " : "")}{TaskType}<bool> IteratorNextAsync()")
+                .AppendLine("{");
+        }
         if (loop != null)
         {
             if (parts.ElementAtOrDefault(head.Length) is not YieldStatementSyntax { Expression: { } value } ||
                 work.SelectMany(s => s.DescendantNodesAndSelf()).OfType<YieldStatementSyntax>().Count() != 1 + parts.Count(IsBreak))
                 return Reject("Expected one direct yield return per iteration and optional 'if (condition) yield break;' statements.");
-            code.AppendLine("if (__position == 0) {").Append(setup);
+            code.AppendLine(inline ? "if (initial) {" : "if (__position == 0) {").Append(setup);
             foreach (var statement in work.Take(work.Count - 1))
                 code.AppendLine(statement.ToString());
             ExpressionSyntax condition;
@@ -323,15 +339,23 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
                 }
                 if (statement is IfStatementSyntax conditional)
                     code.AppendLine($"if ({conditional.Condition})");
-                code.AppendLine("return SuspendProducer(global::System.Threading.Tasks.Task.Yield());");
+                code.AppendLine(inline
+                    ? "{ pending = SuspendProducer(global::System.Threading.Tasks.Task.Yield()); return false; }"
+                    : "return SuspendProducer(global::System.Threading.Tasks.Task.Yield());");
                 if (statement is IfStatementSyntax)
-                    code.AppendLine("return new(ResumeProducer());");
+                    code.AppendLine(inline ? "return ResumeProducer();" : "return new(ResumeProducer());");
                 code.AppendLine("}")
                     .AppendLine("protected override bool ResumeProducer() {");
                 emit = "return true;";
                 end = "return false;";
             }
-            code.AppendLine($"__value = {value}; {emit}");
+            if (inline && value is IdentifierNameSyntax local && _locals.Any(pair =>
+                pair.Value == local.Identifier.ValueText && pair.Key is ILocalSymbol source &&
+                SymbolEqualityComparer.IncludeNullability.Equals(source.Type, item)))
+                current = local.Identifier.ValueText;
+            else
+                code.AppendLine($"__value = {value};");
+            code.AppendLine(emit);
         }
         else
         {
@@ -374,8 +398,14 @@ internal sealed class StreamIterator(SemanticModel model, CancellationToken canc
                 code.AppendLine("return default;");
             code.AppendLine("}");
         }
-        return code.AppendLine("protected override void ClearProducer() {")
-            .AppendLine("__position = 0; __value = default!;")
+        if (current == "__value")
+        {
+            code.AppendLine($"private {output} __value = default!;");
+            _reset.AppendLine("__value = default!;");
+        }
+        return code.AppendLine($"private {output} IteratorCurrent => {current};")
+            .AppendLine("protected override void ClearProducer() {")
+            .AppendLine("__position = 0;")
             .Append(_reset).AppendLine("}").ToString();
     }
 

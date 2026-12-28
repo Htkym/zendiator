@@ -112,7 +112,10 @@ public class DispatchTests
         Assert.Equal(6, second.ServiceProvider.GetRequiredService<IZendiator>().Send(new Query(3), token));
         Assert.Same(next, Increment<Query, int>.Last);
         Assert.Equal(8, await mediator.SendObjectAsync(new Query(4), token));
+        Assert.True(mediator.TrySendAsync(new Other(5), out var sent, token));
+        Assert.Equal(15, await sent);
         Assert.False(mediator.TrySendAsync("unknown", out _, token));
+        Assert.False(mediator.TrySendAsync(null!, out _, token));
         Assert.IsType<Created>((await mediator.SendAsync(new Command(1), token)).Value);
         Assert.Equal(new ValidationFailed(-1), (await mediator.SendAsync(new Command(-1), token)).Value);
         var items = new List<int>();

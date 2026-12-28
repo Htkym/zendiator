@@ -1,9 +1,9 @@
-# Zendiator.Abstractions 2.0
+# Zendiator.Abstractions 2.1
 
 Use this package in a .NET 10 or .NET 11 class library that defines shared CQRS contracts or implements handlers. It supplies C# interfaces and attributes. The application that calls `AddZendiator` needs the [Zendiator runtime and source generator](https://www.nuget.org/packages/Zendiator).
 
 ```sh
-dotnet add package Zendiator.Abstractions --version 2.0.0
+dotnet add package Zendiator.Abstractions --version 2.1.0
 ```
 
 ## Define a query and its handler
@@ -37,3 +37,11 @@ The host references the handler assembly and calls `services.AddZendiator(c => c
 Match the major and minor versions of `Zendiator` and `Zendiator.Abstractions`. Rebuild both projects when upgrading from 1.x.
 
 [Multi-project example](https://github.com/Htkym/zendiator/blob/main/samples/Zendiator.Sample.Host/DependencyInjection.cs) · [Contract reference](https://github.com/Htkym/zendiator/blob/main/docs/dispatch.md) · [Migration](https://github.com/Htkym/zendiator/blob/main/docs/upgrading.md)
+
+## Share a generated request union
+
+If the library declares `[InlineUnion<TFirst, TSecond>]`, install [Zendiator](https://www.nuget.org/packages/Zendiator) in that project so its source generator runs there. For application-local unions, call `GenerateRequestUnion` in the host. [Request union guide](https://github.com/Htkym/zendiator/blob/main/docs/unions.md)
+
+## Additional contracts
+
+Return `Cascaded<TResponse,TMessage>` or `Cascaded<TResponse,TFirst,TSecond>` for ordered follow-up work. The host can implement `IOutboxSink` for durable messages. Use `IValidationErrors` to expose field errors. [Pipeline guide](https://github.com/Htkym/zendiator/blob/main/docs/pipelines.md)

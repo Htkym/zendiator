@@ -5,11 +5,14 @@ namespace Zendiator.PubSub;
 
 internal readonly record struct TopicOptions(PublishStrategy Strategy, bool ReplayLatest, bool Telemetry);
 
-internal class TopicCore<TMessage>(TopicOptions options, object? gate = null) : IDisposable
+internal class TopicCore<TMessage>(TopicOptions options, object? gate = null)
 {
     private readonly object _gate = gate ?? new();
     private object? _state;
+    private readonly bool _observeEmpty = options.ReplayLatest || options.Telemetry;
     private long _version;
+    private long _activeVersion = options.ReplayLatest || options.Telemetry ? 1 : 0;
+    private SubNode? _first;
     private SubNode? _pool;
     private int _pooled;
     private bool _hasLatest;
@@ -17,15 +20,16 @@ internal class TopicCore<TMessage>(TopicOptions options, object? gate = null) : 
 
     private sealed class SubNode : SubscriptionNode
     {
-        internal TopicCore<TMessage>? Owner;
-        internal SubNode? Next;
         internal Func<TMessage, CancellationToken, ValueTask>? Async;
+        internal PubSubFilter<TMessage>? Filter;
         internal Action<TMessage>? Action;
         internal SyncPubSubHandler<TMessage>? Sync;
-        internal PubSubFilter<TMessage>? Filter;
+        internal TopicCore<TMessage>? Owner;
+        internal SubNode? Next;
         internal PubSubScopeTracker? Tracker;
-        internal PubSubStream<TMessage>.Reader? Stream;
+        internal PubSubStream<TMessage>.Reader? Stream => Async?.Target as PubSubStream<TMessage>.Reader;
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal override void Remove(long version) => Volatile.Read(ref Owner)?.Remove(this, version);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -39,23 +43,42 @@ internal class TopicCore<TMessage>(TopicOptions options, object? gate = null) : 
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal ValueTask Invoke(long version, in TMessage message, CancellationToken token)
+        internal ValueTask Invoke(long version, in TMessage message, CancellationToken token) =>
+            TryInvokeSync(version, message, out var handler) ? default : handler(message, token);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal bool TryInvokeSync(long version, in TMessage message,
+            [NotNullWhen(false)] out Func<TMessage, CancellationToken, ValueTask>? handler)
         {
-            var handler = Volatile.Read(ref Async);
+            handler = Volatile.Read(ref Async);
             if (handler != null)
-                return Accept(version, message) ? handler(message, token) : default;
-            var sync = Volatile.Read(ref Sync);
+                return !Accept(version, message);
+            InvokeSync(version, message);
+            return true;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal bool TryInvokeSmall(long version, TMessage message,
+            [NotNullWhen(false)] out Func<TMessage, CancellationToken, ValueTask>? handler) =>
+            TryInvokeSync(version, in message, out handler);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void InvokeSync(long version, in TMessage message)
+        {
             var action = Volatile.Read(ref Action);
-            if (Accept(version, message))
+            if (action != null)
             {
-                if (sync != null)
-                    sync(in message);
-                else
-                    action?.Invoke(message);
+                if (Accept(version, message))
+                    action(message);
+                return;
             }
-            return default;
+            var sync = Volatile.Read(ref Sync);
+            if (sync != null && Accept(version, message))
+                sync(in message);
         }
     }
+
+    internal long ActiveVersion => Volatile.Read(ref _activeVersion);
 
     internal int SubscriberCount => Volatile.Read(ref _state) switch
     {
@@ -74,50 +97,67 @@ internal class TopicCore<TMessage>(TopicOptions options, object? gate = null) : 
     }
 
     internal PubSubSubscription Subscribe(Delegate handler, PubSubFilter<TMessage>? filter, bool replayLatest,
-        PubSubScopeTracker? tracker, PubSubStream<TMessage>.Reader? stream = null)
+        PubSubScopeTracker? tracker)
     {
         Pending pending;
-        lock (_gate)
-            pending = Register(handler, filter, replayLatest, tracker, stream);
+        Monitor.Enter(_gate);
+        try
+        {
+            pending = Register(handler, filter, replayLatest, tracker);
+        }
+        finally
+        {
+            Monitor.Exit(_gate);
+        }
         return pending.Start();
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Pending Register(Delegate handler, PubSubFilter<TMessage>? filter, bool replayLatest,
-        PubSubScopeTracker? tracker, PubSubStream<TMessage>.Reader? stream)
+        PubSubScopeTracker? tracker)
     {
         ArgumentNullException.ThrowIfNull(handler);
         ObjectDisposedException.ThrowIf(_state == this, this);
         if (replayLatest && !options.ReplayLatest)
             throw new InvalidOperationException("Enable replayLatest when registering this topic.");
 
-        var node = _pool ?? new SubNode();
-        Volatile.Write(ref _version, checked(_version + 1));
+        var node = _first ??= new SubNode();
+        if (node.Owner != null)
+            node = _pool ?? new SubNode();
+        _version = checked(_version + 1);
         Volatile.Write(ref node.Version, _version);
         node.Owner = this;
         var subscription = new PubSubSubscription(node);
-        if (tracker != null && !tracker.TryTrack(subscription))
+        if (tracker != null)
         {
-            node.Owner = null;
-            throw new ObjectDisposedException(nameof(PubSubScopeTracker));
+            if (!tracker.TryTrack(subscription))
+            {
+                node.Owner = null;
+                throw new ObjectDisposedException(nameof(PubSubScopeTracker));
+            }
+            node.Tracker = tracker;
         }
-        if (_pool != null)
+        if (node == _pool)
         {
             _pool = node.Next;
-            node.Next = null;
+            if (_pool != null)
+                node.Next = null;
             _pooled--;
         }
-        node.Tracker = tracker;
-        node.Stream = stream;
-        if (stream != null)
-            stream.Subscription = subscription;
-        if (handler is Func<TMessage, CancellationToken, ValueTask> asyncHandler)
-            node.Async = asyncHandler;
+        if (handler is Action<TMessage> action)
+            node.Action = action;
         else if (handler is SyncPubSubHandler<TMessage> sync)
             node.Sync = sync;
         else
-            node.Action = (Action<TMessage>)handler;
-        node.Filter = filter;
+        {
+            node.Async = (Func<TMessage, CancellationToken, ValueTask>)handler;
+            if (node.Stream is { } stream)
+                stream.Subscription = subscription;
+        }
+        if (filter != null)
+            node.Filter = filter;
         Volatile.Write(ref node.Alive, 1);
+        Volatile.Write(ref _activeVersion, _version);
         Volatile.Write(ref _state, _state switch
         {
             null => node,
@@ -173,9 +213,11 @@ internal class TopicCore<TMessage>(TopicOptions options, object? gate = null) : 
     {
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void Remove(SubNode node, long version)
     {
-        lock (_gate)
+        Monitor.Enter(_gate);
+        try
         {
             if (node.Version != version || Interlocked.Exchange(ref node.Alive, 0) == 0)
                 return;
@@ -193,31 +235,49 @@ internal class TopicCore<TMessage>(TopicOptions options, object? gate = null) : 
                 }
             }
             else
-                Volatile.Write(ref _state, null);
-            Clear(node);
-            if (_pooled < 32)
             {
-                node.Next = _pool;
+                Volatile.Write(ref _state, null);
+                if (!_observeEmpty)
+                    Volatile.Write(ref _activeVersion, 0);
+            }
+            Clear(node);
+            if (node != _first && _pooled < 31)
+            {
+                if (_pool != null)
+                    node.Next = _pool;
                 _pool = node;
                 _pooled++;
             }
             OnCountChanged(-1);
         }
+        finally
+        {
+            Monitor.Exit(_gate);
+        }
         if (options.Telemetry)
             PubSubTelemetry.Subscriptions.Add(-1);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Clear(SubNode node)
     {
-        node.Tracker?.Untrack(new PubSubSubscription(node));
-        node.Stream?.Complete();
+        if (node.Tracker is { } tracker)
+        {
+            tracker.Untrack(new PubSubSubscription(node));
+            node.Tracker = null;
+        }
         node.Owner = null;
-        node.Async = null;
-        node.Sync = null;
-        node.Action = null;
-        node.Filter = null;
-        node.Tracker = null;
-        node.Stream = null;
+        if (node.Action != null)
+            node.Action = null;
+        else if (node.Sync != null)
+            node.Sync = null;
+        else
+        {
+            node.Stream?.Complete();
+            node.Async = null;
+        }
+        if (node.Filter != null)
+            node.Filter = null;
     }
 
     public void Dispose()
@@ -230,12 +290,14 @@ internal class TopicCore<TMessage>(TopicOptions options, object? gate = null) : 
                 return;
             count = SubscriberCount;
             Volatile.Write(ref _state, this);
+            Volatile.Write(ref _activeVersion, long.MaxValue);
             for (var i = 0; i < count; i++)
             {
                 var node = state is SubNode[] nodes ? nodes[i] : (SubNode)state!;
                 Interlocked.Exchange(ref node.Alive, 0);
                 Clear(node);
             }
+            _first = null;
             _pool = null;
             _latest = default;
             _hasLatest = false;
@@ -245,14 +307,31 @@ internal class TopicCore<TMessage>(TopicOptions options, object? gate = null) : 
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal ValueTask PublishSmall(long version, TMessage message, CancellationToken token, PublishStrategy? strategy)
+    {
+        if (!token.CanBeCanceled && !strategy.HasValue && !_observeEmpty && options.Strategy == PublishStrategy.SequentialStopOnFirstError)
+        {
+            var state = Volatile.Read(ref _state);
+            if (state is SubNode single)
+                return single.TryInvokeSmall(version, message, out var handler) ? default : handler(message, default);
+            if (state is SubNode[] nodes)
+                return Sequential(nodes, version, in message, default);
+        }
+        return PublishByValue(message, token, strategy);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ValueTask PublishByValue(TMessage message, CancellationToken token, PublishStrategy? strategy) =>
+        Publish(in message, token, strategy);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal ValueTask Publish(in TMessage message, CancellationToken token, PublishStrategy? strategy)
     {
-        var version = Volatile.Read(ref _version);
-        var state = Volatile.Read(ref _state);
-        if (state is null && !options.ReplayLatest && !options.Telemetry && !token.IsCancellationRequested &&
+        var version = ActiveVersion;
+        if (version == 0 && !token.IsCancellationRequested &&
             (uint)strategy.GetValueOrDefault() <= (uint)PublishStrategy.ParallelWhenAll)
             return default;
-        return Dispatch(state, version, message, token, strategy);
+        return Dispatch(Volatile.Read(ref _state), version, message, token, strategy);
     }
 
     private object? Remember(in TMessage message, out long version)
@@ -267,34 +346,68 @@ internal class TopicCore<TMessage>(TopicOptions options, object? gate = null) : 
         }
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private ValueTask Dispatch(object? state, long version, in TMessage message, CancellationToken token, PublishStrategy? strategy)
+    {
+        var mode = strategy ?? options.Strategy;
+        if (!_observeEmpty && !token.CanBeCanceled && state != this && mode == PublishStrategy.SequentialStopOnFirstError)
+            return Sequential(state, version, message, default);
+        return PublishConfigured(state, version, message, token, mode);
+    }
+
+    private ValueTask PublishConfigured(object? state, long version, in TMessage message, CancellationToken token, PublishStrategy strategy)
     {
         ObjectDisposedException.ThrowIf(state == this, this);
         token.ThrowIfCancellationRequested();
-        var mode = strategy ?? options.Strategy;
-        if ((uint)mode > (uint)PublishStrategy.ParallelWhenAll)
+        if ((uint)strategy > (uint)PublishStrategy.ParallelWhenAll)
             throw new ArgumentOutOfRangeException(nameof(strategy));
         if (options.ReplayLatest)
             state = Remember(message, out version);
         if (options.Telemetry)
             PubSubTelemetry.Published.Add(1);
+        if (strategy == PublishStrategy.SequentialStopOnFirstError)
+            return Sequential(state, version, message, token);
+        return state is null ? default : PublishAllAsync(state, version, message, token, strategy);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ValueTask Sequential(object? state, long version, in TMessage message, CancellationToken token)
+    {
         if (state is null)
             return default;
-        if (mode != PublishStrategy.SequentialStopOnFirstError)
-            return PublishAllAsync(state, version, message, token, mode);
         if (state is SubNode single)
             return single.Invoke(version, message, token);
 
-        var nodes = (SubNode[])state;
+        return Sequential((SubNode[])state, version, in message, token);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ValueTask Sequential(SubNode[] nodes, long version, in TMessage message, CancellationToken token)
+    {
         for (var i = 0; i < nodes.Length; i++)
         {
-            token.ThrowIfCancellationRequested();
-            var pending = nodes[i].Invoke(version, message, token);
-            if (!pending.IsCompletedSuccessfully)
+            if (token.IsCancellationRequested)
+                throw new OperationCanceledException(token);
+            if (Unsafe.SizeOf<TMessage>() <= IntPtr.Size
+                ? nodes[i].TryInvokeSmall(version, message, out var handler)
+                : nodes[i].TryInvokeSync(version, in message, out handler))
+                continue;
+            var pending = handler(message, token);
+            if (pending == default)
+                continue;
+            if (!TryComplete(pending))
                 return ContinueAsync(pending, nodes, i + 1, version, message, token);
-            pending.GetAwaiter().GetResult();
         }
         return default;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool TryComplete(ValueTask pending)
+    {
+        if (!pending.IsCompletedSuccessfully)
+            return false;
+        pending.GetAwaiter().GetResult();
+        return true;
     }
 
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
@@ -335,11 +448,45 @@ internal class TopicCore<TMessage>(TopicOptions options, object? gate = null) : 
     }
 }
 
-internal sealed class Publisher<TMessage>(TopicCore<TMessage> topic) : IPublisher<TMessage>
+internal sealed class TopicLifetime<TMessage>(TopicOptions options) : IDisposable
+{
+    internal readonly Publisher<TMessage> Publisher = new(options);
+
+    public void Dispose() => Publisher.Dispose();
+}
+
+internal sealed class TransientPublisher<TMessage>(Publisher<TMessage> publisher) : IPublisher<TMessage>
 {
     public ValueTask PublishAsync(TMessage message, CancellationToken cancellationToken = default, PublishStrategy? strategy = null) =>
-        topic.Publish(message, cancellationToken, strategy);
+        publisher.PublishAsync(message, cancellationToken, strategy);
 }
+
+internal sealed class Publisher<TMessage>(TopicOptions settings) : TopicCore<TMessage>(settings), IPublisher<TMessage>
+{
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public PublishOperation PublishAsync(TMessage message)
+    {
+        if (Unsafe.SizeOf<TMessage>() > IntPtr.Size)
+            return new(Publish(in message, default, null));
+        var version = ActiveVersion;
+        if (version == 0)
+            return default;
+        return new(PublishSmall(version, message, default, null));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ValueTask PublishAsync(TMessage message, CancellationToken cancellationToken = default, PublishStrategy? strategy = null)
+    {
+        if (Unsafe.SizeOf<TMessage>() > IntPtr.Size)
+            return Publish(in message, cancellationToken, strategy);
+        var version = ActiveVersion;
+        if (version == 0 && !cancellationToken.CanBeCanceled && !strategy.HasValue)
+            return default;
+        return PublishSmall(version, message, cancellationToken, strategy);
+    }
+}
+
+internal sealed class SyncTopic<TMessage>(TopicOptions settings) : TopicCore<TMessage>(settings), IDisposable;
 
 internal sealed class SyncPublisher<TMessage>(TopicCore<TMessage> topic) : ISyncPublisher<TMessage>
 {
@@ -361,7 +508,7 @@ internal sealed class Subscriber<TMessage>(TopicCore<TMessage> topic, PubSubScop
 
     public IAsyncEnumerable<TMessage> StreamAsync(PubSubStreamOptions options = default, PubSubFilter<TMessage>? filter = null, CancellationToken cancellationToken = default) =>
         new PubSubStream<TMessage>(options, cancellationToken, reader =>
-            topic.Subscribe(reader.WriteAsync, filter, options.ReplayLatest, tracker, reader));
+            topic.Subscribe(reader.WriteAsync, filter, options.ReplayLatest, tracker));
 }
 
 internal sealed class SyncSubscriber<TMessage>(TopicCore<TMessage> topic, PubSubScopeTracker? tracker) : ISyncSubscriber<TMessage>

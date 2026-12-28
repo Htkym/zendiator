@@ -1,11 +1,11 @@
-# Zendiator.CodeFixes 2.0
+# Zendiator.CodeFixes 2.1
 
-This optional Roslyn package adds C# code actions for Zendiator 2.0 registration and migration. The `Zendiator` package provides the diagnostics. Add the code fixes as a private development dependency in each project where you want the actions.
+This optional Roslyn package adds C# code actions for Zendiator 2.1 registration and migration. The generator supplies the routing diagnostics. The CodeFixes package includes the MediatR analyzer. Add the code fixes as a private development dependency in each project where you want the actions.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="Zendiator" Version="2.0.0" />
-  <PackageReference Include="Zendiator.CodeFixes" Version="2.0.0" PrivateAssets="all" />
+  <PackageReference Include="Zendiator" Version="2.1.0" />
+  <PackageReference Include="Zendiator.CodeFixes" Version="2.1.0" PrivateAssets="all" />
 </ItemGroup>
 ```
 
@@ -20,6 +20,10 @@ Open the diagnostic in your editor and review the proposed edit.
 | `ZEN2002` | **Migrate to Zendiator v2** | Migrates the old DI import and supported middleware. Fix All can update the solution. |
 
 A missing route needs an editable project, one matching registration and an unambiguous handler choice. Replace the generated `NotImplementedException` before running the application. If several handlers could match, choose the correct one with `AddHandler<T>()`.
+
+## Migrate MediatR handlers
+
+Choose **Migrate MediatR to Zendiator** on the informational ZEN2003 diagnostic. Fix All can update a document, project or solution. Check custom registrations, erased request types and stored delegates before removing MediatR. See the [migration guide](https://github.com/Htkym/zendiator/blob/main/docs/migrating-from-mediatr.md).
 
 ## Review a 1.x migration
 

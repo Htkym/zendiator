@@ -1,4 +1,4 @@
-# Zendiator 2.0 registration, dispatch and DI lifetimes
+# Zendiator 2.1 registration, dispatch and DI lifetimes
 
 [日本語](dispatch.ja.md) · [First request](getting-started.md) · [Middleware](pipelines.md) · [Build diagnostics](diagnostics/configuration.md)
 
@@ -48,7 +48,7 @@ Use one unconditional registration or assignment per statement. Repeated calls f
 
 A static `[Handler]` takes the message first. The generated code supplies the cancellation token and resolves other parameters from the active provider. The [order API](../samples/Zendiator.Sample.Api/Program.cs) injects `OrderIds` this way.
 
-Use the concrete message type at the call site. For a closed set of possibilities use a [C# 15 union](unions.md). For deserialized objects use [bounded object dispatch](aspnetcore.md#replay-an-outbox-message).
+Use the concrete message type at the call site. For compatible registered requests, [generate a union](unions.md) with `c.GenerateRequestUnion("OrderCommand")` on .NET 10 or 11. You can also register a C# 15 union on .NET 11. For deserialized objects use [bounded object dispatch](aspnetcore.md#replay-an-outbox-message).
 
 ## Multiple handlers
 
@@ -103,3 +103,29 @@ The generator checks constructors, readonly fields, dependencies, disposal contr
 The default mediator is a singleton if the entire composition can share its services. Otherwise the default is scoped. Forcing a singleton on a composition that requires a scope fails during registration.
 
 `[ZendiatorComposition(ClosedServiceCache = ClosedServiceCacheMode.Auto)]` uses inline slots for up to eight cacheable services. Above eight, the first resolved service stays inline. Further resolutions allocate four-slot blocks on demand. `Inline` and `LazyBlocks` force the respective layouts. [Measurements for 151 routes](benchmarks/2.0.0/report.md#scale-code-generation-and-compatibility)
+
+## Reuse a registration module
+
+Call `services.AddZendiator(c => c.AddModule<BillingRoutes>())` to import registrations at that point in the pipeline. Keep the class and its single public static `Configure` method in the registering project. A module may import another module. Conditional statements, cycles or an unsupported predicate produce ZEN2000. Use a named composition when you need a distinct generated interface.
+
+```csharp
+[ZendiatorModule]
+public sealed class BillingRoutes
+{
+    public static void Configure(ZendiatorConfiguration c)
+    {
+        c.AddHandler<InvoiceHandler>();
+        c.UseMiddleware<Audit>(when: static r =>
+            (r.IsAssignableTo<IInvoice>() || r.HasAttribute<AuditedAttribute>())
+            && !r.HasAttribute<SkipAuditAttribute>());
+    }
+}
+```
+
+With the default inline layout, eligible scoped classes use generated activation slots. A single public constructor and no disposal contract are required. Direct resolution shares the scoped instance. Custom factories, transient services and disposable receivers retain container-managed resolution. For graphs that enter the container, initial resolution starts in DI so concurrent direct access acquires locks in the same order.
+
+The generator filters unrelated base lists before binding symbols. In the [execution plan](diagnostics/configuration.md#execution-plan), `fused-scoped` identifies generated slots. The first call to a pre-registered service still uses the configured DI factory.
+
+## Dispatch by runtime type
+
+`SendObjectAsync` and `TrySendAsync` require an exact runtime type match. The generator emits a switch for up to 16 types. With 17 or more, the first dynamic call builds a `FrozenDictionary` and a 256-slot index. If the type in the slot differs from the request type, dispatch checks the dictionary. Register derived requests separately.

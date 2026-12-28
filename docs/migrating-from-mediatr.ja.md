@@ -1,8 +1,14 @@
-# MediatR のリクエストを Zendiator 2.0 に移行する
+# MediatR のリクエストを Zendiator 2.1 に移行する
 
 [English](migrating-from-mediatr.md) · [インストール](getting-started.ja.md) · [Zendiator 1.x からの更新](upgrading.ja.md)
 
 リクエストとハンドラーを 1 組ずつ移行します。移行中は同じホストに両方のライブラリを登録できます。型名が重なる場合は `MediatR.IRequest<T>`、`Zendiator.IRequest<T>` のように名前空間を指定します。書き込みやイベントが重複しないように、操作ごとに呼び出し先を 1 つに絞ってください。
+
+## Roslyn の一括修正を使う
+
+`Zendiator` と `Zendiator.CodeFixes` の 2.1.0 を追加します。後者には `PrivateAssets="all"` を指定します。MediatR を参照するプロジェクトで ZEN2003 の **Migrate MediatR to Zendiator** を選び、関連ファイルをまとめて変更する場合は **Fix All** を使います。重要度は Info です。
+
+要求、通知、ストリーム、ハンドラー、パイプライン、送信元の呼び出しを変換します。`HandleAsync` の戻り値、`next.InvokeAsync` に渡す引数と登録順を確認してください。独自の DI 登録、型情報が失われた通知やストリーム、変数に保存した継続は個別に見直します。ビルドとテストで新しい経路を確かめてから、不要になった MediatR 参照を外します。
 
 ## クエリを移行する
 
@@ -38,7 +44,7 @@ public sealed class CalculateTotal : IQueryHandler<LineTotal, int>
 
 ## 用途に合わせて型とメソッドを置き換える
 
-| MediatR での呼び出しや型 | Zendiator 2.0 での対応 |
+| MediatR での呼び出しや型 | Zendiator 2.1 での対応 |
 | --- | --- |
 | `IRequest<T>` と `IRequestHandler<TRequest, T>` | Zendiator の同名の型か `IQuery<T>` と `IQueryHandler<TQuery, T>` を使い、ハンドラーに `[Handler]` を付ける |
 | `IRequest` と `IRequestHandler<TRequest>` | 同名の型を使い、結果を返さない `ValueTask` に変更する |

@@ -31,6 +31,31 @@ public sealed partial class GeneratorTests
         Assert.Contains(Sources(fallback), s => s.Contains(".GetAsyncEnumerator(Token)"));
     }
 
+    [Fact]
+    public void An_implicit_awaiter_call_preserves_execution_context_isolation()
+    {
+        var source = Imports + """
+            public sealed record Rows(Pause Wait) : IStreamRequest<int>
+            {
+                [Handler(RequirePooledStream = true)]
+                public static async System.Collections.Generic.IAsyncEnumerable<int> Read(Rows request)
+                {
+                    for (var i = 0; i < 10; i++)
+                    {
+                        await request.Wait;
+                        yield return i;
+                    }
+                }
+            }
+            public sealed class Pause
+            {
+                public System.Runtime.CompilerServices.TaskAwaiter GetAwaiter() => Task.CompletedTask.GetAwaiter();
+            }
+            """ + Configure();
+        var text = string.Join("\n", Sources(Compile(SyncCompilation(source, "ImplicitAwait"))));
+        Assert.DoesNotContain("IsolatesExecutionContext => false", text);
+    }
+
     [Theory]
     [InlineData("public int Map(Rows r, int item) => item * 2;", true, false)]
     [InlineData("public int Map(Rows r, int item) => r.Next(item);", false, false)]

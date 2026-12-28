@@ -1,4 +1,4 @@
-# Pool a custom producer operation in Zendiator 2.0
+# Pool a custom producer operation in Zendiator 2.1
 
 [Stream ownership](streaming.md) · [Generator diagnostics](diagnostics/configuration.md#opt-in-pooled-producers)
 
@@ -8,7 +8,7 @@ This feature is experimental. The accepted method bodies and diagnostics can cha
 
 ## Try the helper
 
-Add `Zendiator` 2.0.0 to a .NET 10 console project with C# 14 or later. This example prints `True` and then `False`. Each call suspends before it checks whether an item remains.
+Add `Zendiator` 2.1.0 to a .NET 10 console project with C# 14 or later. This example prints `True` and then `False`. Each call suspends before it checks whether an item remains.
 
 ```csharp
 var producer = new SingleItemProducer(CancellationToken.None);

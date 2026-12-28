@@ -1,12 +1,63 @@
-# Zendiator 2.0 で C# 15 の Union を使う
+# Zendiator 2.1 の生成型と C# 15 の Union
 
 [English](unions.md) · [登録と呼び出し](dispatch.ja.md) · [登録処理のサンプル](../samples/Zendiator.Sample.RequestUnions/README.md)
 
 リクエストの Union を使うと、決められた複数の型を同じメソッドに渡せます。応答の Union にはハンドラーやミドルウェアが返す結果の型を列挙します。通知の Union では、渡されたイベントの型に応じて購読者が決まります。
 
+## 登録内容からリクエストの Union を生成する
+
+構成に `c.GenerateRequestUnion("OrderCommand")` を追加すると、登録したリクエストから型と送信用のオーバーロードを生成できます。.NET 10 または 11 のコンソールアプリに `Zendiator` 2.1.0 と `Microsoft.Extensions.DependencyInjection` 10.0.0 以降を追加して実行します。
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using Zendiator;
+
+var services = new ServiceCollection();
+services.AddZendiator(c => c.GenerateRequestUnion("OrderCommand"));
+using var provider = services.BuildServiceProvider(validateScopes: true);
+using var scope = provider.CreateScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IZendiator>();
+
+OrderCommand command = new Add(12);
+Console.WriteLine(mediator.Send(in command));
+command = new Remove(5);
+Console.WriteLine(mediator.Send(in command));
+
+public readonly record struct Add(int Quantity) : ISyncRequest<int>;
+public readonly record struct Remove(int Quantity) : ISyncRequest<int>;
+
+[Handler]
+public sealed class Orders : ISyncRequestHandler<Add, int>, ISyncRequestHandler<Remove, int>
+{
+    public int Handle(Add request, CancellationToken token) => request.Quantity;
+    public int Handle(Remove request, CancellationToken token) => -request.Quantity;
+}
+```
+
+実行すると `12` と `-5` が表示されます。既定の構成では `Zendiator.OrderCommand` を生成します。構成を `Shop.Checkout` と名付けた場合は `Shop.Generated.Checkout.OrderCommand` になります。同期ハンドラーには `Send`、非同期ハンドラーには `SendAsync` を使います。
+
+モジュールを展開し、ハンドラーの走査を終えた後で、対象のリクエストを決めます。ほかの要求も登録している場合は、ミドルウェアと同じ条件式で絞り込めます。たとえば注文処理の型が `IOrderCommand` を実装していれば、`c.GenerateRequestUnion("OrderCommand", r => r.IsAssignableTo<IOrderCommand>())` と書けます。`r.HasAttribute<CommandAttribute>()`、`!`、`&&`、`||` も使えます。
+
+コンパイル時に決まる未使用の型名を指定します。対象には、互いに重ならず、呼び出すメソッドと戻り値の型が共通する公開型が 2 つ以上必要です。対象に互換性のないルートが加わった場合や、同じ名前を二度指定した場合、既存の型名と衝突した場合には [ZEN2000](diagnostics/configuration.ja.md) が出ます。
+
+## 共有する Union を明示的に宣言する
+
+メディエーターと別のプロジェクトで型を定義する場合は、定義側にも `Zendiator` を追加して生成器を実行します。上の 2 つの型を使う場合、名前空間の直下にジェネリックではない公開型を宣言します。
+
+```csharp
+[InlineUnion<Add, Remove>]
+public readonly partial struct SharedCommand;
+```
+
+利用側で両ケースのハンドラーと `c.RequestUnion<SharedCommand>()` を登録します。同じプロジェクト内で宣言と登録を行うこともできます。
+
+どちらの方法でも、ケースを区別するタグと型ごとのフィールドに値を格納します。`default` では `HasValue` が偽になり、送信すると例外が発生します。参照型のケースのコンストラクターは `null` を拒否します。参照型の `TryGetValue` では、成功時の出力は非 null で、失敗時は `null` になります。暗黙変換と `TryGetValue(out T)` は値型をボックス化しません。互換用の `Value` を `object` として読むとボックス化が生じる場合があります。`UnionAttribute` や `IUnion` がない環境では、生成器が不足分をアセンブリ内部に定義します。既存の C# 15 の Union や手書きの型も引き続き使えます。
+
+毎回異なる値を渡して Union の作成から送信までを測ると、登録から生成した型も属性で宣言した型も、[.NET 10](benchmarks/2.1.0/report-net10.ja.md) と [.NET 11](benchmarks/2.1.0/report.ja.md) の両方で割り当ては 0 B でした。
+
 ## ハンドラーを呼ぶ前に入力を検証する
 
-`net11.0` と C# 15 のコンソールアプリに `Zendiator` 2.0.0 と `Microsoft.Extensions.DependencyInjection` 10.0.0 を追加します。`Program.cs` を次の内容に置き換えて、入金と出金を 1 件ずつ処理します。
+`net11.0` と C# 15 のコンソールアプリに `Zendiator` 2.1.0 と `Microsoft.Extensions.DependencyInjection` 10.0.0 を追加します。`Program.cs` を次の内容に置き換えて、入金と出金を 1 件ずつ処理します。
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -60,7 +111,7 @@ public sealed class CheckDebit
 
 実行すると `Accepted 10` と `Invalid amount` が表示されます。`RequestUnion<Change>()` は入力用のメソッドを追加します。応答の `Outcome` は登録不要です。出金額が 0 のときは `CheckDebit` がエラーを返すため、出金ハンドラーは呼ばれません。
 
-`Before` の戻り値を null 許容のエラー型にすると、`null` のときだけ処理が続きます。`UnionOutcome<InvalidAmount>` を使う場合は、処理を続けるときに `default`、止めるときにエラーを格納した値を返します。応答の Union に同じエラー型がないと [ZEN2010](diagnostics/configuration.md#zen2010) が出ます。
+`Before` の戻り値を null 許容のエラー型にすると、`null` のときだけ処理が続きます。`UnionOutcome<InvalidAmount>` を使う場合は、処理を続けるときに `default`、止めるときにエラーを格納した値を返します。応答の Union に同じエラー型がないと [ZEN2010](diagnostics/configuration.ja.md#zen2010) が出ます。
 
 ## 入力を登録する
 
@@ -81,3 +132,7 @@ public sealed class CheckDebit
 参照型のエラーを再利用すれば、入力を拒否するたびにインスタンスを生成せずに済みます。C# 15 の標準の Union で値型を格納するとボックス化が生じる場合があります。毎回値が異なる構造体は、独自の `[Union]` 型のフィールドに直接格納し、型を指定した `TryGetValue` で取り出せます。`Value` を `object` として読むとボックス化することがあります。
 
 独自の型ではコンストラクターに渡した値と `Value` で取得する値を一致させてください。ジェネレーターは任意のコンストラクターの動作までは検証できません。[測定に使った型](../benchmarks/Zendiator.V2Benchmarks/Scenarios.cs)と[割り当て量の測定結果](benchmarks/2.0.0/report.md)を参照してください。
+
+## 値型の要求をボックス化せずに送る
+
+独自の Union に公開プロパティ `bool HasValue` と全ケースの `bool TryGetValue(out TCase value)` を定義します。生成コードは空の値を拒否し、`Value` を読まずに一致した型のルートへ送ります。型付きアクセサーが揃わない場合は `Value` を読みます。通常の Union を作成する時点での割り当ては別に測ってください。[実行例](../tests/Zendiator.V2.Tests/StreamUnionTests.cs)

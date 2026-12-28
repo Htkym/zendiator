@@ -2,6 +2,10 @@
 
 Use typed topics to send progress updates between services in the same .NET process. Each dependency injection scope has its own topics by default.
 
+Use the latest value to bring a new subscriber up to date, then stream changes by key. [Send progress to a browser with SSE](https://github.com/Htkym/zendiator/blob/main/docs/pubsub.md#connect-a-topic-to-sse).
+
+In the [2.1 benchmarks](https://github.com/Htkym/zendiator/blob/main/benchmarks/README.md), publishing to 16 subscribers that completed synchronously allocated **0 B per publish** on .NET 10 and .NET 11.
+
 ## Subscribe to one job
 
 In a .NET 10 or .NET 11 console project, add the packages.
@@ -33,6 +37,7 @@ await publisher.PublishAsync("export", 75);
 
 Run `dotnet run`. The subscriber prints `25%` from the retained value, then `75%` from the next matching publication.
 
+- On an unkeyed topic, `await publisher.PublishAsync(message)` uses a `PublishOperation` that converts to `ValueTask`. Await it once. Use the overload with a cancellation token to cancel delivery.
 - Keep the subscription handle and dispose it to stop receiving messages.
 - Enable replay on the topic and on each subscription that needs the latest value.
 - For asynchronous handlers, call `SubscribeAsync`. For a bounded stream, call `StreamAsync`.

@@ -43,36 +43,30 @@ public readonly struct PooledStream<TRequest, TItem> : IAsyncEnumerable<TItem>
     public async ValueTask ConsumeAsync<TSink>(TSink sink) where TSink : IStreamSink<TItem>
     {
         ArgumentNullException.ThrowIfNull(sink);
-        var cursor = GetAsyncEnumerator();
-        try
-        {
-            while (await cursor.MoveNextAsync().ConfigureAwait(false))
-            {
-                if (!await sink.OnNextAsync(cursor.Current, cursor.Token).ConfigureAwait(false))
-                    break;
-            }
-        }
-        finally
-        {
-            await cursor.DisposeAsync().ConfigureAwait(false);
-        }
+        var cursor = _rent();
+        var lease = cursor.Initialize(_owner, _request, _token, _enumeration);
+        await cursor.ConsumeAsync(lease, sink).ConfigureAwait(false);
     }
 
     public readonly struct Enumerator : IAsyncEnumerator<TItem>
     {
-        private readonly PooledStreamCursor<TRequest, TItem> _cursor;
-        private readonly long _lease;
+        internal readonly PooledStreamCursor<TRequest, TItem> Cursor;
+        internal readonly long Lease;
 
         internal Enumerator(PooledStreamCursor<TRequest, TItem> cursor, long lease)
         {
-            _cursor = cursor;
-            _lease = lease;
+            Cursor = cursor;
+            Lease = lease;
         }
 
-        internal CancellationToken Token => _cursor.EffectiveToken;
-        public TItem Current => _cursor.Current(_lease);
-        public ValueTask<bool> MoveNextAsync() => _cursor.MoveNextAsync(_lease);
-        public ValueTask DisposeAsync() => _cursor.DisposeAsync(_lease);
+        public TItem Current
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => Cursor.Current(Lease);
+        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public ValueTask<bool> MoveNextAsync() => Cursor.MoveNextAsync(Lease);
+        public ValueTask DisposeAsync() => Cursor.DisposeAsync(Lease);
     }
 
     public readonly struct ConfiguredStream(PooledStream<TRequest, TItem> source, bool capture)
@@ -83,9 +77,23 @@ public readonly struct PooledStream<TRequest, TItem> : IAsyncEnumerable<TItem>
 
         public readonly struct ConfiguredEnumerator(Enumerator cursor, bool capture)
         {
-            public TItem Current => cursor.Current;
-            public ConfiguredValueTaskAwaitable<bool> MoveNextAsync() => cursor.MoveNextAsync().ConfigureAwait(capture);
-            public ConfiguredValueTaskAwaitable DisposeAsync() => cursor.DisposeAsync().ConfigureAwait(capture);
+            private const long CaptureContext = 1;
+            private readonly PooledStreamCursor<TRequest, TItem> _cursor = cursor.Cursor;
+            private readonly long _leaseAndCapture = cursor.Lease | (capture ? CaptureContext : 0);
+            private long Lease => _leaseAndCapture & ~CaptureContext;
+            private bool Capture => (_leaseAndCapture & CaptureContext) != 0;
+
+            public TItem Current => _cursor.Current(Lease);
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public ConfiguredValueTaskAwaitable<bool> MoveNextAsync()
+            {
+                var captureContext = Capture;
+                var lease = Lease;
+                return _cursor.MoveNextAsync(lease).ConfigureAwait(captureContext);
+            }
+
+            public ConfiguredValueTaskAwaitable DisposeAsync() => _cursor.DisposeAsync(Lease).ConfigureAwait(Capture);
         }
     }
 }

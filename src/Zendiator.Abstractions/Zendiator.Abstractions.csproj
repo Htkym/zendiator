@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -11,9 +11,11 @@
     <PackageTags>$(PackageTags);contracts;abstractions;messages</PackageTags>
     <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
-    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="../../docs/icon/icon.png" Pack="true" PackagePath="/" />
     <None Include="buildTransitive/Zendiator.Abstractions.targets" Pack="true" PackagePath="buildTransitive/" />
   </ItemGroup>

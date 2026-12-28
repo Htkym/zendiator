@@ -81,7 +81,7 @@ public sealed class ValuesSecond : global::Zendiator.ISyncRequestHandler<Values,
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
@@ -170,17 +170,28 @@ try {
     dotnet build "$WorkingDir/host/host.csproj" -c Release --configfile "$WorkingDir/NuGet.Config" -v minimal
     if ($LASTEXITCODE -ne 0) { throw "smoke build failed" }
 
-    $output = dotnet "$WorkingDir/host/bin/Release/net10.0/host.dll"
-    if ($LASTEXITCODE -ne 0) { throw "smoke run failed" }
-    if ($output -notcontains "RESULT 42") { throw "unexpected smoke output: $output" }
+    $frameworks = 'net10.0', 'net11.0'
+    foreach ($framework in $frameworks) {
+        $bin = "$WorkingDir/host/bin/Release/$framework"
+        $output = dotnet "$bin/host.dll"
+        if ($LASTEXITCODE -ne 0) { throw "smoke run failed for $framework" }
+        if ($output -notcontains "RESULT 42") { throw "unexpected smoke output: $output" }
 
-    $runtimeFiles = Get-ChildItem "$WorkingDir/host/bin/Release/net10.0/" -Recurse | Select-Object -ExpandProperty Name
-    foreach ($banned in @("Microsoft.CodeAnalysis", "MessagePipe", "Zendiator.SourceGenerator", "Zendiator.CodeFixes")) {
-        if ($runtimeFiles -like "*$banned*") { throw "banned runtime asset found: $banned" }
-    }
-    $deps = Get-Content "$WorkingDir/host/bin/Release/net10.0/host.deps.json" -Raw
-    foreach ($banned in @("CodeAnalysis", "MessagePipe", "Zendiator.SourceGenerator", "Zendiator.CodeFixes")) {
-        if ($deps -match $banned) { throw "banned entry in deps.json: $banned" }
+        $runtimeFiles = Get-ChildItem $bin -Recurse | Select-Object -ExpandProperty Name
+        $deps = Get-Content "$bin/host.deps.json" -Raw
+        foreach ($banned in "CodeAnalysis", "MessagePipe", "Zendiator.SourceGenerator", "Zendiator.CodeFixes") {
+            if ($runtimeFiles -like "*$banned*") { throw "banned runtime asset found: $banned" }
+            if ($deps -match $banned) { throw "banned entry in deps.json: $banned" }
+        }
+        $graph = $deps | ConvertFrom-Json -AsHashtable
+        $libraries = $graph.targets[$graph.runtimeTarget.name]
+        foreach ($id in 'Zendiator', 'Zendiator.Abstractions') {
+            $member = "lib/$framework/$id.dll"
+            if ($member -cnotin $libraries["$id/$PackageVersion"].runtime.Keys) {
+                throw "Expected $member in the $framework application"
+            }
+            Write-Host "Resolved $member"
+        }
     }
 
     $misuse = "$WorkingDir/host/AnalyzerMisuse.cs"
@@ -232,13 +243,16 @@ public sealed class Broken
             . "$PSScriptRoot/Initialize-NativeToolchain.ps1"
             $nativeFlags += '-p:IlcUseEnvironmentalTools=true'
         }
-        dotnet publish "$WorkingDir/host/host.csproj" -c Release -r $rid -p:PublishAot=true --self-contained --disable-build-servers @nativeFlags `
-            "-p:RestoreConfigFile=$WorkingDir/NuGet.Config" -o "$WorkingDir/native" -v minimal
-        if ($LASTEXITCODE -ne 0) { throw "AOT publish failed" }
-        $native = if ($IsWindows) { "$WorkingDir/native/host.exe" } else { "$WorkingDir/native/host" }
-        $nativeOutput = & $native
-        if ($LASTEXITCODE -ne 0) { throw "AOT run failed" }
-        if ($nativeOutput -notcontains "RESULT 42") { throw "unexpected AOT output: $nativeOutput" }
+        foreach ($framework in $frameworks) {
+            dotnet publish "$WorkingDir/host/host.csproj" -c Release -f $framework -r $rid -p:PublishAot=true --self-contained --disable-build-servers @nativeFlags `
+                "-p:RestoreConfigFile=$WorkingDir/NuGet.Config" -o "$WorkingDir/native/$framework" -v minimal
+            if ($LASTEXITCODE -ne 0) { throw "AOT publish failed" }
+            $native = if ($IsWindows) { "$WorkingDir/native/$framework/host.exe" } else { "$WorkingDir/native/$framework/host" }
+            $nativeOutput = & $native
+            if ($LASTEXITCODE -ne 0) { throw "AOT run failed" }
+            if ($nativeOutput -notcontains "RESULT 42") { throw "unexpected AOT output: $nativeOutput" }
+            Write-Host "Native $framework returned RESULT 42"
+        }
         Write-Host "Package AOT smoke test passed (Zendiator $PackageVersion)."
     }
 
@@ -254,3 +268,4 @@ finally {
         Remove-Item -LiteralPath $owned.FullName -Recurse -Force
     }
 }
+exit 0

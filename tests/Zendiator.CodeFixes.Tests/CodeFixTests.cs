@@ -98,7 +98,7 @@ public sealed partial class CodeFixTests
         using var exports = new System.Composition.Hosting.ContainerConfiguration()
             .WithAssembly(typeof(MiddlewareCodeFixProvider).Assembly).CreateContainer();
         var ids = exports.GetExports<CodeFixProvider>().SelectMany(p => p.FixableDiagnosticIds).Order().ToArray();
-        Assert.Equal(["ZEN0035", "ZEN2001", "ZEN2002"], ids);
+        Assert.Equal(["ZEN0035", "ZEN2001", "ZEN2002", "ZEN2003"], ids);
     }
 
     [Fact]

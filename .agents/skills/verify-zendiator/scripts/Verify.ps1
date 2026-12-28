@@ -5,8 +5,8 @@ param(
     [Parameter(Mandatory)][string] $PackagesDir,
     [string] $WorkingDir,
     [string] $EvidenceDir,
-    [ValidateSet('packages', 'dispatch', 'di', 'stream', 'union', 'adapters', 'codefix')]
-    [string[]] $Cases = @('packages', 'dispatch', 'di', 'stream', 'union', 'adapters', 'codefix'),
+    [ValidateSet('packages', 'dispatch', 'di', 'stream', 'union', 'adapters', 'pubsub', 'codefix')]
+    [string[]] $Cases = @('packages', 'dispatch', 'di', 'stream', 'union', 'adapters', 'pubsub', 'codefix'),
     [switch] $NativeAot
 )
 
@@ -91,14 +91,12 @@ $version = $manifest["Version"]
 if ($head -cne $manifest["SourceCommit"] -or $version -cnotmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
     throw 'Check out the candidate in the package manifest and supply its exact package version.'
 }
-$packageAssets = [ordered]@{
-    Zendiator = @('lib/net10.0/Zendiator.dll', 'analyzers/dotnet/cs/Zendiator.SourceGenerator.dll')
-    'Zendiator.Abstractions' = @('lib/net10.0/Zendiator.Abstractions.dll')
-    'Zendiator.PubSub' = @('lib/net10.0/Zendiator.PubSub.dll')
-    'Zendiator.Testing' = @('lib/net10.0/Zendiator.Testing.dll')
-    'Zendiator.AspNetCore' = @('lib/net10.0/Zendiator.AspNetCore.dll')
-    'Zendiator.CodeFixes' = @('analyzers/dotnet/cs/Zendiator.CodeFixes.dll')
+$packageAssets = [ordered]@{}
+foreach ($id in 'Zendiator', 'Zendiator.Abstractions', 'Zendiator.PubSub', 'Zendiator.Testing', 'Zendiator.AspNetCore') {
+    $packageAssets[$id] = @("lib/net10.0/$id.dll", "lib/net11.0/$id.dll")
 }
+$packageAssets['Zendiator'] += 'analyzers/dotnet/cs/Zendiator.SourceGenerator.dll'
+$packageAssets['Zendiator.CodeFixes'] = @('analyzers/dotnet/cs/Zendiator.CodeFixes.dll', 'analyzers/dotnet/cs/Zendiator.CodeFixes.Analyzers.dll')
 $packages = [ordered]@{}
 $assets = [ordered]@{}
 $packageRecords = @($manifest["Files"] | Where-Object Name -Like '*.nupkg')
@@ -123,7 +121,7 @@ foreach ($id in $packageAssets.Keys) {
             $stream = $zip.GetEntry($member).Open()
             try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
             finally { $stream.Dispose() }
-            $assets[[IO.Path]::GetFileName($member)] = @{ package = $id; member = $member; sha256 = $hash }
+            $assets[$member] = @{ package = $id; member = $member; sha256 = $hash }
         }
     }
     finally { $zip.Dispose() }
@@ -196,9 +194,9 @@ try {
 
     if ('packages' -in $Cases) {
         $log = Invoke-Smoke 'packages' 'package-smoke-test' $aot
-        Require-Output $log 'Package smoke test passed'
+        Require-Output $log @('Resolved lib/net10\.0/Zendiator\.dll', 'Resolved lib/net11\.0/Zendiator\.dll', 'Package smoke test passed')
         if ($NativeAot) {
-            Require-Output $log 'Package AOT smoke test passed'
+            Require-Output $log @('Native net10\.0 returned RESULT 42', 'Native net11\.0 returned RESULT 42', 'Package AOT smoke test passed')
             $log = Invoke-Smoke 'native-matrix' 'aot-matrix-test' @('-OutDir', "$EvidenceDir/native-matrix")
             Require-Output $log 'AOT matrix passed'
         }
@@ -264,7 +262,7 @@ try {
         $unionOptions = @()
         if ($NativeAot) { $unionOptions += '-PublishAot' }
         $log = Invoke-Smoke 'union' 'request-union-package-smoke-test' $unionOptions
-        Require-Output $log @('PASSED global and extern-only', 'REQUEST-UNION DIAGNOSTICS ALL-OK')
+        Require-Output $log @('PASSED global and extern-only', 'InlineNumbers 0 B/op', 'REQUEST-UNION DIAGNOSTICS ALL-OK')
     }
 
     if ('adapters' -in $Cases) {
@@ -282,7 +280,8 @@ try {
             "$testing/bin/Release/net10.0/Zendiator.Testing.dll",
             "$(Split-Path -Parent $api)/bin/Release/net11.0/Zendiator.AspNetCore.dll"
         )) {
-            if ((Get-Sha256 $entry) -cne $assets[[IO.Path]::GetFileName($entry)].sha256) { throw "Adapter hash differs in $entry" }
+            $target = Split-Path -Leaf (Split-Path -Parent $entry)
+            if ((Get-Sha256 $entry) -cne $assets["lib/$target/$([IO.Path]::GetFileName($entry))"].sha256) { throw "Adapter hash differs in $entry" }
         }
         if ($NativeAot) {
             $log = Invoke-Step 'api-native' $pwsh @(
@@ -290,6 +289,46 @@ try {
                 '-PackageVersion', $version, '-PackagesDir', $feed, '-ScratchRoot', $WorkingDir
             )
             Require-Output $log @('201/400/403', '1004 activities', '1004 measurements')
+        }
+    }
+
+    if ('pubsub' -in $Cases) {
+        $template = "$repo/samples/Zendiator.Sample.GettingStarted/Zendiator.Sample.GettingStarted.csproj"
+        foreach ($name in 'TopicRoutes', 'PubSub') {
+            $directory = New-Item -ItemType Directory -Path "$WorkingDir/$name"
+            Copy-Item -LiteralPath "$PSScriptRoot/../fixtures/$name.cs" -Destination "$directory/Program.cs"
+            [xml] $project = Get-Content -LiteralPath $template -Raw
+            $refs = $project.SelectSingleNode('/Project/ItemGroup[PackageReference]')
+            $null = Add-PackageReference $project $refs 'Zendiator.PubSub'
+            if ($name -eq 'TopicRoutes') {
+                $project.Project.PropertyGroup.OutputType = 'Library'
+            } else {
+                $null = Add-PackageReference $project $refs 'Zendiator.Testing'
+                $routes = $project.CreateElement('ProjectReference')
+                $routes.SetAttribute('Include', '../TopicRoutes/TopicRoutes.csproj')
+                $null = $refs.AppendChild($routes)
+            }
+            $project.Save("$directory/$name.csproj")
+        }
+        $consumer = "$WorkingDir/PubSub/PubSub.csproj"
+        $expected = @('PUBSUB_OK bridge replay scope stream external-spy')
+        Invoke-Sample 'pubsub' $consumer $expected
+        $dll = "$WorkingDir/PubSub/bin/Release/net10.0/Zendiator.PubSub.dll"
+        if ((Get-Sha256 $dll) -cne $assets['lib/net10.0/Zendiator.PubSub.dll'].sha256) { throw "PubSub hash differs in $dll" }
+        if ($NativeAot) {
+            . "$repo/scripts/Initialize-NativeToolchain.ps1"
+            try {
+                $rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+                $native = "$WorkingDir/PubSub/native"
+                $options = @('-c', 'Release', '-r', $rid, '-o', $native, '-p:PublishAot=true', '-p:IlcTreatWarningsAsErrors=true',
+                    '-p:TreatWarningsAsErrors=true', "-p:RestoreConfigFile=$config", $packageProperty)
+                if ($IsWindows) { $options += '-p:IlcUseEnvironmentalTools=true' }
+                $null = Invoke-Step 'pubsub-native-publish' $dotnet (@('publish', $consumer) + $options)
+                $binary = if ($IsWindows) { 'PubSub.exe' } else { 'PubSub' }
+                $log = Invoke-Step 'pubsub-native-run' "$native/$binary" @()
+                Require-Output $log $expected
+            }
+            finally { $env:Path = $originalPath }
         }
     }
 
@@ -364,8 +403,9 @@ try {
         if (((Get-Content -LiteralPath $log) -join '|') -cne 'Send: 42|SendAsync: Hello, Ada!|StreamAsync: 20, 40') {
             throw "Unexpected corrected consumer output in $log"
         }
-        $usedAssets = foreach ($path in $action.provider.Location, $action.generator.location, "$bin/Zendiator.dll", "$bin/Zendiator.Abstractions.dll") {
-            $member = $assets[[IO.Path]::GetFileName($path)]
+        $usedAssets = foreach ($path in $action.provider.Location, $action.generator.location, $action.migration.location, "$bin/Zendiator.dll", "$bin/Zendiator.Abstractions.dll") {
+            $prefix = if ($path -in "$bin/Zendiator.dll", "$bin/Zendiator.Abstractions.dll") { 'lib/net10.0' } else { 'analyzers/dotnet/cs' }
+            $member = $assets["$prefix/$([IO.Path]::GetFileName($path))"]
             $digest = Get-Sha256 $path
             if ($digest -cne $member.sha256) { throw "Consumed asset is different from the pinned package: $path" }
             $copy = Join-Path $codefixEvidence ([IO.Path]::GetFileName($path))

@@ -25,10 +25,14 @@ internal static class FixProbe
         var fixPath = analyzers.Single(path => Path.GetFileName(path) == "Zendiator.CodeFixes.dll");
         var generator = new AnalyzerFileReference(generatorPath, new PackageLoader());
         generator.AnalyzerLoadFailed += (_, failure) => throw new InvalidOperationException(failure.Message);
+        var migrationPath = analyzers.Single(path => Path.GetFileName(path) == "Zendiator.CodeFixes.Analyzers.dll");
+        var migration = new AnalyzerFileReference(migrationPath, new PackageLoader());
+        Check(migration.GetAnalyzers(LanguageNames.CSharp).Single().SupportedDiagnostics.Single() is
+            { Id: "ZEN2003", DefaultSeverity: DiagnosticSeverity.Info }, "Missing MediatR migration analyzer");
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(fixPath);
         using var composition = new ContainerConfiguration().WithAssembly(assembly).CreateContainer();
         var providers = composition.GetExports<CodeFixProvider>().ToArray();
-        Check(providers.SelectMany(p => p.FixableDiagnosticIds).Order().SequenceEqual(["ZEN0035", "ZEN2001", "ZEN2002"]), "Missing v2 provider");
+        Check(providers.SelectMany(p => p.FixableDiagnosticIds).Order().SequenceEqual(["ZEN0035", "ZEN2001", "ZEN2002", "ZEN2003"]), "Missing v2 provider");
         var provider = providers.Single(p => p.FixableDiagnosticIds.Contains("ZEN0035"));
         Check(provider.GetType().Assembly == assembly, "Wrong code-fix export assembly");
         Check(provider.FixableDiagnosticIds.SequenceEqual(["ZEN0035"]), "Unexpected diagnostic ID contract");
@@ -95,6 +99,7 @@ internal static class FixProbe
             hostAssemblies = new[] { typeof(Compilation).Assembly, typeof(CSharpCompilation).Assembly, typeof(Workspace).Assembly, csharpWorkspace, typeof(ContainerConfiguration).Assembly }
                 .Select(item => new { item.FullName, item.Location, item.ManifestModule.ModuleVersionId }).ToArray(),
             provider = new { type = provider.GetType().FullName, assembly.FullName, assembly.Location, assembly.ManifestModule.ModuleVersionId, diagnosticIds = provider.FixableDiagnosticIds, fixAllScopes = scopes.Select(s => s.ToString()) },
+            migration = new { location = migrationPath, id = "ZEN2003" },
             generator = new { location = generator.FullPath, type = generator.GetGenerators(LanguageNames.CSharp).Single().GetGeneratorType().FullName },
             before = new { diagnostic = Describe(diagnostic), before.Errors },
             edit = new { action.Title, action.EquivalenceKey, operation = operation.GetType().FullName, exactAttributeInsertion = true },

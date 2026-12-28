@@ -151,7 +151,7 @@ public static class ZendiatorRuntime
     {
         private object? _first;
         private int _key;
-        private object?[]?[]? _pages;
+        private object? _storage = transients;
         public readonly IServiceProvider Services => services;
         public readonly bool IsEmpty => _key == 0;
 
@@ -161,8 +161,7 @@ public static class ZendiatorRuntime
             token.ThrowIfCancellationRequested();
             if (Volatile.Read(ref _key) == index + 1 && Volatile.Read(ref _first) is T first)
                 return first;
-            var pages = Volatile.Read(ref _pages);
-            if (pages != null && Volatile.Read(ref pages[index >> 2]) is { } page &&
+            if (Volatile.Read(ref _storage) is object?[] pages && Volatile.Read(ref pages[index >> 2]) is object?[] page &&
                 Volatile.Read(ref page[index & 3]) is T cached)
                 return cached;
             return Resolve<T>(index);
@@ -171,7 +170,10 @@ public static class ZendiatorRuntime
         private T Resolve<T>(int index) where T : class
         {
             var value = services.GetRequiredService<T>();
-            if (transients?.Contains(typeof(T)) == true)
+            var storage = Volatile.Read(ref _storage);
+            var pages = storage as object?[];
+            var transient = pages == null ? (HashSet<Type>?)storage : (HashSet<Type>?)pages[pages.Length - 1];
+            if (transient?.Contains(typeof(T)) == true)
                 return value;
             var key = Interlocked.CompareExchange(ref _key, index + 1, 0);
             if (key == 0 || key == index + 1)
@@ -179,29 +181,42 @@ public static class ZendiatorRuntime
                 Volatile.Write(ref _first, value);
                 return value;
             }
-            var pages = Volatile.Read(ref _pages);
             if (pages is null)
             {
-                pages = new object?[(count + 3) >> 2][];
-                pages = Interlocked.CompareExchange(ref _pages, pages, null) ?? pages;
+                pages = new object?[((count + 3) >> 2) + 1];
+                pages[pages.Length - 1] = transient;
+                pages = Interlocked.CompareExchange(ref _storage, pages, storage) as object?[] ?? pages;
             }
             ref var slot = ref pages[index >> 2];
-            var page = Volatile.Read(ref slot);
+            var page = (object?[]?)Volatile.Read(ref slot);
             if (page is null)
             {
                 page = new object?[4];
-                page = Interlocked.CompareExchange(ref slot, page, null) ?? page;
+                page = (object?[]?)Interlocked.CompareExchange(ref slot, page, null) ?? page;
             }
             Volatile.Write(ref page[index & 3], value);
             return value;
         }
     }
 
-    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
-    public static async ValueTask<object?> Box<T>(ValueTask<T> operation) => await operation.ConfigureAwait(false);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ValueTask<object?> Box<T>(ValueTask<T> operation) =>
+        operation.IsCompletedSuccessfully ? new((object?)operation.Result) : Await(operation);
 
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
-    public static async ValueTask<object?> Box(ValueTask operation)
+    private static async ValueTask<object?> Await<T>(ValueTask<T> operation) => await operation.ConfigureAwait(false);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ValueTask<object?> Box(ValueTask operation)
+    {
+        if (!operation.IsCompletedSuccessfully)
+            return Await(operation);
+        operation.GetAwaiter().GetResult();
+        return default;
+    }
+
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
+    private static async ValueTask<object?> Await(ValueTask operation)
     {
         await operation.ConfigureAwait(false);
         return null;

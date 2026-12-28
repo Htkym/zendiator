@@ -1,8 +1,10 @@
-# Zendiator 2.0 request and response unions
+# Zendiator 2.1 request and response unions
 
 [All samples](../README.md) · [Union guide](../../docs/unions.md) · [日本語](../../docs/unions.ja.md)
 
-[Program.cs](Program.cs) is a file-based .NET 11 app. It references `Zendiator` 2.0.0 and uses C# 15 unions to send a registration or import through the same `SendAsync` overload.
+[Program.cs](Program.cs) is a file-based .NET 11 app. It references `Zendiator` 2.1.0 and uses C# 15 unions to send a registration or import through the same `SendAsync` overload.
+
+For a request type generated from registrations on .NET 10 or 11, see [`GenerateRequestUnion`](../../docs/unions.md#generate-a-request-union-from-registrations).
 
 ## Run the sample
 

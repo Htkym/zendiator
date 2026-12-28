@@ -37,6 +37,35 @@ public sealed partial class PubSubTests
         replacement.Dispose();
     }
 
+    private readonly record struct Update(long Number, object Source);
+
+    [Fact]
+    public async Task A_suspended_broadcast_cannot_deliver_to_a_replacement_in_the_same_slot()
+    {
+        await Check(1, 2);
+        await Check(new Update(1, new object()), new Update(2, new object()));
+
+        static async Task Check<T>(T initial, T next)
+        {
+            using var provider = Build(o => o.AddTopic<T>(ServiceLifetime.Singleton));
+            var subscriber = provider.GetRequiredService<ISubscriber<T>>();
+            var publisher = provider.GetRequiredService<IPublisher<T>>();
+            var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var log = new List<T>();
+            using var first = subscriber.SubscribeAsync((_, _) => new(resume.Task));
+            var previous = subscriber.Subscribe(log.Add);
+            var pending = publisher.PublishAsync(initial, CancellationToken.None);
+            Assert.False(pending.IsCompleted);
+            previous.Dispose();
+            using var replacement = subscriber.Subscribe(log.Add);
+            resume.SetResult();
+            await pending.AsTask().WaitAsync(Token);
+            Assert.Empty(log);
+            await publisher.PublishAsync(next, CancellationToken.None);
+            Assert.Equal([next], log);
+        }
+    }
+
     [Fact]
     public void Removing_a_subscription_from_its_filter_prevents_delivery_after_pool_reuse()
     {

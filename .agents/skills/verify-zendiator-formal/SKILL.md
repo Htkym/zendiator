@@ -9,7 +9,7 @@ Run after changes to `Discovery`, `UnionDiscovery`, `Fusion`, dispatch, the pool
 
 ## Registration and forwarding
 
-`Probe.cs` compiles a C# 15 consumer for every nonempty prefix of up to four calls. The actions declare Left, declare Right or scan the assembly. Inspect the sorted set of public typed overloads on the generated Zendiator 2.0 interface. An explicitly registered handler always supplies routes A and B. Only a scan can add route C. A duplicate union must report ZEN2000 and suppress the invalid composition. A repeated scan is idempotent.
+`Probe.cs` compiles a C# 15 consumer for every nonempty prefix of up to four calls. The actions declare Left, declare Right or scan the assembly. Inspect the sorted set of public typed overloads on the generated Zendiator 2.1 interface. An explicitly registered handler always supplies routes A and B. Only a scan can add route C. A duplicate union must report ZEN2000 and suppress the invalid composition. A repeated scan is idempotent.
 
 ```mermaid
 stateDiagram-v2
@@ -59,7 +59,7 @@ python -I -B .agents/skills/verify-zendiator-formal/verify.py --out ../formal-so
 python -I -B .agents/skills/verify-zendiator-formal/verify.py --packages $feed --manifest-sha256 $manifestSha --source-commit $sourceCommit --out ../formal-packages
 ```
 
-Add `--model stream` or `--model union` for a focused check. The packaged run verifies the manifest digest, package input inventory, five archive hashes and repository commits. It uses the extracted runtime, abstractions and generator. The companion skill drives the adapters and the CodeFix provider.
+Add `--model stream` or `--model union` for a focused check. The packaged run verifies the manifest digest, package input inventory, six archive hashes and repository commits. It uses the extracted runtime, abstractions and generator. The companion skill drives the adapters and the CodeFix provider.
 
 Inspect `verification.json`, `msbuild.log`, the generated sources, raw observations and each `tlc.log`. A build or dependency failure leaves the model unverified.
 

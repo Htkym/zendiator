@@ -3,6 +3,15 @@ using System.Threading.Tasks.Sources;
 
 namespace Zendiator.Streaming;
 
+internal sealed class StreamThread
+{
+    [ThreadStatic] private static StreamThread? t_current;
+
+    internal static StreamThread Current => t_current ??= new();
+    internal readonly int Id = Environment.CurrentManagedThreadId;
+    internal volatile bool Entering;
+}
+
 internal static class StreamContext
 {
     private static ExecutionContext? s_empty;
@@ -36,10 +45,14 @@ public abstract class PooledStreamCursor<TRequest, TItem, TCursor> : PooledStrea
 
 public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<bool>, IValueTaskSource
 {
-    private const long Moving = 1, Disposing = 2, Disposed = 3, Generation = 4;
+    private const long Moving = 1, Disposing = 2, Disposed = 3, Local = 4, Generation = 8;
+    private const byte InlineThreshold = 8;
     private long _state = Disposed;
+    private StreamThread? _reader;
+    private byte _consecutive;
+    private bool _shared, _pendingProducer;
     private bool _started, _closed, _hasCurrent;
-    private CancellationToken _enumeration;
+    private CancellationToken _token, _enumeration;
     private CancellationTokenSource? _combined;
     private CancellationTokenRegistration _apiRegistration, _enumerationRegistration;
     private ManualResetValueTaskSourceCore<bool> _completion;
@@ -57,9 +70,18 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
     protected TRequest Request { get; set; } = default!;
     protected CancellationToken Token
     {
-        get; private set;
+        get => _token;
+        private set => _token = value;
     }
-    internal CancellationToken EffectiveToken => Token;
+
+    /// <summary>Set during construction when CurrentCore always returns BufferedCurrent.</summary>
+    protected bool UsesBufferedCurrent
+    {
+        get; init;
+    }
+
+    /// <summary>Stores the last accepted item for a buffered cursor until the cursor is returned.</summary>
+    protected TItem BufferedCurrent { get; set; } = default!;
 
     protected abstract ValueTask OpenAsync();
     protected abstract ValueTask<bool> MoveNextCoreAsync();
@@ -71,6 +93,15 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
     protected abstract void Clear();
     protected virtual bool IsolatesExecutionContext => true;
     protected virtual bool TryAcceptCurrent() => true;
+
+    /// <summary>Advances a synchronous producer and applies its filters and maps, returning true for an accepted item.</summary>
+    protected virtual bool TryAdvanceInline()
+    {
+        _hasCurrent = false;
+        _pendingProducer = !AdvanceProducer();
+        return _hasCurrent;
+    }
+
     protected virtual bool WrapsItems => false;
     protected virtual ValueTask DisposeProducerAsync() => default;
     protected virtual void ClearProducer()
@@ -89,20 +120,116 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
         return lease;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal TItem Current(long lease)
     {
-        if (Volatile.Read(ref _state) != lease || !_hasCurrent)
-            throw new InvalidOperationException("Current is unavailable.");
-        var value = CurrentCore;
-        if (Volatile.Read(ref _state) != lease)
-            throw new InvalidOperationException("Current is unavailable.");
+        var state = Volatile.Read(ref _state);
+        if (state != (lease | Local) && (state != lease || !_hasCurrent))
+            ThrowUnavailable();
+        var value = UsesBufferedCurrent ? BufferedCurrent : CurrentCore;
+        if (Volatile.Read(ref _state) != state)
+            ThrowUnavailable();
         return value;
     }
 
+    private static void ThrowUnavailable() => throw new InvalidOperationException("Current is unavailable.");
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal ValueTask<bool> MoveNextAsync(long lease)
     {
-        if (_started && !IsolatesExecutionContext)
-            return Advance(lease);
+        if (_reader is { } reader && reader.Id == Environment.CurrentManagedThreadId)
+        {
+            reader.Entering = true;
+            if (Volatile.Read(ref _reader) == reader && Volatile.Read(ref _state) == (lease | Local))
+            {
+                Volatile.Write(ref _state, lease | Moving);
+                reader.Entering = false;
+                if (ReadInline())
+                {
+                    Volatile.Write(ref _state, lease | Local);
+                    return new(true);
+                }
+                return FinishInline();
+            }
+            reader.Entering = false;
+        }
+        return MoveShared(lease);
+    }
+
+    private bool ReadInline()
+    {
+        try
+        {
+            _token.ThrowIfCancellationRequested();
+            return TryAdvanceInline();
+        }
+        catch (Exception error)
+        {
+            _error = error;
+            return false;
+        }
+    }
+
+    private ValueTask<bool> FinishInline()
+    {
+        _hasCurrent = false;
+        _reader = null;
+        if (_pendingProducer || _yielding)
+        {
+            _pendingProducer = false;
+            return Pending();
+        }
+        return CloseMove(_error);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ValueTask<bool> MoveShared(long lease) =>
+        _started && !IsolatesExecutionContext ? Advance(lease, inline: true) : IsolatedMove(lease);
+
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
+    internal async ValueTask ConsumeAsync<TSink>(long lease, TSink sink) where TSink : IStreamSink<TItem>
+    {
+        try
+        {
+            if (!await IsolatedMove(lease).ConfigureAwait(false))
+                return;
+            while (await sink.OnNextAsync(CurrentCore, Token).ConfigureAwait(false))
+            {
+                ValueTask<bool> next;
+                if (IsolatesExecutionContext)
+                    next = IsolatedMove(lease);
+                else
+                {
+                    _hasCurrent = false;
+                    try
+                    {
+                        if (AdvanceProducer())
+                        {
+                            if (_hasCurrent)
+                                continue;
+                            return;
+                        }
+                        Volatile.Write(ref _state, lease | Moving);
+                        next = Pending();
+                    }
+                    catch (Exception error)
+                    {
+                        Volatile.Write(ref _state, lease | Moving);
+                        next = CloseMove(error);
+                    }
+                }
+                if (!await next.ConfigureAwait(false))
+                    return;
+            }
+        }
+        finally
+        {
+            await DisposeAsync(lease).ConfigureAwait(false);
+        }
+    }
+
+    private ValueTask<bool> IsolatedMove(long lease)
+    {
         var step = new Move(this, lease);
         AsyncValueTaskMethodBuilder.Create().Start(ref step);
         return step.Result;
@@ -115,15 +242,56 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
         public void SetStateMachine(IAsyncStateMachine stateMachine) => throw new NotSupportedException();
     }
 
-    private ValueTask<bool> Advance(long lease)
+    private long Enter(long lease, long operation)
     {
-        var state = Interlocked.CompareExchange(ref _state, lease | Moving, lease);
+        var next = lease | operation;
+        var local = lease | Local;
+        var state = Interlocked.CompareExchange(ref _state, next, lease);
+        if (state != local)
+            return state;
+        lock (_joinLock)
+        {
+            state = Volatile.Read(ref _state);
+            if (state == local)
+            {
+                if (_reader is { } reader && reader.Id != Environment.CurrentManagedThreadId)
+                {
+                    _shared = true;
+                    Volatile.Write(ref _reader, null);
+                    Interlocked.MemoryBarrierProcessWide();
+                    while (reader.Entering)
+                        Thread.SpinWait(8);
+                }
+                state = Interlocked.CompareExchange(ref _state, next, local);
+                if (state == local)
+                    return lease;
+            }
+            return state == lease ? Interlocked.CompareExchange(ref _state, next, lease) : state;
+        }
+    }
+
+    private ValueTask<bool> Advance(long lease, bool inline = false)
+    {
+        var state = Enter(lease, Moving);
         if (state != lease)
         {
             if (state == (lease | Moving) || state == (lease | Disposing))
                 throw new InvalidOperationException("Await the preceding cursor operation before starting another.");
             return new(false);
         }
+        if (inline && !_closed && !_wrapped && UsesBufferedCurrent && _reader is null)
+        {
+            if (!ReadInline())
+                return FinishInline();
+            _hasCurrent = true;
+            Volatile.Write(ref _state, lease);
+            return new(true);
+        }
+        return MoveCore(lease);
+    }
+
+    private ValueTask<bool> MoveCore(long lease)
+    {
         if (_closed)
         {
             Volatile.Write(ref _state, lease);
@@ -134,26 +302,23 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
         Exception? error = null;
         try
         {
-            if (!_started)
-            {
-                BindTokens();
-                Token.ThrowIfCancellationRequested();
-                _started = true;
-                _wrapped = WrapsItems;
-                var opening = OpenAsync();
-                if (!opening.IsCompleted)
-                {
-                    _wrapped = true;
-                    _pendingMove = AwaitOpenAsync(opening).ConfigureAwait(false).GetAwaiter();
-                    return Pending();
-                }
-                opening.GetAwaiter().GetResult();
-            }
-
-            if (!AdvanceProducer())
+            var first = !_started;
+            if (first && !Open() || !AdvanceProducer())
                 return Pending();
             if (_hasCurrent)
             {
+                if (first && !_shared && !_wrapped && !IsolatesExecutionContext)
+                {
+                    _reader = StreamThread.Current;
+                    _consecutive = 0;
+                }
+                if (_reader is { } reader)
+                {
+                    if (reader.Id != Environment.CurrentManagedThreadId)
+                        _reader = null;
+                    else if (++_consecutive == InlineThreshold)
+                        lease |= Local;
+                }
                 Volatile.Write(ref _state, lease);
                 return new(true);
             }
@@ -162,26 +327,47 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
         {
             error = failure;
         }
+        return CloseMove(error);
+    }
+
+    private ValueTask<bool> CloseMove(Exception? error)
+    {
         var result = new ValueTask<bool>(this, _completion.Version);
         Close(error);
         return result;
     }
 
+    private bool Open()
+    {
+        BindTokens();
+        Token.ThrowIfCancellationRequested();
+        _started = true;
+        _wrapped = WrapsItems;
+        var opening = OpenAsync();
+        if (opening.IsCompleted)
+        {
+            opening.GetAwaiter().GetResult();
+            return true;
+        }
+        _wrapped = true;
+        _pendingMove = AwaitOpenAsync(opening).ConfigureAwait(false).GetAwaiter();
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool AdvanceProducer()
     {
         while (true)
         {
             Token.ThrowIfCancellationRequested();
             var next = MoveNextCoreAsync();
-            if (_yielding)
-                return false;
             if (!next.IsCompleted)
             {
                 _pendingMove = next.ConfigureAwait(false).GetAwaiter();
                 return false;
             }
-            if (!next.GetAwaiter().GetResult())
-                return true;
+            if (!next.Result)
+                return !_yielding;
             if (TryAcceptCurrent())
             {
                 _hasCurrent = true;
@@ -236,6 +422,7 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
 
     private ValueTask<bool> Pending()
     {
+        _reader = null;
         var result = new ValueTask<bool>(this, _completion.Version);
         Suspend();
         return result;
@@ -262,8 +449,20 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
         }
     }
 
+    private YieldWork? _work;
+
+    private sealed class YieldWork(PooledStreamCursor<TRequest, TItem> owner) : IThreadPoolWorkItem
+    {
+        public void Execute() => new Continuation(owner).MoveNext();
+    }
+
     private void Schedule()
     {
+        if (_yielding && SynchronizationContext.Current == null && TaskScheduler.Current == TaskScheduler.Default)
+        {
+            ThreadPool.UnsafeQueueUserWorkItem(_work ??= new(this), preferLocal: true);
+            return;
+        }
         var next = new Continuation(this);
         if (_closed)
             _continuation.AwaitUnsafeOnCompleted(ref _pendingClose, ref next);
@@ -335,7 +534,7 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
 
     internal ValueTask DisposeAsync(long lease)
     {
-        var state = Interlocked.CompareExchange(ref _state, lease | Disposing, lease);
+        var state = Enter(lease, Disposing);
         if (state == (lease | Moving))
             throw new InvalidOperationException("Await the pending Move before disposing the cursor.");
         if (state == (lease | Disposing))
@@ -446,8 +645,11 @@ public abstract class PooledStreamCursor<TRequest, TItem> : IValueTaskSource<boo
 
     private void Retire(Exception? error)
     {
+        _reader = null;
         ClearProducer();
         Clear();
+        if (UsesBufferedCurrent)
+            BufferedCurrent = default!;
         Owner = null!;
         Request = default!;
         Token = _enumeration = default;

@@ -1,4 +1,4 @@
-# Zendiator 2.0 middleware, notifications and tests
+# Zendiator 2.1 middleware, notifications and tests
 
 [日本語](pipelines.ja.md) · [Registration](dispatch.md) · [Streams](streaming.md) · [Response unions](unions.md)
 
@@ -152,3 +152,41 @@ Parallel subscribers share the current scope. Choose a sequential strategy when 
 The [Zendiator.Testing example](../src/Zendiator.Testing/README.md) runs the generated route without building a DI container. Pass middleware as a collection expression to `ZendiatorTest.Create<THandler>`. Use `ZendiatorSpy.Replace` to supply a nested response and `spy.Calls` to inspect order.
 
 Use an application scope to test DI resolution and disposal. Inspect the [execution plan](diagnostics/configuration.md#execution-plan) for route order or [enable telemetry](aspnetcore.md#collect-traces-metrics-and-logs) to observe a running service.
+
+## Inject a callback dependency
+
+After the request, a callback may take services such as `Before(Invoice request, IClock clock, IAudit? audit)`. The generator binds tokens, errors, exit information, attribute settings, results and state first. It resolves other service parameters from the active scope. Nullable references allow a missing registration. Unmatched primitives are invalid. Use [route predicates](dispatch.md#reuse-a-registration-module) to select messages.
+
+A `sync-split` route checks each asynchronous entry and handler for synchronous completion. A suspended operation transfers cleanup to one pooled continuation. Asynchronous exit callbacks and async-disposable state use a single async method.
+
+## Deliver follow-up messages
+
+A static handler can return an envelope directly or in a `Task` or `ValueTask`. The caller receives just the response. The following `SendAsync` route returns `ValueTask<int>`.
+
+```csharp
+public sealed record Saved(int Id) : INotification;
+public sealed record Save(int Id) : IRequest<int>
+{
+    [Handler]
+    public static ValueTask<Cascaded<int, Saved>> HandleAsync(Save request, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return new(new Cascaded<int, Saved>(request.Id, new Saved(request.Id)));
+    }
+}
+```
+
+Use `Cascaded<TResponse,TFirst,TSecond>` for two messages. A null message is skipped. To omit a struct, use a nullable struct type argument.
+
+| Message contract | Delivery |
+| --- | --- |
+| Base marked `[GenerateRequestJsonPolymorphism]` | On async routes, await the optional `IOutboxSink.EnqueueAsync<TMessage>` immediately after the handler, before transaction commit. |
+| `INotification` | After the outer pipeline succeeds, publish to static handlers and optionally [dynamic subscribers](pubsub.md). |
+| `IRequest` or `ISyncRequest` | Send to the matching registered route after success. An async request requires an async parent. |
+| Other type | Enable `UsePubSub()` to publish directly to the corresponding async or sync topic. |
+
+Supply your own transaction and durable sink. If a post-commit subscriber fails, the original transaction has already committed. Make follow-up work idempotent. See [ordering tests](../tests/Zendiator.V2.Tests/CascadingTests.cs).
+
+## Test a production handler
+
+`ZendiatorTest.Create<THandler>` supplies a proxy for a constructor that accepts the generated `IZendiator`. A spy sees the call first. Requests without replacements reach the actual generated mediator. Use `ReplaceSync`, `ReplacePublish`, `ReplacePublishAsync` and `ReplaceStream` alongside `Replace`. With Pub/Sub referenced, `spy.Publisher<T>()` records messages and `spy.Observe(subscriber)` records deliveries until you dispose the subscription. See [the tests](../tests/Zendiator.V2.Tests/TestingTests.cs).

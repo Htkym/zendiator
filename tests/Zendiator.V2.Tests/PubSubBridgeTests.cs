@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Zendiator;
 using Zendiator.PubSub;
+using Zendiator.Testing;
 
 namespace Bridge;
 
@@ -13,6 +14,48 @@ public sealed class PubSubBridgeTests
     public sealed class Observer : ISyncNotificationHandler<Changed>
     {
         public void Handle(in Changed notification, CancellationToken cancellationToken) => notification.Calls.Add(1);
+    }
+
+    public sealed record Notify : IRequest<int>;
+
+    [Handler]
+    public sealed class Relay<T>(Generated.Observer.IZendiator sender, ISubscriber<Changed> subscriber) : IRequestHandler<Notify, int>
+    {
+        public async ValueTask<int> HandleAsync(Notify request, CancellationToken token)
+        {
+            using var subscription = subscriber.Subscribe(message => message.Calls.Add(2));
+            var note = new Changed([]);
+            await sender.PublishAsync(note, token);
+            return note.Calls.Sum();
+        }
+    }
+
+    [Fact]
+    public async Task Test_proxy_shares_the_generated_topic_with_the_production_subscriber()
+    {
+        var spy = new ZendiatorSpy();
+        var mediator = ZendiatorTest.Create<Relay<int>>(spy: spy);
+        Assert.Equal(3, await mediator.SendAsync(new Notify(), TestContext.Current.CancellationToken));
+        Assert.Equal([1, 2], Assert.IsType<Changed>(spy.Calls[1]).Calls);
+    }
+
+    [Handler]
+    public sealed class PairRelay<T>(IPublisher<KeyValuePair<int, int>> publisher) : IRequestHandler<Notify, int>
+    {
+        public async ValueTask<int> HandleAsync(Notify request, CancellationToken token)
+        {
+            await publisher.PublishAsync(new(6, 7), token);
+            return 42;
+        }
+    }
+
+    [Fact]
+    public async Task Test_proxy_recognizes_a_single_generic_message_with_two_type_arguments()
+    {
+        var spy = new ZendiatorSpy();
+        var mediator = ZendiatorTest.Create<PairRelay<int>>(spy: spy);
+        await mediator.SendAsync(new Notify(), TestContext.Current.CancellationToken);
+        Assert.Equal(KeyValuePair.Create(6, 7), Assert.IsType<KeyValuePair<int, int>>(spy.Calls[1]));
     }
 
     [Theory]

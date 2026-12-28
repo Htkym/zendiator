@@ -1,18 +1,30 @@
-# Zendiator 1.x から 2.0 に更新する
+# Zendiator 2.1 に更新する
 
-[English](upgrading.md) · [2.0.0 リリースノート](release/2.0.0-release-notes.md) · [新規プロジェクト](getting-started.ja.md)
+[English](upgrading.md) · [2.1.0 リリースノート](release/2.1.0-release-notes.ja.md) · [新規プロジェクト](getting-started.ja.md)
+
+## バージョン 2.0 からの更新
+
+使用中の Zendiator パッケージを 2.1.0 に揃え、生成コードを含むプロジェクトを再ビルドします。既存の登録はそのまま使えます。各実行時パッケージから、NuGet が `net10.0` または `net11.0` の DLL を選びます。
+
+- 実行中に購読を開始する場合は [Zendiator.PubSub](pubsub.ja.md) を追加します。メディエーターの通知を転送する場合だけ `UsePubSub()` を呼びます。
+- どちらのフレームワークでも [`GenerateRequestUnion`](unions.ja.md) を使って登録済みのリクエストから型を生成できます。C# の `union` キーワードを使う場合は .NET 11 と C# 15 が必要です。
+- [診断一覧](diagnostics/configuration.ja.md) で、並列ハンドラー間の Scoped サービスの共有（`ZEN2015`）、Singleton から Scoped サービスへの依存（`ZEN2016`）、購読ハンドルの破棄漏れ（`ZEN2030`）を確認してください。
+
+以下は 1.x から移行する場合の手順です。
+
+## バージョン 1.x の契約を移行する
 
 Zendiator 2.0 では公開 API と生成されるインターフェイスが変わります。1.x のランタイム DLL を差し替えるだけでは移行できません。メッセージ定義、ハンドラー、ホストをまとめて再ビルドしてください。
 
 ## パッケージ参照を更新する
 
-`Zendiator`、直接参照している `Zendiator.Abstractions`、使用中の関連パッケージを 2.0.0 に更新します。ランタイムと型定義のメジャーバージョンとマイナーバージョンを揃えてください。パッチ番号は異なっていても使えます。.NET 10 と C# 14 以降に対応しています。`union` の宣言には .NET 11 と C# 15 が必要です。
+`Zendiator`、直接参照している `Zendiator.Abstractions`、使用中の関連パッケージを 2.1.0 に更新します。ランタイムと型定義のメジャーバージョンとマイナーバージョンを揃えてください。パッチ番号は異なっていても使えます。.NET 10 と C# 14 以降に対応しています。`union` の宣言には .NET 11 と C# 15 が必要です。
 
-`AddZendiator` を呼ぶプロジェクトには `Zendiator` を追加します。このパッケージにはジェネレーターとインターセプターの設定が含まれます。メッセージやハンドラーを定義するだけのライブラリには `Zendiator.Abstractions` を使えます。[パッケージ一覧](release/2.0.0-release-notes.md#package-selection)を参照してください。
+`AddZendiator` を呼ぶプロジェクトには `Zendiator` を追加します。このパッケージにはジェネレーターとインターセプターの設定が含まれます。メッセージやハンドラーを定義するだけのライブラリには `Zendiator.Abstractions` を使えます。[パッケージ一覧](release/2.1.0-release-notes.ja.md#更新するパッケージ)を参照してください。
 
 ## 登録とミドルウェアを置き換える
 
-| Zendiator 1.x | Zendiator 2.0 |
+| Zendiator 1.x | Zendiator 2.1 |
 | --- | --- |
 | `using Zendiator.DependencyInjection;` | `using Zendiator;` |
 | `Handlers<TRequest>(DispatchFamily.SendAsync, typeof(THandler))` | `c.AddHandler<THandler>()`。ハンドラーの型から呼び出し方法が決まる |
@@ -78,4 +90,4 @@ public sealed class Increment
 | [ストリーム](streaming.ja.md) | 最初の読み取り、途中終了、キャンセルを試します。列挙子の破棄までスコープを維持します。 |
 | [オブジェクトの送信](aspnetcore.ja.md) | 既知のコマンドを再送し、未登録の型を受け取った場合の動作も確認します。 |
 
-`dotnet restore` と `dotnet build` を実行し、[生成された実行計画](diagnostics/configuration.md#execution-plan)を想定した登録内容と照合します。同一スコープで繰り返し呼ぶ場合と、新しいスコープで初めて呼ぶ場合の両方を試してください。
+`dotnet restore` と `dotnet build` を実行し、[生成された実行計画](diagnostics/configuration.ja.md#実行計画)を想定した登録内容と照合します。同一スコープで繰り返し呼ぶ場合と、新しいスコープで初めて呼ぶ場合の両方を試してください。

@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PackagesDir,
-    [string]$PackageVersion = '2.0.0',
+    [string]$PackageVersion = ([xml](Get-Content "$PSScriptRoot/../Directory.Build.props" -Raw)).Project.PropertyGroup.Version,
     [string]$DependencySource = 'https://api.nuget.org/v3/index.json',
     [string]$WorkingDir = (Join-Path ([IO.Path]::GetTempPath()) ('zendiator-unions-' + [Guid]::NewGuid().ToString('N'))),
     [ValidateSet('net10.0', 'net11.0')][string[]]$ContractsFramework = @('net10.0', 'net11.0'),
@@ -104,7 +104,7 @@ foreach ($entry in $matrix) {
     <PackageReference Include="Zendiator" Version="[$version]" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
   </ItemGroup>
-  <Target Name="AliasFrameworkReference" BeforeTargets="CoreCompile" Condition="'`$(Scenario)' == 'ALIASED_ARGUMENT_EXCEPTION'">
+  <Target Name="AliasFrameworkReference" BeforeTargets="CoreCompile" Condition="'`$(Scenario)' == 'ALIASED_ARGUMENT_EXCEPTION' Or '`$(TargetFramework)' == 'net11.0'">
     <ItemGroup>
       <ReferencePathWithRefAssemblies Update="@(ReferencePathWithRefAssemblies)" Condition="'%(Filename)' == 'System.Runtime'" Aliases="global,framework" />
     </ItemGroup>
@@ -155,9 +155,13 @@ foreach ($entry in $matrix) {
         $expectedCases = 'global::UnionProbe.Contracts.ReferenceRequest', 'global::UnionProbe.Contracts.StructRequest'
         foreach ($union in 'global::SourceRequest<global::UnionProbe.Contracts.StructRequest>', 'global::UnionProbe.Contracts.MetadataRequest') {
             $signature = [regex]::Escape("SendAsync($union request,")
-            $dispatch = [regex]::Match($unionSource, "(?ms)^public [^\r\n]+ $signature[^\r\n]+?switch \(request\.Value\) \{(?<cases>.*?)^default:")
-            $caseTypes = @([regex]::Matches($dispatch.Groups['cases'].Value, '(?m)^case (.+) value: return SendAsync\(value, token\);') |
-                ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+            $dispatch = [regex]::Match($unionSource, "(?m)^public [^\r\n]+ $signature[^{]+\{[^{}]*switch \(request\.Value\) \{(?<cases>[^{}]+?)^default:")
+            $cases = $dispatch.Groups['cases'].Value
+            $caseTypes = @([regex]::Matches($cases, '(?m)^case (?<type>.+) (?<item>\w+): return SendAsync\(\k<item>, token\);\r?$') |
+                ForEach-Object { $_.Groups['type'].Value } | Sort-Object)
+            if (!$dispatch.Success -or [regex]::Matches($cases, '(?m)^\s*case ').Count -ne $expectedCases.Count) {
+                throw "Missing or extra switch cases in the generated SendAsync overload for $union."
+            }
             if (($caseTypes -join ' ') -cne ($expectedCases -join ' ')) {
                 throw "Unexpected generated cases for $union. Expected $expectedCases, found $caseTypes."
             }

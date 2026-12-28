@@ -134,6 +134,35 @@ internal static partial class Discovery
         }
     }
 
+    private static string Dependency(IParameterSymbol parameter)
+    {
+        if (parameter.Type is not IErrorTypeSymbol { Name: "IZendiator" } ||
+            parameter.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is not ParameterSyntax { Type: { } syntax })
+            return Name(parameter.Type);
+        var path = syntax.ToString();
+        if (!path.EndsWith(".IZendiator", StringComparison.Ordinal))
+        {
+            var import = syntax.SyntaxTree.GetRoot().DescendantNodes().OfType<UsingDirectiveSyntax>()
+                .FirstOrDefault(u => u.Alias?.Name.Identifier.ValueText == path);
+            path = import?.Name?.ToString() ?? "Zendiator.IZendiator";
+        }
+        if (path.StartsWith("Generated.", StringComparison.Ordinal) && !parameter.ContainingNamespace.IsGlobalNamespace)
+            path = parameter.ContainingNamespace.ToDisplayString() + "." + path;
+        return path.StartsWith("global::", StringComparison.Ordinal) ? path : "global::" + path;
+    }
+
+    private static bool EmptyConstructor(INamedTypeSymbol type)
+    {
+        for (var current = type; current.SpecialType != SpecialType.System_Object; current = current.BaseType)
+        {
+            if (current.DeclaringSyntaxReferences.IsEmpty || current.BaseType == null || !current.StaticConstructors.IsEmpty ||
+                current.InstanceConstructors.Length != 1 || !current.InstanceConstructors[0].IsImplicitlyDeclared ||
+                current.GetMembers().Any(m => m is IFieldSymbol { IsStatic: false } or IMethodSymbol { MethodKind: MethodKind.Destructor }))
+                return false;
+        }
+        return true;
+    }
+
     private static Service Activation(INamedTypeSymbol type, bool isStatic = false)
     {
         var constructors = type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).ToArray();
@@ -141,11 +170,36 @@ internal static partial class Discovery
         var lifetime = Option(Attribute(type, "Handler") ?? Attribute(type, "Middleware"), "Lifetime");
         var shared = isStatic || Pure(type, new(SymbolEqualityComparer.Default));
         return new(Name(type), shared ? null : lifetime ?? 1,
-            ctor == null ? default : new(ctor.Parameters.Select(p => Name(p.Type))), isStatic, type.IsValueType,
+            ctor == null ? default : new(ctor.Parameters.Select(Dependency)), isStatic, type.IsValueType,
             isStatic || ctor != null && !type.IsAbstract, lifetime.HasValue,
             shared && !isStatic && ctor != null ? new(ctor.Parameters.Select(p => Activation((INamedTypeSymbol)p.Type))) : default,
             constructors.Length == 1 && ctor!.Parameters.All(p => !p.IsOptional && p.GetAttributes().IsEmpty),
-            Implements(type, "System.IDisposable") || Implements(type, "System.IAsyncDisposable"));
+            Implements(type, "System.IDisposable") || Implements(type, "System.IAsyncDisposable"), Has(type, "ThreadSafeScoped"),
+            !shared && lifetime == 1 && EmptyConstructor(type));
+    }
+
+    private static Cascade? Unwrap(ref ITypeSymbol result, Family family, Compilation compilation)
+    {
+        if (result is not INamedTypeSymbol { Name: "Cascaded", Arity: 2 or 3 } envelope ||
+            envelope.ContainingNamespace.ToDisplayString() != "Zendiator" || envelope.ContainingAssembly.Name != "Zendiator.Abstractions")
+            return null;
+        result = envelope.TypeArguments[0];
+        var messages = new List<FollowUp>();
+        for (var i = 1; i < envelope.Arity; i++)
+        {
+            var item = envelope.TypeArguments[i];
+            var type = item is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+                ? nullable.TypeArguments[0] : item.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+            var message = MessageOf(type, compilation);
+            bool Request(string name) => type.AllInterfaces.Prepend(type).Any(t =>
+                t.Name == name && t.ContainingNamespace.ToDisplayString() == "Zendiator");
+            var delivery = message.JsonBase != null || Has(type, "GenerateRequestJsonPolymorphism") ? Delivery.Outbox :
+                Implements(type, "Zendiator.INotification") ? Delivery.Notification :
+                family == Family.Send && Request("ISyncRequest") ? Delivery.SyncRequest :
+                Request("IRequest") ? Delivery.Request : Request("ISyncRequest") ? Delivery.SyncRequest : Delivery.Topic;
+            messages.Add(new(message, envelope.Arity == 2 ? "Message" : i == 1 ? "First" : "Second", delivery));
+        }
+        return new(Name(envelope), new(messages));
     }
 
     internal static IEnumerable<Handler> Handlers(ISymbol symbol, Compilation compilation, CancellationToken token)
@@ -171,13 +225,17 @@ internal static partial class Discovery
                 family = Family.Stream;
                 result = stream.TypeArguments[0];
             }
+            var cascade = Unwrap(ref result, family, compilation);
             if (Implements(request, "Zendiator.INotification"))
                 family = family == Family.Send ? Family.Publish : Family.PublishAsync;
             var message = MessageOf(request, compilation);
             var handler = new Handler(message, family, Name(result), Activation(type, true), method.Name,
                 new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method, compilation)), ResponseCases(result, compilation, message, out var responses), responses, 0, Traits(result),
                 ReturnsTask: method.ReturnType.Name == "Task" && family is Family.SendAsync or Family.PublishAsync);
-            yield return ConvertIterator(handler, method, method, compilation, token);
+            yield return cascade == null ? ConvertIterator(handler, method, method, compilation, token) : handler with
+            {
+                Cascade = cascade
+            };
             yield break;
         }
         foreach (var contract in type.AllInterfaces)
@@ -199,6 +257,7 @@ internal static partial class Discovery
             var implementation = type.FindImplementationForInterfaceMember(member) as IMethodSymbol;
             var args = contract.TypeArguments;
             var result = args.Length > 1 ? args[1] : compilation.GetSpecialType(SpecialType.System_Void);
+            var cascade = Unwrap(ref result, family.Value, compilation);
             var order = Attribute(type, "HandlerOrder");
             var message = MessageOf(args[0], compilation);
             var handler = new Handler(message, family.Value, Name(result), Activation(type), member.Name,
@@ -207,7 +266,10 @@ internal static partial class Discovery
                 Traits(result),
                 args.Length == 3 ? Name(args[2]) : null,
                 Contract: implementation?.ExplicitInterfaceImplementations.Length > 0 ? Name(contract) : null);
-            yield return ConvertIterator(handler, type, implementation, compilation, token);
+            yield return cascade == null ? ConvertIterator(handler, type, implementation, compilation, token) : handler with
+            {
+                Cascade = cascade
+            };
         }
     }
 
@@ -351,14 +413,28 @@ internal static partial class Discovery
         }
     }
 
+    private static SyntaxNode? ModuleBody(INamedTypeSymbol type, Compilation compilation, CancellationToken token)
+    {
+        if (!Has(type, "ZendiatorModule") || !compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
+            return null;
+        var methods = type.GetMembers("Configure").OfType<IMethodSymbol>().Where(m =>
+            m.IsStatic && m.DeclaredAccessibility == Accessibility.Public && m.ReturnsVoid && m.Arity == 0 &&
+            m.Parameters.Length == 1 && m.Parameters[0].RefKind == RefKind.None &&
+            m.Parameters[0].Type.ToDisplayString() == "Zendiator.ZendiatorConfiguration").ToArray();
+        if (methods.Length != 1 ||
+            methods[0].DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(token) is not MethodDeclarationSyntax declaration ||
+            !compilation.ContainsSyntaxTree(declaration.SyntaxTree))
+            return null;
+        return (SyntaxNode?)declaration.Body ?? declaration.ExpressionBody?.Expression;
+    }
+
     internal static SourceFile? ModuleInterceptor(GeneratorSyntaxContext context, CancellationToken token)
     {
         var call = (InvocationExpressionSyntax)context.Node;
         var model = context.SemanticModel;
         if (model.GetSymbolInfo(call, token).Symbol is not IMethodSymbol { Arity: 1 } method ||
             method.ContainingType.ToDisplayString() != "Zendiator.ZendiatorConfiguration" ||
-            method.TypeArguments[0] is not INamedTypeSymbol module || !Has(module, "ZendiatorModule") ||
-            !model.Compilation.IsSymbolAccessibleWithin(module, model.Compilation.Assembly) ||
+            method.TypeArguments[0] is not INamedTypeSymbol module || ModuleBody(module, model.Compilation, token) == null ||
             model.GetInterceptableLocation(call, token) is not { } location)
             return null;
         return new("Module" + PooledProducerGeneration.Id(location.Data) + ".g.cs", $$"""
@@ -424,6 +500,7 @@ internal static partial class Discovery
         var selections = new List<UnionSelection>();
         var telemetry = false;
         var pubSub = false;
+        var parallel = false;
         var scan = false;
         var selected = false;
         var compilation = semantic.Compilation;
@@ -449,7 +526,9 @@ internal static partial class Discovery
             return new("Zendiator.Generated.Tests.C" + identifier, Name(handler), 2, false, false,
                 new(Handlers(handler, compilation, token)), default, new(stages), default, false,
                 location.GetInterceptsLocationAttributeSyntax(), false,
-                Issue.At("ZEN2000", "", invocation.GetLocation()), new(issues), true);
+                Issue.At("ZEN2000", "", invocation.GetLocation()), new(issues), Testing: true,
+                ExternalMediators: new(ExternalMediators(handler)),
+                TestPubSub: compilation.GetTypeByMetadataName("Zendiator.ZendiatorPubSubOptions") != null);
         }
         var options = marker == null || !marker.DeclaringSyntaxReferences.IsEmpty ? null : Settings(marker);
         var uses = new List<MiddlewareUse>();
@@ -482,7 +561,11 @@ internal static partial class Discovery
                 if (item is AssignmentExpressionSyntax assignment &&
                     semantic.GetSymbolInfo(assignment.Left, token).Symbol is IPropertySymbol property &&
                     property.ContainingType.ToDisplayString() == "Zendiator.ZendiatorConfiguration")
+                {
+                    if (property.Name == "PublishStrategy")
+                        parallel = semantic.GetConstantValue(assignment.Right, token) is { HasValue: true, Value: 2 };
                     continue;
+                }
                 if (item is not InvocationExpressionSyntax call ||
                     semantic.GetSymbolInfo(call, token).Symbol is not IMethodSymbol method ||
                     method.ContainingType.ToDisplayString() != "Zendiator.ZendiatorConfiguration")
@@ -505,13 +588,7 @@ internal static partial class Discovery
                 switch (method.Name)
                 {
                     case "AddModule" when type != null:
-                        var methods = type.GetMembers("Configure").OfType<IMethodSymbol>().Where(m =>
-                            m.IsStatic && m.DeclaredAccessibility == Accessibility.Public && m.ReturnsVoid && m.Arity == 0 &&
-                            m.Parameters.Length == 1 && m.Parameters[0].RefKind == RefKind.None &&
-                            m.Parameters[0].Type.ToDisplayString() == "Zendiator.ZendiatorConfiguration").ToArray();
-                        if (!Has(type, "ZendiatorModule") || methods.Length != 1 ||
-                            methods[0].DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(token) is not MethodDeclarationSyntax declaration ||
-                            ((SyntaxNode?)declaration.Body ?? declaration.ExpressionBody?.Expression) is not { } moduleBody)
+                        if (ModuleBody(type, compilation, token) is not { } moduleBody)
                             Reject(call, $"{type.Name} must be a local [ZendiatorModule] with one public static void Configure(ZendiatorConfiguration) method.");
                         else if (!modules.Add(type))
                             Reject(call, $"Circular module reference to {type.Name}.");
@@ -601,6 +678,7 @@ internal static partial class Discovery
             telemetry, new(handlers.Distinct()), new(notifications), new(stages), new(unions), scan || !selected,
             location.GetInterceptsLocationAttributeSyntax(), root.ReducedFrom != null,
             Issue.At("ZEN2000", "", invocation.Expression.GetLocation()), new(issues), Uses: new(uses),
-            AspNet: compilation.GetTypeByMetadataName("Zendiator.ZendiatorHttp") != null, PubSub: pubSub, UnionSelections: new(selections));
+            AspNet: compilation.GetTypeByMetadataName("Zendiator.ZendiatorHttp") != null, PubSub: pubSub, UnionSelections: new(selections),
+            Parallel: parallel, Registrations: new(Registrations(invocation, root, semantic, token)));
     }
 }

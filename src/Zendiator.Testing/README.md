@@ -1,10 +1,10 @@
-# Zendiator.Testing 2.0
+# Zendiator.Testing 2.1
 
-Unit test a Zendiator request handler and its middleware without starting a host. `ZendiatorSpy` records requests in order and replaces selected nested requests. Use .NET 10 and C# 14 or later.
+Unit test a Zendiator request handler and its middleware without starting a host. `ZendiatorSpy` records requests in order and replaces selected nested requests. Use .NET 10 or .NET 11 with C# 14 or later.
 
 ```sh
-dotnet add package Zendiator.Testing --version 2.0.0
-dotnet add package Zendiator --version 2.0.0
+dotnet add package Zendiator.Testing --version 2.1.0
+dotnet add package Zendiator --version 2.1.0
 ```
 
 ## Replace a nested query
@@ -39,3 +39,9 @@ public sealed class Scale(int factor)
 ```
 
 Call `ZendiatorTest.Create<THandler>` directly. Use a collection expression for middleware and pass constructor dependencies through `services`. Give each test its own spy. Use the [application registration](https://github.com/Htkym/zendiator/blob/main/docs/dispatch.md) to test scope boundaries, disposal or service resolution.
+
+## Exercise other dispatch families
+
+Use `Send`, `Publish`, `PublishAsync` or `StreamAsync` on the test mediator. Register replacements with `ReplaceSync`, `ReplacePublish`, `ReplacePublishAsync` or `ReplaceStream` on the spy. The spy records calls before applying replacements. A handler can request the production `IZendiator` directly. The generated proxy forwards calls without a replacement to the generated routes.
+
+With `Zendiator.PubSub` referenced, `spy.Publisher<T>()` records published messages. Pass a real publisher to forward them. Keep and dispose the handle from `spy.Observe(subscriber)` to record deliveries. [Test examples](https://github.com/Htkym/zendiator/blob/main/tests/Zendiator.V2.Tests/TestingTests.cs)

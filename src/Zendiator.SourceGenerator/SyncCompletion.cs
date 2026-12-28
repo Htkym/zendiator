@@ -12,6 +12,7 @@ internal sealed partial class Fusion
 
     private void Split(Route route, Step[] hooks, string signature)
     {
+        _split.Add(route.Index);
         var resumes = new List<(int At, string Declaration)>();
         string Pending(int at, string call, Callback? before = null)
         {

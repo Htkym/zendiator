@@ -19,11 +19,17 @@ internal sealed partial class Fusion
         code.AppendLine($"var mediator = new global::{call.Namespace}.Mediator(sp, overrides, null, default);");
         code.AppendLine($"var root = new {testing}TestMediator(spy, mediator.SendObjectAsync);");
         code.AppendLine("sp.Add(root); if (spy != null) sp.Add(spy);");
-        foreach (var service in _services.Where(s => s.Constructible && !s.ValueType))
+        foreach (var route in _routes.Where(r => !r.Request.Multi && !r.Request.RefLike))
         {
-            var arguments = string.Join(", ", service.Dependencies.Select(t => $"sp.GetRequiredService<{t}>()"));
-            code.AppendLine($"if (sp.GetService(typeof({service.Type})) is null) sp.Add(new {service.Type}({arguments}));");
+            var type = route.Request.Type;
+            if (route.Publish)
+                code.AppendLine($"root.Register{route.Method}<{type}>((n, t, s) => mediator.{route.Method}(n, t, s));");
+            else if (route.Family == Family.Stream)
+                code.AppendLine($"root.RegisterStream<{type}, {route.Result}>((n, t) => mediator.StreamAsync(n, t));");
+            else if (!route.Async)
+                code.AppendLine($"root.RegisterSend<{type}>((n, t) => " + (route.Void ? "{ mediator.Send(n, t); return null; });" : "mediator.Send(n, t));"));
         }
+        RegisterTestServices(code, call);
         code.AppendLine("return root; }");
     }
 
@@ -125,27 +131,57 @@ internal sealed partial class Fusion
             }
             code.AppendLine("throw new ArgumentException(\"Unknown notification type.\", nameof(notification)); }");
         }
-        code.AppendLine("public ValueTask<object?> SendObjectAsync(object request, CancellationToken token = default) => TrySendAsync(request, out var result, token) ? result : throw ZendiatorRuntime.UnknownRequest();");
+        const string send = "public ValueTask<object?> SendObjectAsync(object request, CancellationToken token = default) => ";
         const string trySend = "public bool TrySendAsync(object request, out ValueTask<object?> result, CancellationToken token = default) {";
         if (types.Length > 16)
         {
-            const string entry = "Func<Mediator, object, CT, ValueTask<object?>>";
-            code.AppendLine($"private static readonly global::System.Collections.Frozen.FrozenDictionary<Type, {entry}> Routes =");
-            code.AppendLine($"global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<Type, {entry}> {{");
+            code.AppendLine("""
+                private static class ObjectDispatch {
+                internal delegate object? Entry(Mediator owner, object value, CT token, ref ValueTask<object?> pending);
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                private static object? Unwrap<T>(ValueTask<T> operation, ref ValueTask<object?> pending) {
+                    if (operation.IsCompletedSuccessfully) return operation.Result;
+                    pending = Box(operation);
+                    return null;
+                }
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                internal static ValueTask<object?> Invoke(Entry route, Mediator owner, object request, CT token) {
+                    ValueTask<object?> pending = default;
+                    return route(owner, request, token, ref pending) is { } value ? new(value) : pending;
+                }
+                private static readonly global::System.Collections.Frozen.FrozenDictionary<Type, Entry> Routes;
+                private static readonly KeyValuePair<Type, Entry>[] Index = new KeyValuePair<Type, Entry>[256];
+                static ObjectDispatch() {
+                """);
+            code.AppendLine($"var routes = new Dictionary<Type, Entry>({types.Length});");
             foreach (var route in types)
             {
                 var type = route.Request.Type;
                 var call = $"owner.{route.Method}(({type})value, token)";
-                var op = route.Async ? $"Box({call})" : route.Void ? $"{{ {call}; return default; }}" : $"new((object?){call})";
-                code.AppendLine($"[typeof({type})] = static (owner, value, token) => {op},");
+                var op = (route.Async, route.Void) switch
+                {
+                    (true, false) => $"Unwrap({call}, ref pending)",
+                    (true, true) => $"{{ pending = Box({call}); return null; }}",
+                    (false, true) => $"{{ {call}; return null; }}",
+                    _ => $"(object?){call}"
+                };
+                code.AppendLine($"routes[typeof({type})] = static (owner, value, token, ref pending) => {op};");
             }
-            code.AppendLine("});");
+            code.AppendLine("Routes = global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(routes, global::System.Collections.Generic.ReferenceEqualityComparer.Instance);");
+            code.AppendLine("foreach (var route in Routes) Index[Slot(route.Key)] = route; }");
+            code.AppendLine("private static int Slot(Type type) => unchecked((byte)(type.TypeHandle.Value >> 4));");
+            code.AppendLine("[MethodImpl(MethodImplOptions.AggressiveInlining)]");
+            code.AppendLine("internal static Entry? Find(object request) {");
+            code.AppendLine("if (request is null) return null; var type = request.GetType(); ref readonly var hit = ref Index[Slot(type)];");
+            code.AppendLine("return hit.Key == type ? hit.Value : Routes.TryGetValue(type, out var route) ? route : null; } }");
+            code.AppendLine(send + "ObjectDispatch.Invoke(ObjectDispatch.Find(request) ?? throw ZendiatorRuntime.UnknownRequest(), this, request, token);");
             code.AppendLine(trySend);
-            code.AppendLine("if (request != null && Routes.TryGetValue(request.GetType(), out var send)) { result = send(this, request, token); return true; }");
+            code.AppendLine("if (ObjectDispatch.Find(request) is { } route) { result = ObjectDispatch.Invoke(route, this, request, token); return true; }");
             code.AppendLine("result = default; return false; }");
         }
         else
         {
+            code.AppendLine(send + "TrySendAsync(request, out var result, token) ? result : throw ZendiatorRuntime.UnknownRequest();");
             code.AppendLine(trySend + " switch (request) {");
             foreach (var route in types)
             {
@@ -207,6 +243,26 @@ internal sealed partial class Fusion
         return new(new(files), new(issues));
     }
 
+    private readonly HashSet<int> _split = new();
+
+    private IEnumerable<string> Optimizations(Route route)
+    {
+        if (_split.Contains(route.Index))
+            yield return "sync-split";
+        if (Services(route).Any(s => _fused.ContainsKey(s.Type)))
+            yield return "fused-scoped";
+        if (route.Family == Family.Stream)
+        {
+            var handler = route.Handlers[0];
+            yield return handler.Cursor != null || handler.Iterator != null ? "pooled-cursor" :
+                "iterator-fallback: " + handler.IteratorFallbackReason;
+        }
+        if (_unions.Any(u => u.NonBoxing && UnionDiscovery.Matches(u.Cases, route.Request.Type)))
+            yield return "non-boxing-union";
+        if (route.Publish && composition.PubSub)
+            yield return "pubsub-bridge";
+    }
+
     private void Describe(Route route)
     {
         var steps = Services(route).Select(s =>
@@ -214,7 +270,7 @@ internal sealed partial class Fusion
                 s.Lifetime == 2 ? " (transient)" : s.Lifetime == 1 ? " (scoped)" : " (singleton)"));
         var path = string.Join(" → ", steps);
         var name = route.Method + " " + route.Request.Name;
-        _plan.Add($"| {name} | {path} |");
+        _plan.Add($"| {name} | {path} | {string.Join(", ", Optimizations(route))} |");
         _issues.Add(composition.Site with
         {
             Id = "ZEN2100",
@@ -224,7 +280,7 @@ internal sealed partial class Fusion
 
     private string EmitPlan()
     {
-        var text = new StringBuilder($"{composition.Namespace}\n--------------------\n\n| Route | Dispatch order |\n| --- | --- |\n");
+        var text = new StringBuilder($"{composition.Namespace}\n--------------------\n\n| Route | Dispatch order | Optimization |\n| --- | --- | --- |\n");
         foreach (var line in _plan)
             text.AppendLine(line);
         text.AppendLine("\n```mermaid\nflowchart LR");
