@@ -13,4 +13,6 @@ The package feed, SDK and scratch prerequisites are in [Verify Zendiator](../SKI
 | [`pubsub`](pubsub.md) | Keyed streams, replay, scope cleanup, generated notification forwarding and cross-assembly spies |
 | [`codefix`](codefix.md) | Generated diagnostics and the optional Roslyn code action |
 
+Run [release checks](release.md) separately from `-Cases`. They cover per-runtime limits, peer rankings, generated unions and published packages.
+
 Each recipe records the command and the observable result. Report package restore, build, user behavior, and any delimited path separately. A successful build alone does not establish dispatch, execution order, ownership or an applied edit.

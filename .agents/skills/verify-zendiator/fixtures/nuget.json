@@ -1,0 +1,43 @@
+{
+  "frameworks": {
+    "net10.0": "10.0.405",
+    "net11.0": "11.0.100"
+  },
+  "readme": "README.md",
+  "dependencies": {
+    "Microsoft.Extensions.DependencyInjection": "10.0.0"
+  },
+  "packages": {
+    "Zendiator": [
+      "lib/{tfm}/Zendiator.dll"
+    ],
+    "Zendiator.Abstractions": [
+      "lib/{tfm}/Zendiator.Abstractions.dll"
+    ],
+    "Zendiator.PubSub": [
+      "lib/{tfm}/Zendiator.PubSub.dll"
+    ],
+    "Zendiator.CodeFixes": [],
+    "Zendiator.AspNetCore": [
+      "lib/{tfm}/Zendiator.AspNetCore.dll"
+    ],
+    "Zendiator.Testing": [
+      "lib/{tfm}/Zendiator.Testing.dll"
+    ]
+  },
+  "examples": [
+    {
+      "block": 1,
+      "expected": [
+        "42"
+      ]
+    },
+    {
+      "block": 2,
+      "expected": [
+        "25%",
+        "75%"
+      ]
+    }
+  ]
+}
