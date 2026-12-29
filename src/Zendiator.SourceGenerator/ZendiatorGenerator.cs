@@ -58,20 +58,24 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
     {
         PooledProducerGeneration.Register(context);
         RegisterDeclarations(context);
-        var migrations = context.SyntaxProvider.CreateSyntaxProvider(
+        var declarations = context.SyntaxProvider.CreateSyntaxProvider(
             static (node, _) => node is UsingDirectiveSyntax { Name: QualifiedNameSyntax { Right.Identifier.ValueText: "DependencyInjection" } }
-                || node is TypeDeclarationSyntax { BaseList: { } bases } && MayMatch(bases, true),
+                || node is TypeDeclarationSyntax { BaseList: { } bases } && MayMatch(bases, false),
             static (ctx, token) =>
             {
-                var node = ctx.Node;
-                if (node is UsingDirectiveSyntax import && LegacyMiddleware.ObsoleteImport(import, ctx.SemanticModel, token))
-                    return Issue.At("ZEN2002", "Import Zendiator for v2 registration.", import.Name!.GetLocation());
-                if (node is TypeDeclarationSyntax type && LegacyMiddleware.HasContracts(type, ctx.SemanticModel, token))
-                    return Issue.At("ZEN2002", $"Migrate '{type.Identifier.ValueText}' to the v2 middleware API.", type.Identifier.GetLocation());
-                return null;
-            }).Where(static issue => issue != null);
+                Issue? migration = null;
+                if (ctx.Node is UsingDirectiveSyntax import && LegacyMiddleware.ObsoleteImport(import, ctx.SemanticModel, token))
+                    migration = Issue.At("ZEN2002", "Import Zendiator for v2 registration.", import.Name!.GetLocation());
+                if (ctx.Node is TypeDeclarationSyntax { BaseList: { } bases } type && MayMatch(bases, true) &&
+                    LegacyMiddleware.HasContracts(type, ctx.SemanticModel, token))
+                    migration = Issue.At("ZEN2002", $"Migrate '{type.Identifier.ValueText}' to the v2 middleware API.", type.Identifier.GetLocation());
+                var notification = ctx.Node is TypeDeclarationSyntax ? Discovery.Notification(ctx, token) : null;
+                return (migration, notification);
+            });
+        var migrations = declarations.Where(static d => d.migration != null).Select(static (d, _) => d.migration!);
         context.RegisterSourceOutput(migrations.Combine(context.CompilationProvider),
-            static (ctx, issue) => issue.Left!.Report(ctx, issue.Right));
+            static (ctx, issue) => issue.Left.Report(ctx, issue.Right));
+        var events = declarations.Where(static d => d.notification != null).Select(static (d, _) => d.notification!).Collect();
         var handlers = context.SyntaxProvider.ForAttributeWithMetadataName("Zendiator.HandlerAttribute",
             static (node, _) => node is TypeDeclarationSyntax or MethodDeclarationSyntax,
             static (ctx, ct) => new EquatableArray<Handler>(Discovery.Handlers(ctx.TargetSymbol, ctx.SemanticModel.Compilation, ct)))
@@ -82,10 +86,6 @@ public sealed class ZendiatorGenerator : IIncrementalGenerator
         var middleware = context.SyntaxProvider.ForAttributeWithMetadataName("Zendiator.MiddlewareAttribute",
             static (node, _) => node is TypeDeclarationSyntax,
             static (ctx, _) => Discovery.Middleware((INamedTypeSymbol)ctx.TargetSymbol, null, ctx.SemanticModel.Compilation)).Collect();
-        var events = context.SyntaxProvider.CreateSyntaxProvider(
-            static (node, _) => node is TypeDeclarationSyntax { BaseList: { } bases } && MayMatch(bases, false),
-            static (ctx, ct) => Discovery.Notification(ctx, ct))
-            .Where(static n => n != null).Select(static (n, _) => n!).Collect();
         var registrations = context.SyntaxProvider.CreateSyntaxProvider(
             static (node, _) => node is InvocationExpressionSyntax
             {
