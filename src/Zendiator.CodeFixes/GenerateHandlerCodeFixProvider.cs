@@ -151,7 +151,8 @@ public sealed class GenerateHandlerCodeFixProvider : CodeFixProvider
                     entries.Add(entry);
                 }
                 title = label;
-            }));
+            }
+            ));
         }
         foreach (var (target, added, scan, apply) in pending)
         {
