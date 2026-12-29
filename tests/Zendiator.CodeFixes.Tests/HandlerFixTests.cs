@@ -319,6 +319,7 @@ public sealed partial class CodeFixTests
             public static class Scan
             {
                 public static void Add(IServiceCollection services) => services.AddZendiator<Other>();
+                public static void Add2(IServiceCollection services) => services.AddZendiator<Other>();
             }
             """;
         var project = AddProject(workspace, "Scan", startup, Price.Replace("public sealed class", "[Handler] public sealed class"), Missing);

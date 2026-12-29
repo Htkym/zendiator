@@ -157,7 +157,7 @@ public sealed class GenerateHandlerCodeFixProvider : CodeFixProvider
         {
             if (scan && pending.Any(p => p.Added != null && !target.NewHandlers.Contains(p.Added)))
                 continue;
-            if (added != null && registrations.Values.Any(s => s is { LocalScan: true } && !s.NewHandlers.Contains(added)))
+            if (added != null && registrations.Values.Any(s => s == null || s.LocalScan && !s.NewHandlers.Contains(added)))
                 continue;
             apply();
         }
