@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
@@ -14,6 +15,11 @@ internal static class GeneratorDiagnostics
 
 internal sealed record Issue(string Id, string Message, string File, TextSpan Span, LinePositionSpan Lines)
 {
+    internal (string Response, string Case)? MissingCase
+    {
+        get; init;
+    }
+
     public static Issue At(string id, string message, Location location) =>
         new(id, message, location.GetLineSpan().Path, location.SourceSpan, location.GetLineSpan().Span);
 
@@ -27,7 +33,9 @@ internal sealed record Issue(string Id, string Message, string File, TextSpan Sp
                 "ZEN2002" or "ZEN2015" => DiagnosticSeverity.Warning,
                 _ => DiagnosticSeverity.Error
             }),
-            trees?.Length == 1 ? Location.Create(trees[0], Span) : Location.Create(File, Span, Lines), Message));
+            trees?.Length == 1 ? Location.Create(trees[0], Span) : Location.Create(File, Span, Lines),
+            properties: MissingCase is { } missing ? ImmutableDictionary<string, string?>.Empty
+                .Add("Response", missing.Response).Add("Case", missing.Case) : null, Message));
     }
 }
 
@@ -39,7 +47,8 @@ internal enum Family
 }
 
 internal sealed record JsonRoot(string Type, string? Declaration);
-internal sealed record Endpoint(string Method, string Pattern, string? EventType, string? Arguments, string? Error)
+internal sealed record Endpoint(string Method, string Pattern, string? EventType, string? Arguments, string? Error,
+    string Metadata, bool OnHandler)
 {
     internal string Verb => Method == "Sse" ? "Get" : Method;
     internal bool Body => Verb is "Post" or "Patch" or "Put";
@@ -76,11 +85,13 @@ internal sealed record Message(string Type, string Name, string? Cref, Equatable
 }
 
 internal sealed record Service(string Type, int? Lifetime, EquatableArray<string> Dependencies, bool Static, bool ValueType, bool Constructible, bool ExplicitLifetime,
-    EquatableArray<Service> Children = default, bool SingleConstructor = false, bool Disposable = false, bool ThreadSafe = false, bool EmptyConstructor = false)
+    EquatableArray<Service> Children = default, bool SingleConstructor = false, bool Disposable = false, bool ThreadSafe = false, bool EmptyConstructor = false, Issue? Site = null)
 {
     public bool Shared => Lifetime == null;
     public bool Boxed => ValueType && !Shared;
 }
+
+internal sealed record ServiceRegistration(Service Service, bool TryAdd);
 
 internal enum Delivery
 {
@@ -115,7 +126,7 @@ internal sealed record ExternalMediator(string Type, EquatableArray<string> Meth
 internal sealed record Composition(string Namespace, string? Marker, int Cache, bool Plan, bool Telemetry,
     EquatableArray<Handler> Handlers, EquatableArray<Message> Notifications, EquatableArray<Stage> Stages,
     EquatableArray<Union> Unions, bool Scan, string Intercept, bool Extension, Issue Site, EquatableArray<Issue> Issues,
-    bool Parallel = false, EquatableArray<Service> Registrations = default, bool GenerateTestProxy = false,
+    bool Parallel = false, EquatableArray<ServiceRegistration> Registrations = default, bool GenerateTestProxy = false,
     EquatableArray<ExternalMediator> ExternalMediators = default, bool TestPubSub = false,
     bool Testing = false, EquatableArray<MiddlewareUse> Uses = default, bool AspNet = false, bool PubSub = false,
     EquatableArray<UnionSelection> UnionSelections = default);

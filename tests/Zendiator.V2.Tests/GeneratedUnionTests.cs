@@ -11,7 +11,7 @@ namespace Streams;
 [InlineUnion<Left, Right>]
 public readonly partial struct ExplicitCommand;
 
-[InlineUnion<Recent, Archived>]
+[InlineUnion<Recent, Archived, string, int, long, DateTime, Guid, decimal>]
 public readonly partial struct MixedHistory;
 
 [ZendiatorModule]
@@ -76,5 +76,9 @@ public sealed class GeneratedUnionTests
         Assert.Same(saved, history.Value);
         Assert.False(history.TryGetValue(out Recent _));
         Assert.Throws<ArgumentNullException>(() => new MixedHistory((Archived)null!));
+        MixedHistory last = 1.25m;
+        Assert.True(last.TryGetValue(out decimal amount));
+        Assert.Equal(1.25m, amount);
+        Assert.False(last.TryGetValue(out int _));
     }
 }

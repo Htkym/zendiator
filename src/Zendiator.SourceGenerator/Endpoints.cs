@@ -9,18 +9,23 @@ namespace Zendiator.SourceGenerator;
 
 internal static partial class Discovery
 {
-    private static EquatableArray<Endpoint> Endpoints(ITypeSymbol type)
+    private static EquatableArray<Endpoint> Endpoints(ITypeSymbol type, INamedTypeSymbol? owner, IMethodSymbol? handler)
     {
         List<Endpoint>? endpoints = null;
-        foreach (var attribute in type.GetAttributes())
+        string? metadata = null;
+        var attributes = type.GetAttributes();
+        if (handler != null)
+            attributes = attributes.AddRange(handler.GetAttributes());
+        foreach (var attribute in attributes)
         {
-            var method = attribute.AttributeClass?.ToDisplayString() switch
+            var name = attribute.AttributeClass?.ToDisplayString();
+            var method = name switch
             {
                 "Zendiator.MapPostAttribute" or "Microsoft.AspNetCore.Mvc.HttpPostAttribute" => "Post",
-                "Zendiator.MapGetAttribute" => "Get",
-                "Zendiator.MapPutAttribute" => "Put",
-                "Zendiator.MapDeleteAttribute" => "Delete",
-                "Zendiator.MapPatchAttribute" => "Patch",
+                "Zendiator.MapGetAttribute" or "Microsoft.AspNetCore.Mvc.HttpGetAttribute" => "Get",
+                "Zendiator.MapPutAttribute" or "Microsoft.AspNetCore.Mvc.HttpPutAttribute" => "Put",
+                "Zendiator.MapDeleteAttribute" or "Microsoft.AspNetCore.Mvc.HttpDeleteAttribute" => "Delete",
+                "Zendiator.MapPatchAttribute" or "Microsoft.AspNetCore.Mvc.HttpPatchAttribute" => "Patch",
                 "Zendiator.MapSseAttribute" => "Sse",
                 _ => null
             };
@@ -32,9 +37,44 @@ internal static partial class Discovery
                 (arguments, error) = BindConstructor((INamedTypeSymbol)type);
             if (eventType?.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
                 error = "Invalid SSE event type.";
-            (endpoints ??= new()).Add(new(method, pattern, eventType, arguments, error));
+            metadata ??= string.Join(", ", EndpointMetadata(type, owner, handler).Select(AttributeExpression));
+            (endpoints ??= new()).Add(new(method, pattern, eventType, arguments, error, metadata,
+                name!.StartsWith("Microsoft.AspNetCore.Mvc.", StringComparison.Ordinal)));
         }
         return endpoints == null ? default : new(endpoints);
+    }
+
+    private static IEnumerable<AttributeData> EndpointMetadata(ITypeSymbol request, INamedTypeSymbol? owner, IMethodSymbol? handler)
+    {
+        var attributes = Metadata(request);
+        if (owner != null && !SymbolEqualityComparer.Default.Equals(owner, request))
+            attributes = attributes.Concat(Metadata(owner));
+        if (handler != null)
+            attributes = attributes.Concat(Metadata(handler));
+        return attributes;
+
+        static IEnumerable<AttributeData> Metadata(ISymbol symbol, bool inherited = false)
+        {
+            ISymbol? parent = symbol is IMethodSymbol method ? method.OverriddenMethod : (symbol as ITypeSymbol)?.BaseType;
+            if (parent != null)
+                foreach (var attribute in Metadata(parent, true))
+                    yield return attribute;
+            foreach (var attribute in symbol.GetAttributes())
+            {
+                if (attribute.AttributeClass is not { } type)
+                    continue;
+                if (inherited && type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.AttributeUsageAttribute"
+                    && a.NamedArguments.Any(p => p.Key == "Inherited" && p.Value.Value is false)))
+                    continue;
+                if (type.AllInterfaces.Any(i => i.ToDisplayString() is
+                    "Microsoft.AspNetCore.Authorization.IAuthorizeData" or "Microsoft.AspNetCore.Authorization.IAllowAnonymous" or
+                    "Microsoft.AspNetCore.Authorization.IAuthorizationRequirementData" or "Microsoft.AspNetCore.Http.Metadata.ITagsMetadata" or
+                    "Microsoft.AspNetCore.Http.Metadata.IEndpointDescriptionMetadata" or "Microsoft.AspNetCore.Http.Metadata.IEndpointSummaryMetadata" or
+                    "Microsoft.AspNetCore.Routing.IExcludeFromDescriptionMetadata" or "Microsoft.AspNetCore.Routing.IEndpointGroupNameMetadata" or
+                    "Microsoft.AspNetCore.Routing.IEndpointNameMetadata"))
+                    yield return attribute;
+            }
+        }
     }
 
     private static (string? Arguments, string? Error) BindConstructor(INamedTypeSymbol type)
@@ -111,19 +151,26 @@ internal sealed partial class Fusion
         var routes = new List<(Adapter Route, Endpoint Endpoint)>();
         foreach (var group in adapters.Where(a => a.Request.Endpoints.Count > 0).GroupBy(a => (a.Namespace, a.Request.Type)))
         {
-            foreach (var endpoint in group.First().Request.Endpoints)
+            var command = group.OrderByDescending(a => a.Method.EndsWith("Async", StringComparison.Ordinal))
+                .FirstOrDefault(a => a.Method != "StreamAsync") ?? group.First();
+            var stream = group.FirstOrDefault(a => a.Method == "StreamAsync") ?? group.First();
+            foreach (var route in group)
             {
-                var route = group.Where(a => (a.Method == "StreamAsync") == (endpoint.Method == "Sse"))
-                    .OrderByDescending(a => a.Method.EndsWith("Async", StringComparison.Ordinal)).FirstOrDefault();
-                if (endpoint.Error != null || route == null)
+                foreach (var endpoint in route.Request.Endpoints)
                 {
-                    issues?.Add(group.First().Site with
+                    var sse = endpoint.Method == "Sse";
+                    if (!endpoint.OnHandler && !ReferenceEquals(route, sse ? stream : command))
+                        continue;
+                    if (endpoint.Error != null || (route.Method == "StreamAsync") != sse)
                     {
-                        Message = endpoint.Error ?? $"No compatible handler for Map{endpoint.Method} on {group.Key.Type}."
-                    });
-                    continue;
+                        issues?.Add(route.Site with
+                        {
+                            Message = endpoint.Error ?? $"No compatible handler for Map{endpoint.Method} on {group.Key.Type}."
+                        });
+                        continue;
+                    }
+                    routes.Add((route, endpoint));
                 }
-                routes.Add((route, endpoint));
             }
         }
         return routes;
@@ -157,6 +204,8 @@ internal sealed partial class Fusion
         code.AppendLine("private static T Parse<T>(string value) where T : IParsable<T> => T.Parse(value, global::System.Globalization.CultureInfo.InvariantCulture);");
         code.AppendLine("public static IEndpointRouteBuilder MapZendiatorEndpoints(this IEndpointRouteBuilder app) => Map(app, null);");
         code.AppendLine("public static IEndpointRouteBuilder MapZendiatorEndpoints<TComposition>(this IEndpointRouteBuilder app) => Map(app, typeof(TComposition));");
+        code.AppendLine("public static RouteGroupBuilder MapZendiatorEndpoints(this RouteGroupBuilder app) { Map(app, null); return app; }");
+        code.AppendLine("public static RouteGroupBuilder MapZendiatorEndpoints<TComposition>(this RouteGroupBuilder app) { Map(app, typeof(TComposition)); return app; }");
         code.AppendLine("private static IEndpointRouteBuilder Map(IEndpointRouteBuilder app, Type? composition) {");
         if (ambiguous && routes.All(r => r.Route.Marker != null))
             code.AppendLine("if (composition == null) throw new InvalidOperationException(\"Specify the composition with MapZendiatorEndpoints<TComposition>().\");");
@@ -193,6 +242,8 @@ internal sealed partial class Fusion
         var request = endpoint.Body ? $"await ZendiatorHttp.ReadAsync(context, {resolve(type)})" : $"new {type}({endpoint.Arguments})";
         var path = SymbolDisplay.FormatLiteral(endpoint.Pattern, true);
         var metadata = new StringBuilder();
+        if (endpoint.Metadata.Length > 0)
+            metadata.Append($".WithMetadata({endpoint.Metadata})");
         if (endpoint.Body)
             metadata.Append($".Accepts<{type}>(\"application/json\")");
         var body = new StringBuilder();

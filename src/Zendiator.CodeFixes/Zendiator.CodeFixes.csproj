@@ -19,6 +19,7 @@
     <Compile Remove="MediatRMigrationAnalyzer.cs;Analyzers/**/*.cs" />
     <Compile Include="../Zendiator.SourceGenerator/CallSites/LegacyMiddleware.cs" Link="LegacyMiddleware.cs" />
     <Compile Include="../Zendiator.SourceGenerator/CallSites/RouteCall.cs" Link="RouteCall.cs" />
+    <Compile Include="../Zendiator.SourceGenerator/CallSites/Registration.cs" Link="Registration.cs" />
     <None Include="$(TargetPath)" Pack="true" PackagePath="analyzers/dotnet/cs" />
     <None Include="Analyzers/bin/$(Configuration)/netstandard2.0/Zendiator.CodeFixes.Analyzers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" />
     <None Update="README.md" Pack="true" PackagePath="/" />

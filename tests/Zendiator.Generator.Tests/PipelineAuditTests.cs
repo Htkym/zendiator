@@ -44,6 +44,39 @@ public sealed partial class GeneratorTests
     }
 
     [Theory]
+    [InlineData("TryAddSingleton", "TryAddScoped", true)]
+    [InlineData("TryAddSingleton", "AddScoped", false)]
+    [InlineData("TryAddScoped", "TryAddSingleton", false)]
+    [InlineData("AddTransient", "TryAddSingleton", false)]
+    [InlineData("TryAddTransient", "AddSingleton", true)]
+    public void TryAdd_respects_prior_registrations_and_reports_the_effective_singleton(string first, string second, bool captive)
+    {
+        var input = SyncCompilation("using Microsoft.Extensions.DependencyInjection.Extensions;\n" + Imports +
+            TypedRoute.Replace("class Receiver", "class Receiver(Db db)") + $$"""
+            public sealed class Db;
+            public static class Host
+            {
+                public static void Add(IServiceCollection services)
+                {
+                    services.TryAddScoped(typeof(Db));
+                    services.{{first}}<Receiver>();
+                    services.{{second}}<Receiver>();
+                    services.AddZendiator(c => c.AddHandler<Receiver>());
+                }
+            }
+            """, "TryAddLifetime");
+        var result = SyncDriver().RunGenerators(input, TestContext.Current.CancellationToken).GetRunResult();
+        if (!captive)
+            Assert.Empty(result.Diagnostics);
+        else
+        {
+            var diagnostic = Assert.Single(result.Diagnostics);
+            Assert.Equal("ZEN2016", diagnostic.Id);
+            Assert.Contains("Singleton<Receiver>", diagnostic.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(diagnostic.Location.SourceSpan));
+        }
+    }
+
+    [Theory]
     [InlineData("Scoped", "Singleton", true)]
     [InlineData("Singleton", "Scoped", false)]
     public void Audits_the_receiver_lifetime_selected_by_DI(string attribute, string registered, bool captive)
@@ -116,6 +149,7 @@ public sealed partial class GeneratorTests
             Assert.Equal(id, issue.Id);
             Assert.Equal(singleton ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning, issue.Severity);
             Assert.Contains("Connection", issue.GetMessage());
+            Assert.Equal(singleton ? "First" : "Second", issue.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(issue.Location.SourceSpan));
         }
     }
 

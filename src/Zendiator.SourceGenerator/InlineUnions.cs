@@ -11,7 +11,6 @@ namespace Zendiator.SourceGenerator;
 
 internal static class InlineUnions
 {
-    private const string AttributeName = "Zendiator.InlineUnionAttribute`2";
     private const string Contracts = "System.Runtime.CompilerServices.";
 
     internal static Declaration Read(GeneratorSyntaxContext context, CancellationToken token)
@@ -21,13 +20,13 @@ internal static class InlineUnions
             return model.GetSymbolInfo(call, token).Symbol?.ContainingType?.ToDisplayString() == "Zendiator.ZendiatorConfiguration"
                 ? new(null, Contracts: Support(model.Compilation)) : default;
         if (model.GetDeclaredSymbol(context.Node, token) is not INamedTypeSymbol union ||
-            Marker(union, model.Compilation)?.ApplicationSyntaxReference is not { } reference ||
+            union.GetAttributes().FirstOrDefault(a => IsMarker(a, model.Compilation))?.ApplicationSyntaxReference is not { } reference ||
             reference.SyntaxTree != context.Node.SyntaxTree || !context.Node.Span.Contains(reference.Span))
             return default;
         var cases = Cases(union, model.Compilation);
         if (cases == null)
             return new(null, Issue.At("ZEN2000",
-                $"Declare {union.Name} as a public readonly partial struct with two distinct, disjoint, non-nullable public class or struct cases and no storage or union members.",
+                $"Declare {union.Name} as a public readonly partial struct with two to eight distinct, disjoint, non-nullable public class or struct cases and no storage or union members.",
                 reference.GetSyntax(token).GetLocation()));
         var ns = union.ContainingNamespace;
         return new(Emit(ns.IsGlobalNamespace ? "" : ns.ToDisplayString(), union.Name,
@@ -45,9 +44,10 @@ internal static class InlineUnions
             $"#nullable enable\nnamespace System.Runtime.CompilerServices {{ {marker} {contract} }}";
     }
 
-    private static AttributeData? Marker(INamedTypeSymbol type, Compilation compilation) =>
-        type.GetAttributes().FirstOrDefault(a => a.AttributeClass is { Name: "InlineUnionAttribute", Arity: 2 } marker &&
-            SymbolEqualityComparer.Default.Equals(marker.OriginalDefinition, compilation.GetTypeByMetadataName(AttributeName)));
+    private static bool IsMarker(AttributeData attribute, Compilation compilation) =>
+        attribute.AttributeClass is { Name: "InlineUnionAttribute", Arity: >= 2 and <= 8 } marker &&
+        SymbolEqualityComparer.Default.Equals(marker.OriginalDefinition,
+            compilation.GetTypeByMetadataName("Zendiator." + marker.MetadataName));
 
     internal static bool Reserved(string name) =>
         name is "Value" or "HasValue" or "TryGetValue" or "_tag" ||
@@ -84,9 +84,8 @@ internal static class InlineUnions
             } ||
             union.DeclaringSyntaxReferences.IsEmpty || compilation is not CSharpCompilation csharp)
             return null;
-        var attribute = compilation.GetTypeByMetadataName(AttributeName);
-        var markers = union.GetAttributes().Where(a => SymbolEqualityComparer.Default.Equals(a.AttributeClass?.OriginalDefinition, attribute)).ToArray();
-        if (attribute == null || Reserved(union.Name) || markers.Length != 1 || markers[0].AttributeClass is not { TypeArguments.Length: 2 } marker ||
+        var markers = union.GetAttributes().Where(a => IsMarker(a, compilation)).ToArray();
+        if (Reserved(union.Name) || markers.Length != 1 || markers[0].AttributeClass is not { } marker ||
             union.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is not StructDeclarationSyntax s ||
                 !s.Modifiers.Any(SyntaxKind.PartialKeyword) || s.ParameterList != null) ||
             union.GetMembers().Any(m => m is IFieldSymbol { IsStatic: false } ||
@@ -94,10 +93,16 @@ internal static class InlineUnions
             union.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() is Contracts + "UnionAttribute" or "System.Runtime.InteropServices.StructLayoutAttribute"))
             return null;
         var cases = marker.TypeArguments;
-        if (cases.Any(t => !ValidCase(t) || !UnionDiscovery.Visible(t, compilation) ||
-            SymbolEqualityComparer.Default.Equals(t, union)) ||
-            UnionDiscovery.OverlappingCases(csharp, cases[0], cases[1]))
-            return null;
+        for (var i = 0; i < cases.Length; i++)
+        {
+            var current = cases[i];
+            if (!ValidCase(current) || !UnionDiscovery.Visible(current, compilation) ||
+                SymbolEqualityComparer.Default.Equals(current, union))
+                return null;
+            for (var j = 0; j < i; j++)
+                if (UnionDiscovery.OverlappingCases(csharp, cases[j], current))
+                    return null;
+        }
         return cases;
     }
 

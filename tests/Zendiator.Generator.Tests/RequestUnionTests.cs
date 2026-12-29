@@ -145,7 +145,30 @@ public sealed partial class GeneratorTests
             d => d.Id == "ZEN2000" && d.Severity == DiagnosticSeverity.Error);
     }
 
+    [Fact]
+    public void Inline_unions_dispatch_every_registered_arity()
+    {
+        var names = Enumerable.Range(1, 8).Select(i => $"Order{i}").ToArray();
+        var requests = string.Concat(names.Select(n => TypedRoute.Replace("Message", n).Replace("Receiver", n + "Handler")));
+        var unions = string.Concat(Enumerable.Range(3, 6).Select(n =>
+            $"[InlineUnion<{string.Join(", ", names.Take(n))}>] public readonly partial struct Choice{n};"));
+        var register = string.Concat(Enumerable.Range(3, 6).Select(n => $"c.RequestUnion<Choice{n}>();"));
+        var input = SyncCompilation(Imports + requests + unions + Configure(register) + """
+            public static class Check
+            {
+                public static ValueTask<int> Last(Generated.Module.IZendiator mediator)
+                {
+                    Choice8 order = new Order8(42);
+                    return mediator.SendAsync(order);
+                }
+            }
+            """, "Inline");
+        Compile(input);
+    }
+
     [Theory]
+    [InlineData("Add, Remove, Remove", "public readonly partial struct Choice;")]
+    [InlineData("Add, Remove, DateTime", "[InlineUnion<Add, Remove>] public readonly partial struct Choice;")]
     [InlineData("Add, Add", "public readonly partial struct Choice;")]
     [InlineData("IOrder, Remove", "public readonly partial struct Choice;")]
     [InlineData("Add, Remove", "public partial struct Choice;")]

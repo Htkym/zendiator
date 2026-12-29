@@ -10,7 +10,7 @@ namespace Zendiator.SourceGenerator;
 
 internal static partial class Discovery
 {
-    private static IEnumerable<Service> Registrations(InvocationExpressionSyntax call, IMethodSymbol method, SemanticModel model, CancellationToken token)
+    private static IEnumerable<ServiceRegistration> Registrations(InvocationExpressionSyntax call, IMethodSymbol method, SemanticModel model, CancellationToken token)
     {
         var receiver = method.ReducedFrom != null ? ((MemberAccessExpressionSyntax)call.Expression).Expression :
             call.ArgumentList.Arguments.First().Expression;
@@ -26,26 +26,41 @@ internal static partial class Discovery
         var container = (SyntaxNode?)call.FirstAncestorOrSelf<BlockSyntax>() ?? call.SyntaxTree.GetRoot(token);
         foreach (var registration in container.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
-            if (registration.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "AddScoped" or "AddTransient" or "AddSingleton" } access ||
-                !SymbolEqualityComparer.Default.Equals(target, Target(access.Expression)) ||
-                model.GetSymbolInfo(registration, token).Symbol is not IMethodSymbol { Arity: 1 or 2 } add ||
-                add.ContainingType.ToDisplayString() != "Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions" ||
-                add.TypeArguments[0] is not INamedTypeSymbol contract || add.TypeArguments.Last() is not INamedTypeSymbol implementation)
+            if (registration.Expression is not MemberAccessExpressionSyntax
+                {
+                    Name.Identifier.ValueText: "AddScoped" or "AddTransient" or "AddSingleton" or
+                        "TryAddScoped" or "TryAddTransient" or "TryAddSingleton"
+                } access || model.GetSymbolInfo(registration, token).Symbol is not IMethodSymbol add ||
+                add.ContainingType.ToDisplayString() is not ("Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions" or
+                    "Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions"))
                 continue;
-            var service = Activation(implementation);
-            yield return service with
+            var arguments = registration.ArgumentList.Arguments;
+            var offset = add.ReducedFrom == null ? 1 : 0;
+            if (arguments.Count < offset || !SymbolEqualityComparer.Default.Equals(target,
+                    Target(offset == 0 ? access.Expression : arguments[0].Expression)))
+                continue;
+            INamedTypeSymbol? TypeAt(int index) => arguments.Count > index && arguments[index].Expression is TypeOfExpressionSyntax type
+                ? model.GetTypeInfo(type.Type, token).Type as INamedTypeSymbol : null;
+            var contract = add.Arity == 0 ? TypeAt(offset) : add.TypeArguments[0] as INamedTypeSymbol;
+            if (contract == null)
+                continue;
+            var implementation = add.Arity == 0 ? TypeAt(offset + 1) : add.TypeArguments.Last() as INamedTypeSymbol;
+            var service = Activation(implementation ?? contract);
+            var constructor = arguments.Skip(offset).All(a => a.Expression is TypeOfExpressionSyntax);
+            yield return new(service with
             {
+                Site = Issue.At("", "", access.Name.GetLocation()),
                 Type = Name(contract),
                 ExplicitLifetime = true,
                 Lifetime = add.Name switch
                 {
-                    "AddScoped" => 1,
-                    "AddSingleton" => 0,
+                    "AddScoped" or "TryAddScoped" => 1,
+                    "AddSingleton" or "TryAddSingleton" => 0,
                     _ => 2
                 },
                 ThreadSafe = service.ThreadSafe || Has(contract, "ThreadSafeScoped"),
-                Dependencies = registration.ArgumentList.Arguments.Count == 0 ? service.Dependencies : default
-            };
+                Dependencies = constructor ? service.Dependencies : default
+            }, add.Name.StartsWith("Try", StringComparison.Ordinal));
         }
     }
 }
@@ -56,9 +71,19 @@ internal sealed partial class Fusion
     {
         bool Parallel(Route route) => route.Family == Family.PublishAsync && route.Handlers.Length > 1 &&
             (route.Request.Strategy == 2 || route.Request.Strategy == null && item.Parallel);
-        if (!_services.Any(s => s.Lifetime == 0) && !item.Registrations.Any(s => s.Lifetime == 0) && !_routes.Any(Parallel))
+        if (!_services.Any(s => s.Lifetime == 0) && !item.Registrations.Any(r => r.Service.Lifetime == 0) && !_routes.Any(Parallel))
             return;
-        var graph = _services.Concat(item.Registrations).GroupBy(s => s.Type).ToDictionary(g => g.Key, g => g.Last());
+        var graph = new Dictionary<string, Service>();
+        foreach (var (service, tryAdd) in item.Registrations.OrderBy(r => r.Service.Site!.Span.Start))
+        {
+            if (tryAdd && (graph.ContainsKey(service.Type) ||
+                service.Site!.Span.Start > item.Site.Span.Start && _services.Any(s => s.Type == service.Type)))
+                continue;
+            graph[service.Type] = service;
+        }
+        foreach (var service in _services)
+            if (!graph.ContainsKey(service.Type))
+                graph.Add(service.Type, service);
         IEnumerable<Service> Scoped(IEnumerable<string> roots)
         {
             var seen = new HashSet<string>();
@@ -76,7 +101,7 @@ internal sealed partial class Fusion
         }
         foreach (var service in _services.Select(s => graph[s.Type]).Where(s => s.Lifetime == 0 && s.ExplicitLifetime))
             foreach (var captured in Scoped(service.Dependencies))
-                _issues.Add(item.Site with
+                _issues.Add((service.Site ?? item.Site) with
                 {
                     Id = "ZEN2016",
                     Message = $"Singleton {service.Type} captures scoped {captured.Type}. Use a scoped receiver."
@@ -96,7 +121,7 @@ internal sealed partial class Fusion
                         type.StartsWith("global::Microsoft.Extensions.Logging.ILogger", StringComparison.Ordinal) ||
                         shared.Add(type) || !reported.Add(type))
                         continue;
-                    _issues.Add(item.Site with
+                    _issues.Add((handler.Service.Site ?? service.Site ?? item.Site) with
                     {
                         Id = "ZEN2015",
                         Message = $"Parallel subscribers for {route.Request.Type} share scoped {type}. Use sequential publication or mark a thread-safe dependency [ThreadSafeScoped]."
