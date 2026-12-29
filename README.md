@@ -1,12 +1,12 @@
-# Zendiator 2.1 for .NET 10 and .NET 11
+# Zendiator 2.2 for .NET 10 and .NET 11
 
-[日本語](README.ja.md) · [NuGet](https://www.nuget.org/packages/Zendiator) · [Upgrade from 2.0 or 1.x](docs/upgrading.md) · [Migrate from MediatR](docs/migrating-from-mediatr.md) · [Release notes](docs/release/2.1.0-release-notes.md)
+[日本語](README.ja.md) · [Documentation index](llms.txt) · [NuGet](https://www.nuget.org/packages/Zendiator) · [Upgrade](docs/upgrading.md) · [Migrate from MediatR](docs/migrating-from-mediatr.md) · [Release notes](docs/release/2.2.0-release-notes.md)
 
-Zendiator is a source-generated C# mediator for in-process CQRS commands, queries, notifications and asynchronous streams. It is an MIT-licensed MediatR alternative for applications that need typed dispatch and Native AOT support.
+Zendiator generates typed C# calls for CQRS requests, notifications and streams. Hover over `SendAsync` to see the middleware in order, follow the link to the handler, and inspect any messages it sends next. The generated code runs on .NET 10 and 11, including Native AOT.
 
-A Roslyn source generator reads `AddZendiator` at build time. It generates `IZendiator` overloads for the selected handlers and closes generic middleware for each route. You can inspect the [execution plan](docs/diagnostics/configuration.md#execution-plan) before running the application.
-
-With [**Zendiator.PubSub**](#track-job-progress-with-pubsub), subscribe to a job by key, replay its latest update and stream progress to the browser. In our [benchmarks](benchmarks/README.md), publishing to 16 subscribers that completed synchronously allocated **0 B** on both .NET 10 and .NET 11.
+- **Catch errors at build time.** A missing short-circuit response case triggers `ZEN2010`. The DI audit warns when parallel subscribers share a scoped dependency such as a `DbContext` (`ZEN2015`) and rejects known singleton captures (`ZEN2016`).
+- **Trace an entire request.** The [execution plan](docs/diagnostics/configuration.md#execution-plan) shows HTTP routes, status codes and [cascaded deliveries](docs/pipelines.md#deliver-follow-up-messages). Enqueue outbox work inside the transaction and notify subscribers after the outer middleware succeeds.
+- **Stream without a wrapper per stage.** The [pooled cursor](docs/streaming.md) fuses eligible transforms. [Pub/Sub](#track-job-progress-with-pubsub) supports keyed subscriptions, scoped cleanup and [SSE](docs/aspnetcore.md). See [measured allocations](#net-mediator-benchmarks) for the exact paths that allocate 0 B.
 
 ## Install
 
@@ -17,7 +17,7 @@ To try the checkout directly, [run the host or order API](samples/README.md#buil
 ```sh
 dotnet new console -n FirstRequest -f net10.0
 cd FirstRequest
-dotnet add package Zendiator --version 2.1.0
+dotnet add package Zendiator --version 2.2.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
@@ -46,6 +46,8 @@ public readonly record struct Add(int Left, int Right) : IRequest<int>
 
 `AddZendiator()` discovers handlers in the calling assembly. For a class handler, use `[Handler]` on an `IRequestHandler<TRequest, TResponse>` implementation. The [first application](docs/getting-started.md) adds a middleware stage that trims input before dispatch.
 
+Hover over `SendAsync` in the example to find `Add.HandleAsync`. For explicit interface implementations, the documentation links to both the implementing class and the interface method. Set `<ZendiatorEmitExecutionPlan>true</ZendiatorEmitExecutionPlan>` in your project to write `obj/ZendiatorPlan.md`.
+
 ## Track job progress with Pub/Sub
 
 A dashboard opens after an export has started. Subscribe to the job key to get the current percentage immediately, then receive live updates.
@@ -53,7 +55,7 @@ A dashboard opens after an export has started. Subscribe to the job key to get t
 In the console project above, add the optional package and replace `Program.cs`. Pub/Sub works independently of `AddZendiator`.
 
 ```sh
-dotnet add package Zendiator.PubSub --version 2.1.0
+dotnet add package Zendiator.PubSub --version 2.2.0
 ```
 
 ```csharp
@@ -81,7 +83,7 @@ Use [`StreamAsync` and SSE](docs/pubsub.md#connect-a-topic-to-sse) to send progr
 
 ## Which API should I use?
 
-| Goal | Zendiator 2.1 API |
+| Goal | Zendiator 2.2 API |
 | --- | --- |
 | Send a query or command to one handler | [`SendAsync` or synchronous `Send`](docs/dispatch.md) |
 | Collect results from several handlers in order | [`SendAllAsync` or `SendAll`](docs/dispatch.md#multiple-handlers) |
@@ -96,6 +98,12 @@ Use [`StreamAsync` and SSE](docs/pubsub.md#connect-a-topic-to-sse) to send progr
 
 For separate modules, use `AddZendiator<TModule>()`. Both registration forms support [assembly scans, explicit handlers and DI lifetimes](docs/dispatch.md). [Run the samples](samples/README.md) to try each API.
 
+## Boundaries and non-goals
+
+Call a handler directly when one method is all you need. Use Zendiator when middleware order, fan-out, streams, outbox delivery or typed HTTP responses must stay consistent across callers.
+
+The generator reads registrations at build time. It cannot discover handlers loaded later or prove that an arbitrary DI factory is thread-safe. Pub/Sub runs in process. Your application owns the transaction, persistent outbox and delivery retries.
+
 ## NuGet packages
 
 | Package | Where to install it |
@@ -107,6 +115,10 @@ For separate modules, use `AddZendiator<TModule>()`. Both registration forms sup
 | [Zendiator.Testing](src/Zendiator.Testing/README.md) | Tests that run handlers with middleware and replace selected nested requests. |
 | [Zendiator.CodeFixes](src/Zendiator.CodeFixes/README.md) | Projects that need Roslyn code actions for missing handlers or migration from MediatR or 1.x. |
 
+### Optional integrations
+
+Use [ZenValidation.Zendiator](https://www.nuget.org/packages/ZenValidation.Zendiator) for request validation, [ZenValidation.Zendiator.PubSub](https://www.nuget.org/packages/ZenValidation.Zendiator.PubSub) for topic validation, or [ZenMapper.Zendiator](https://www.nuget.org/packages/ZenMapper.Zendiator) to map responses and streams. Install only the adapters you use.
+
 ## ASP.NET Core Minimal APIs and Native AOT
 
 The [order API](samples/Zendiator.Sample.Api/Program.cs) maps `[MapPost("/api/orders")]` with `app.MapZendiatorEndpoints()`. A validation stage rejects a nonpositive quantity before the handler allocates an order number. The response union selects 201, 400 or 403. A missing validation case produces `ZEN2010` at build time.
@@ -115,23 +127,66 @@ The [integration guide](docs/aspnetcore.md) shows how to replay an outbox messag
 
 ## .NET mediator benchmarks
 
-### Pub/Sub
+### Calls and allocations in 2.2.0
 
-| In-process Pub/Sub operation | .NET 10.0.16 | .NET 11.0.0 |
-| --- | ---: | ---: |
-| Publish to 16 async subscribers that complete synchronously | 23.53 ns / 0 B | 22.05 ns / 0 B |
-| Publish to four subscribers by string key | 9.91 ns / 0 B | 9.58 ns / 0 B |
-| Subscribe, publish and dispose one subscription | 38.47 ns / 0 B | 38.72 ns / 0 B |
+The direct call and `SendAsync` return the same response union. Both allocate 24 B to box its success value. Each stream reads 1,024 synchronously available items, adds one at five stages and checks the sum. Pub/Sub measurements exclude HTTP and SSE.
 
-The table shows the median time and managed allocation per operation after warmup. See the [.NET 10](docs/benchmarks/2.1.0/report-net10.md) and [.NET 11](docs/benchmarks/2.1.0/report.md) reports for the eight runs and conditions. These measurements exclude console output, HTTP and SSE.
+These Windows x64 Release measurements used logical CPUs 0–3 on an Intel Core Ultra 7 258V with other work on the host. Six pairs alternated launch order between 2.1.0 and the 2.2.0 candidate. The tables show median time, interquartile range and managed bytes per operation after warmup.
 
-### Mediator dispatch
+#### .NET 10.0.16
 
-[All workloads and reproduction steps](benchmarks/README.md)
+| Operation | Median | Interquartile range | Allocated |
+| --- | ---: | ---: | ---: |
+| Response union, direct handler call | 2.75 ns | 2.63–2.97 ns | 24 B |
+| Same response via SendAsync | 30.43 ns | 28.52–31.01 ns | 24 B |
+| Create and send a generated request union | 1.22 ns | 1.16–1.26 ns | 0 B |
+| Create and send an InlineUnion | 1.23 ns | 1.13–1.27 ns | 0 B |
+| Five handwritten async iterators, 1,024 items | 101,848.38 ns | 99,454.36–104,174.43 ns | 936 B |
+| StreamAsync with five fused maps, 1,024 items | 5,770.12 ns | 5,570.37–6,247.04 ns | 0 B |
+| Publish to 16 subscribers, synchronous completion | 23.52 ns | 22.88–23.63 ns | 0 B |
+| Publish to four subscribers by string key | 10.42 ns | 10.02–12.10 ns | 0 B |
+| Subscribe, publish and dispose | 38.60 ns | 37.56–40.01 ns | 0 B |
 
-On this machine, Zendiator 2.1.0 had the lowest mean time and the smallest managed allocation in all 14 workloads on [.NET 10.0.16](benchmarks/README.md#net-10016) and .NET 11.0.1. It tied on allocation in 7 workloads on .NET 10 and 7 on .NET 11. The first two rows measure `SendAsync` with synchronous completion. See union construction and dispatch on [.NET 10](docs/benchmarks/2.1.0/report-net10.md) and [.NET 11](docs/benchmarks/2.1.0/report.md).
+#### .NET 11.0.1
 
-Each cell shows mean time and allocated bytes per operation. BenchmarkDotNet 0.15.8, .NET 11.0.1, Release, Windows 11 x64, Intel Core Ultra 7 258V, four performance cores. Six fresh processes per case alternated library order. A dash marks an unavailable workload. A dagger (†) marks each library tied for the smallest allocation before rounding.
+| Operation | Median | Interquartile range | Allocated |
+| --- | ---: | ---: | ---: |
+| Response union, direct handler call | 2.55 ns | 2.45–2.82 ns | 24 B |
+| Same response via SendAsync | 29.94 ns | 29.55–31.20 ns | 24 B |
+| Create and send a generated request union | 1.24 ns | 1.16–1.33 ns | 0 B |
+| Create and send an InlineUnion | 1.23 ns | 1.15–1.27 ns | 0 B |
+| Five handwritten async iterators, 1,024 items | 93,715.60 ns | 93,438.39–95,365.23 ns | 936 B |
+| StreamAsync with five fused maps, 1,024 items | 5,138.09 ns | 5,102.37–5,234.70 ns | 0 B |
+| Publish to 16 subscribers, synchronous completion | 22.91 ns | 22.71–23.10 ns | 0 B |
+| Publish to four subscribers by string key | 9.70 ns | 9.60–9.88 ns | 0 B |
+| Subscribe, publish and dispose | 38.48 ns | 37.97–38.97 ns | 0 B |
+
+[Stream and Pub/Sub workloads](benchmarks/Zendiator.V21Benchmarks/) · [Response union handler](benchmarks/UnionComparison/Messages.cs)
+
+### Six-library comparison for 2.1.0
+
+These BenchmarkDotNet tables retain the published 2.1.0 results. Each cell shows mean time and managed bytes per operation. A dagger (†) marks ties for the lowest allocation before rounding. A dash (—) marks an unavailable workload.
+
+#### .NET 10.0.16 · Zendiator 2.1.0
+
+| Workload | Zendiator 2.1.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SendAsync, no middleware | 1.79 ns / 0 B† | 10.53 ns / 0 B† | 53.38 ns / 200 B | 49.93 ns / 64 B | 33.61 ns / 0 B† | 36.23 ns / 0 B† |
+| SendAsync, 5 stages | 5.13 ns / 0 B† | 21.24 ns / 0 B† | 164.30 ns / 1,016 B | 103.42 ns / 544 B | 48.75 ns / 0 B† | 216.81 ns / 0 B† |
+| Resolve again and send, 0 stages | 30.32 ns / 0 B† | 47.65 ns / 0 B† | 75.92 ns / 200 B | 96.91 ns / 64 B | 66.17 ns / 0 B† | 75.28 ns / 0 B† |
+| Resolve again and send, 5 stages | 41.83 ns / 0 B† | 57.86 ns / 0 B† | 207.12 ns / 1,016 B | 142.27 ns / 544 B | 73.33 ns / 0 B† | 218.12 ns / 0 B† |
+| New scope, one send, dispose, 5 stages | 86.30 ns / 344 B | 147.51 ns / 568 B | 250.08 ns / 1,400 B | 204.40 ns / 920 B | 627.56 ns / 1,712 B | 384.78 ns / 856 B |
+| PublishAsync, 16 subscribers, sync completion | 180.19 ns / 0 B† | — | 1,146.39 ns / 4,784 B | 240.21 ns / 0 B† | 201.25 ns / 0 B† | 3,073.01 ns / 0 B† |
+| Stream 1,024 items, sync, 5 stages | 29,383.46 ns / 0 B | 118,850.69 ns / 1,104 B | 208,922.17 ns / 3,592 B | 105,822.76 ns / 1,688 B | 107,883.94 ns / 1,104 B | 126,825.39 ns / 1,808 B |
+| Stream 1,024 items, async, 5 stages | 147,520.90 ns / 0 B | 481,810.08 ns / 1,584 B | 834,398.20 ns / 4,552 B | 523,167.07 ns / 2,168 B | 599,379.34 ns / 1,584 B | 537,400.43 ns / 2,378.67 B |
+| Stop at 1 of 16 items, sync, 5 stages | 115.66 ns / 0 B | 328.61 ns / 1,104 B | 907.08 ns / 3,592 B | 465.95 ns / 1,688 B | 364.49 ns / 1,104 B | 703.27 ns / 1,808 B |
+| Stop at 1 of 16 items, async, 5 stages | 1,383.01 ns / <0.01 B | 2,897.60 ns / 1,583.00 B | 4,770.92 ns / 4,542.27 B | 3,577.60 ns / 2,164.55 B | 2,595.84 ns / 1,582.34 B | 3,836.58 ns / 2,364.15 B |
+| Short-circuit at stage 1 of 3, warm | 2.44 ns / 0 B† | 6.21 ns / 0 B† | 114.41 ns / 584 B | 95.96 ns / 352 B | 35.20 ns / 0 B† | 135.62 ns / 312 B |
+| Async hooks, first success in scope | 822.86 ns / 792 B | 928.62 ns / 864 B | 1,978.65 ns / 1,648 B | 1,634.15 ns / 1,168 B | 1,148.23 ns / 920 B | 1,680.13 ns / 1,152 B |
+| Async hooks, warm success | 27.40 ns / 0 B† | 63.91 ns / 0 B† | 219.76 ns / 800 B | 154.98 ns / 352 B | 91.20 ns / 0 B† | 259.31 ns / 384 B |
+| Async hooks, outer failure on first call | 6,221.84 ns / 1,656 B | 11,726.39 ns / 4,168.20 B | 12,651.39 ns / 3,744.29 B | 8,186.59 ns / 3,576.21 B | 8,338.17 ns / 3,328 B | 13,482.79 ns / 5,232.28 B |
+
+#### .NET 11.0.1 · Zendiator 2.1.0
 
 | Workload | Zendiator 2.1.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

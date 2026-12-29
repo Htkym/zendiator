@@ -1,12 +1,12 @@
-# .NET 10 と .NET 11 向けの C# メディエーター Zendiator 2.1
+# .NET 10 と .NET 11 向けの C# メディエーター Zendiator 2.2
 
-[English](README.md) · [NuGet](https://www.nuget.org/packages/Zendiator) · [2.0・1.x からの更新](docs/upgrading.ja.md) · [MediatR からの移行](docs/migrating-from-mediatr.ja.md) · [リリースノート](docs/release/2.1.0-release-notes.ja.md)
+[English](README.md) · [Documentation index](llms.txt) · [NuGet](https://www.nuget.org/packages/Zendiator) · [更新手順](docs/upgrading.ja.md) · [MediatR からの移行](docs/migrating-from-mediatr.ja.md) · [リリースノート](docs/release/2.2.0-release-notes.ja.md)
 
-Zendiator は CQRS のコマンドやクエリ、通知、非同期ストリームを同じプロセス内で処理するメディエーターです。Native AOT に対応しており、MediatR の代替として MIT ライセンスで利用できます。
+Zendiator は、CQRS のリクエスト、通知、ストリームを処理する型付きの C# コードを生成します。`SendAsync` にカーソルを合わせると、ミドルウェアの実行順と後続の配信先が分かり、リンクからハンドラーへ移動できます。.NET 10 と 11、Native AOT に対応しています。
 
-Roslyn のソースジェネレーターがビルド時に `AddZendiator` の登録を読み取り、ハンドラーごとに `IZendiator` のメソッドを生成します。ジェネリックなミドルウェアの型引数もルートごとに決まります。アプリを起動する前に[実行計画](docs/diagnostics/configuration.ja.md#実行計画)で呼び出し順を確認できます。
-
-[**Zendiator.PubSub**](#pubsub-でジョブの進捗を受け取る) では、キーを指定してジョブを購読し、最新の進捗とその後の更新をブラウザーに届けられます。購読者 16 人が同期的に処理を完了する場合、1 回の配信での割り当ては [.NET 10 と 11 の実測](benchmarks/README.ja.md) でともに **0 B** でした。
+- **ビルド時に見落としを検出します。** 短絡応答のケース漏れは `ZEN2010`、並列購読者が `DbContext` などのスコープ付き依存を共有する場合は警告 `ZEN2015`、シングルトンがスコープ付き依存を保持する場合はエラー `ZEN2016` で知らせます。
+- **HTTP から後続配信まで追えます。** [実行計画](docs/diagnostics/configuration.ja.md)にはルート、応答コード、[Cascaded の配信先](docs/pipelines.ja.md)が並びます。トランザクション内で Outbox に書き込み、外側のミドルウェアが正常に戻った後で通知できます。
+- **ストリームの変換をまとめて実行します。** [プールしたカーソル](docs/streaming.ja.md)が対応する変換処理を融合します。[Pub/Sub](docs/pubsub.ja.md) はキー別の購読、スコープ終了時の自動解除、[SSE](docs/aspnetcore.ja.md) に対応します。割り当てが 0 B になる条件は後半の測定表にまとめました。
 
 ## インストール
 
@@ -17,7 +17,7 @@ NuGet がプロジェクトに合わせて `net10.0` または `net11.0` のラ�
 ```sh
 dotnet new console -n FirstRequest -f net10.0
 cd FirstRequest
-dotnet add package Zendiator --version 2.1.0
+dotnet add package Zendiator --version 2.2.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
@@ -46,6 +46,8 @@ public readonly record struct Add(int Left, int Right) : IRequest<int>
 
 `AddZendiator()` は呼び出し元のアセンブリからハンドラーを探します。処理を別のクラスに書く場合は `IRequestHandler<TRequest, TResponse>` を実装してクラスに `[Handler]` を付けます。[入門ガイド](docs/getting-started.ja.md)ではミドルウェアで入力の前後の空白を取り除いてからハンドラーに渡します。
 
+上の例で `SendAsync` にカーソルを合わせると、`Add.HandleAsync` へのリンクが表示されます。明示的インターフェイス実装の場合は、実装クラスとインターフェイスのメソッドの両方にリンクします。プロジェクトに `<ZendiatorEmitExecutionPlan>true</ZendiatorEmitExecutionPlan>` を指定すると、`obj/ZendiatorPlan.md` に実行計画が出力されます。
+
 ## Pub/Sub でジョブの進捗を受け取る
 
 エクスポートの開始後に進捗画面を開いたとします。ジョブのキーを指定して購読すると、現在の進捗がすぐに届き、その後の更新も受け取れます。
@@ -53,7 +55,7 @@ public readonly record struct Add(int Left, int Right) : IRequest<int>
 上のコンソールプロジェクトにパッケージを追加し、`Program.cs` を次の内容に置き換えます。Pub/Sub は `AddZendiator` を呼ばずに単独でも使えます。
 
 ```sh
-dotnet add package Zendiator.PubSub --version 2.1.0
+dotnet add package Zendiator.PubSub --version 2.2.0
 ```
 
 ```csharp
@@ -81,7 +83,7 @@ await publisher.PublishAsync("export", 75);
 
 ## 用途に合う API を選ぶ
 
-| 用途 | Zendiator 2.1 の API |
+| 用途 | Zendiator 2.2 の API |
 | --- | --- |
 | クエリやコマンドを 1 つのハンドラーに送る | [`SendAsync`、同期の `Send`](docs/dispatch.ja.md) |
 | 複数のハンドラーから順に結果を集める | [`SendAllAsync`、`SendAll`](docs/dispatch.ja.md#複数のハンドラーを順に呼ぶ) |
@@ -96,6 +98,12 @@ await publisher.PublishAsync("export", 75);
 
 モジュールごとに構成を分けるには `AddZendiator<TModule>()` を使います。どちらの登録方法でも、[ハンドラーの選択と DI の設定](docs/dispatch.ja.md)は共通です。[サンプル一覧](samples/README.md)から各 API を試せます。
 
+## 適用範囲と対象外の機能
+
+ハンドラーを 1 つ呼ぶだけなら、直接呼び出せます。ミドルウェアの順序、複数の購読者への配信、ストリーム、Outbox や HTTP 応答の扱いを複数の呼び出し元でそろえたい場合に Zendiator が役立ちます。
+
+生成器はビルド時の登録を読み取ります。後から読み込むハンドラーの動的探索や、任意の DI ファクトリーのスレッド安全性の判定は行いません。Pub/Sub の配信はプロセス内に限られます。トランザクション管理、Outbox の永続化、再送はアプリケーションが担当します。
+
 ## NuGet パッケージ
 
 | パッケージ | 追加するプロジェクト |
@@ -107,6 +115,10 @@ await publisher.PublishAsync("export", 75);
 | [Zendiator.Testing](src/Zendiator.Testing/README.md) | ミドルウェアを含めてハンドラーをテストし、内部の呼び出しだけを差し替えるテストプロジェクト |
 | [Zendiator.CodeFixes](src/Zendiator.CodeFixes/README.md) | ハンドラーの追加や MediatR・1.x からの移行に Roslyn のコード修正を使うプロジェクト |
 
+### 必要な連携だけを追加する
+
+リクエストの検証には [ZenValidation.Zendiator](https://www.nuget.org/packages/ZenValidation.Zendiator)、トピックの検証には [ZenValidation.Zendiator.PubSub](https://www.nuget.org/packages/ZenValidation.Zendiator.PubSub)、応答やストリームの変換には [ZenMapper.Zendiator](https://www.nuget.org/packages/ZenMapper.Zendiator) を使えます。
+
 ## ASP.NET Core Minimal API と Native AOT
 
 [注文 API](samples/Zendiator.Sample.Api/Program.cs) は `[MapPost("/api/orders")]` を付けたリクエストを `app.MapZendiatorEndpoints()` で公開します。数量が 1 未満の場合は、注文番号を発行する前にミドルウェアが処理を止めます。応答の Union に合わせて 201、400、403 のいずれかを返します。入力エラーの型が Union に含まれていないと、ビルド時に `ZEN2010` が出ます。
@@ -115,23 +127,66 @@ await publisher.PublishAsync("export", 75);
 
 ## .NET メディエーターの性能比較
 
-### Pub/Sub
+### 2.2.0 の呼び出しと割り当て
 
-| プロセス内の Pub/Sub 操作 | .NET 10.0.16 | .NET 11.0.0 |
-| --- | ---: | ---: |
-| 同期完了する非同期の購読者 16 人に配信 | 23.53 ns / 0 B | 22.05 ns / 0 B |
-| 文字列キーで購読者 4 人に配信 | 9.91 ns / 0 B | 9.58 ns / 0 B |
-| 1 人分の購読、配信、解除 | 38.47 ns / 0 B | 38.72 ns / 0 B |
+直接呼び出しと `SendAsync` は同じ応答 Union を返します。成功ケースの値型を格納するため、どちらも 24 B を割り当てます。ストリームは同期完了する 1,024 件の各値に 1 を加える処理を 5 回重ね、全件の合計を照合しました。Pub/Sub の測定に HTTP 通信や SSE は含みません。
 
-表はウォームアップ後の 1 操作当たりの時間と割り当て量の中央値です。コンソール出力、HTTP 通信、SSE は含みません。8 回分の測定値と条件は [.NET 10](docs/benchmarks/2.1.0/report-net10.ja.md) と [.NET 11](docs/benchmarks/2.1.0/report.ja.md) のレポートにまとめました。
+Windows x64、Intel Core Ultra 7 258V、Release で、2.1.0 と 2.2.0 候補を 6 ペア、ペアごとに起動順を入れ替えて実行しました。各セルはウォームアップを除いた 1 操作当たりの中央値と四分位範囲です。別の処理も動作するホストで論理 CPU 0〜3 に固定しました。
 
-### メディエーターの呼び出し
+#### .NET 10.0.16
 
-[全項目の測定結果と再現手順](benchmarks/README.ja.md)
+| 操作 | 中央値 | 四分位範囲 | 割り当て |
+| --- | ---: | ---: | ---: |
+| 応答 Union、ハンドラーを直接呼び出し | 2.75 ns | 2.63–2.97 ns | 24 B |
+| 同じ応答を SendAsync 経由で取得 | 30.43 ns | 28.52–31.01 ns | 24 B |
+| 登録から生成したリクエスト Union の作成と送信 | 1.22 ns | 1.16–1.26 ns | 0 B |
+| InlineUnion の作成と送信 | 1.23 ns | 1.13–1.27 ns | 0 B |
+| 手書きの非同期イテレーター 5 段、1,024 件 | 101,848.38 ns | 99,454.36–104,174.43 ns | 936 B |
+| StreamAsync で変換 5 段を融合、1,024 件 | 5,770.12 ns | 5,570.37–6,247.04 ns | 0 B |
+| 同期完了する購読者 16 人に配信 | 23.52 ns | 22.88–23.63 ns | 0 B |
+| 文字列キーで購読者 4 人に配信 | 10.42 ns | 10.02–12.10 ns | 0 B |
+| 購読、配信、購読解除 | 38.60 ns | 37.56–40.01 ns | 0 B |
 
-この環境では、Zendiator 2.1.0 は [.NET 10.0.16](benchmarks/README.ja.md#net-10016) と .NET 11.0.1 の両方で全 14 項目の平均処理時間が最短、割り当て量が最小でした。割り当て量が同率最小だったのは .NET 10 で 7 項目、.NET 11 で 7 項目です。最初の 2 行は同期的に完了する `SendAsync` です。 Union の生成と送信は [.NET 10](docs/benchmarks/2.1.0/report-net10.ja.md) と [.NET 11](docs/benchmarks/2.1.0/report.ja.md) で別に測定しました。
+#### .NET 11.0.1
 
-各セルは 1 操作あたりの平均時間とマネージドメモリの割り当て量です。Windows 11 x64、Intel Core Ultra 7 258V の高性能コア 4 個、.NET 11.0.1、Release ビルド、BenchmarkDotNet 0.15.8 で測定しました。ライブラリの実行順を交互に入れ替え、各項目を別プロセスで 6 回ずつ測定しました。横線は対応する機能がない項目です。† は丸める前の割り当て量が同率最小だったライブラリです。
+| 操作 | 中央値 | 四分位範囲 | 割り当て |
+| --- | ---: | ---: | ---: |
+| 応答 Union、ハンドラーを直接呼び出し | 2.55 ns | 2.45–2.82 ns | 24 B |
+| 同じ応答を SendAsync 経由で取得 | 29.94 ns | 29.55–31.20 ns | 24 B |
+| 登録から生成したリクエスト Union の作成と送信 | 1.24 ns | 1.16–1.33 ns | 0 B |
+| InlineUnion の作成と送信 | 1.23 ns | 1.15–1.27 ns | 0 B |
+| 手書きの非同期イテレーター 5 段、1,024 件 | 93,715.60 ns | 93,438.39–95,365.23 ns | 936 B |
+| StreamAsync で変換 5 段を融合、1,024 件 | 5,138.09 ns | 5,102.37–5,234.70 ns | 0 B |
+| 同期完了する購読者 16 人に配信 | 22.91 ns | 22.71–23.10 ns | 0 B |
+| 文字列キーで購読者 4 人に配信 | 9.70 ns | 9.60–9.88 ns | 0 B |
+| 購読、配信、購読解除 | 38.48 ns | 37.97–38.97 ns | 0 B |
+
+[ストリームと Pub/Sub の処理](benchmarks/Zendiator.V21Benchmarks/) · [応答 Union のハンドラー](benchmarks/UnionComparison/Messages.cs)
+
+### 6 ライブラリの比較（2.1.0）
+
+次の表には、2.1.0 公開時の BenchmarkDotNet による測定値を掲載しています。各セルは 1 操作当たりの平均時間と割り当て量です。† は丸める前の最小割り当てが同率の項目、— は未対応の項目です。
+
+#### .NET 10.0.16 · Zendiator 2.1.0
+
+| 測定項目 | Zendiator 2.1.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SendAsync、ミドルウェアなし | 1.79 ns / 0 B† | 10.53 ns / 0 B† | 53.38 ns / 200 B | 49.93 ns / 64 B | 33.61 ns / 0 B† | 36.23 ns / 0 B† |
+| SendAsync、5 段 | 5.13 ns / 0 B† | 21.24 ns / 0 B† | 164.30 ns / 1,016 B | 103.42 ns / 544 B | 48.75 ns / 0 B† | 216.81 ns / 0 B† |
+| 同一スコープで再取得して送信、0 段 | 30.32 ns / 0 B† | 47.65 ns / 0 B† | 75.92 ns / 200 B | 96.91 ns / 64 B | 66.17 ns / 0 B† | 75.28 ns / 0 B† |
+| 同一スコープで再取得して送信、5 段 | 41.83 ns / 0 B† | 57.86 ns / 0 B† | 207.12 ns / 1,016 B | 142.27 ns / 544 B | 73.33 ns / 0 B† | 218.12 ns / 0 B† |
+| スコープを作成し、1 回送信して破棄、5 段 | 86.30 ns / 344 B | 147.51 ns / 568 B | 250.08 ns / 1,400 B | 204.40 ns / 920 B | 627.56 ns / 1,712 B | 384.78 ns / 856 B |
+| PublishAsync、16 件の購読処理が同期完了 | 180.19 ns / 0 B† | — | 1,146.39 ns / 4,784 B | 240.21 ns / 0 B† | 201.25 ns / 0 B† | 3,073.01 ns / 0 B† |
+| 同期ストリームを 1,024 件列挙、5 段 | 29,383.46 ns / 0 B | 118,850.69 ns / 1,104 B | 208,922.17 ns / 3,592 B | 105,822.76 ns / 1,688 B | 107,883.94 ns / 1,104 B | 126,825.39 ns / 1,808 B |
+| 非同期ストリームを 1,024 件列挙、5 段 | 147,520.90 ns / 0 B | 481,810.08 ns / 1,584 B | 834,398.20 ns / 4,552 B | 523,167.07 ns / 2,168 B | 599,379.34 ns / 1,584 B | 537,400.43 ns / 2,378.67 B |
+| 同期ストリームを 16 件中 1 件で終了、5 段 | 115.66 ns / 0 B | 328.61 ns / 1,104 B | 907.08 ns / 3,592 B | 465.95 ns / 1,688 B | 364.49 ns / 1,104 B | 703.27 ns / 1,808 B |
+| 非同期ストリームを 16 件中 1 件で終了、5 段 | 1,383.01 ns / <0.01 B | 2,897.60 ns / 1,583.00 B | 4,770.92 ns / 4,542.27 B | 3,577.60 ns / 2,164.55 B | 2,595.84 ns / 1,582.34 B | 3,836.58 ns / 2,364.15 B |
+| 3 段中の最初で短絡、繰り返し | 2.44 ns / 0 B† | 6.21 ns / 0 B† | 114.41 ns / 584 B | 95.96 ns / 352 B | 35.20 ns / 0 B† | 135.62 ns / 312 B |
+| 非同期フック成功、スコープ内の初回 | 822.86 ns / 792 B | 928.62 ns / 864 B | 1,978.65 ns / 1,648 B | 1,634.15 ns / 1,168 B | 1,148.23 ns / 920 B | 1,680.13 ns / 1,152 B |
+| 非同期フック成功、繰り返し | 27.40 ns / 0 B† | 63.91 ns / 0 B† | 219.76 ns / 800 B | 154.98 ns / 352 B | 91.20 ns / 0 B† | 259.31 ns / 384 B |
+| 非同期フックの最外段で失敗、初回 | 6,221.84 ns / 1,656 B | 11,726.39 ns / 4,168.20 B | 12,651.39 ns / 3,744.29 B | 8,186.59 ns / 3,576.21 B | 8,338.17 ns / 3,328 B | 13,482.79 ns / 5,232.28 B |
+
+#### .NET 11.0.1 · Zendiator 2.1.0
 
 | 測定項目 | Zendiator 2.1.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

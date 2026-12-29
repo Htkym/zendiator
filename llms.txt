@@ -1,0 +1,35 @@
+# Zendiator 2.2
+
+> MIT-licensed, source-generated mediator for .NET 10 and 11. Use C# 14 or later. Use the .NET 11 SDK and C# 15 for language unions.
+
+## Rules for generated applications
+
+- Register handlers at build time with AddZendiator. Resolve the generated IZendiator in the correct scope and composition. Prefer a direct call for a single method without a pipeline.
+- Use typed messages and handlers. Include every middleware short-circuit type in the response union (ZEN2010). InlineUnion accepts two to eight distinct, disjoint public cases.
+- Keep scoped services out of singletons (ZEN2016). Avoid sharing a DbContext across parallel subscribers (ZEN2015). Dispose subscription handles (ZEN2030).
+- Configure ASP.NET Core authentication, authorization and source-generated JSON metadata before mapping endpoints. Inspect generated route links or enable ZendiatorEmitExecutionPlan for obj/ZendiatorPlan.md.
+
+## Build a vertical slice
+
+- [Installation and two complete programs](https://raw.githubusercontent.com/Htkym/zendiator/main/README.md)
+- [Registration, modules and dispatch](https://raw.githubusercontent.com/Htkym/zendiator/main/docs/dispatch.md)
+- [Middleware order, cascades and outbox](https://raw.githubusercontent.com/Htkym/zendiator/main/docs/pipelines.md)
+- [Request and response unions](https://raw.githubusercontent.com/Htkym/zendiator/main/docs/unions.md)
+- [Stream rules and pooled cursors](https://raw.githubusercontent.com/Htkym/zendiator/main/docs/streaming.md)
+- [Pub/Sub, replay and subscription ownership](https://raw.githubusercontent.com/Htkym/zendiator/main/docs/pubsub.md)
+- [HTTP routes, SSE and OpenAPI](https://raw.githubusercontent.com/Htkym/zendiator/main/docs/aspnetcore.md)
+- [Runnable Native AOT order API](https://raw.githubusercontent.com/Htkym/zendiator/main/samples/Zendiator.Sample.Api/Program.cs)
+
+## Diagnose and migrate
+
+- [Execution plans and configuration diagnostics](https://raw.githubusercontent.com/Htkym/zendiator/main/docs/diagnostics/configuration.md)
+- [Optional Roslyn fixes](https://raw.githubusercontent.com/Htkym/zendiator/main/src/Zendiator.CodeFixes/README.md)
+- [MediatR migration](https://raw.githubusercontent.com/Htkym/zendiator/main/docs/migrating-from-mediatr.md)
+- [Upgrade guide](https://raw.githubusercontent.com/Htkym/zendiator/main/docs/upgrading.md)
+- [Limits and Native AOT requirements](https://raw.githubusercontent.com/Htkym/zendiator/main/docs/release/known-limitations.md)
+
+## Optional adapters
+
+- [ZenValidation.Zendiator](https://www.nuget.org/packages/ZenValidation.Zendiator)
+- [ZenValidation.Zendiator.PubSub](https://www.nuget.org/packages/ZenValidation.Zendiator.PubSub)
+- [ZenMapper.Zendiator](https://www.nuget.org/packages/ZenMapper.Zendiator)

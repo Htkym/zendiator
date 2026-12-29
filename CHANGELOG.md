@@ -1,5 +1,14 @@
 # Zendiator changelog
 
+## 2.2.0
+
+[Release notes](docs/release/2.2.0-release-notes.md) · [日本語](docs/release/2.2.0-release-notes.ja.md) · [Upgrade guide](docs/upgrading.md)
+
+- Follow links from generated mediator overloads to middleware, handlers and cascaded messages.
+- Opt in to Markdown execution plans with HTTP responses, SSE and follow-up deliveries. Multi-target projects keep separate reports.
+- Declare two to eight inline union cases. Apply group conventions and request or handler metadata to Minimal APIs.
+- Trace DI lifetime diagnostics to handlers and registrations, including `TryAdd`. Apply Roslyn fixes for missing handlers, union cases and subscription ownership.
+
 ## 2.1.0
 
 [Release notes](docs/release/2.1.0-release-notes.md) · [日本語](docs/release/2.1.0-release-notes.ja.md) · [Upgrade guide](docs/upgrading.md) · [Pub/Sub](docs/pubsub.md) · [Performance](benchmarks/README.md)
