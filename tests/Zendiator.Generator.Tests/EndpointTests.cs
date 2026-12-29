@@ -21,7 +21,11 @@ public sealed partial class GeneratorTests
                 [Handler] public static System.Collections.Generic.IAsyncEnumerable<int> Handle(Events request) => throw new NotImplementedException();
             }
             """ + Configure().Replace("\"module\"", "EmitExecutionPlan = true"), "Plan");
-        var plan = Assert.Single(Sources(Compile(source)), s => s.Contains("flowchart LR"));
+        var driver = Compile(source);
+        var plan = Assert.Single(Sources(driver), s => s.Contains("flowchart LR"));
+        var diagnostics = driver.GetRunResult().Diagnostics.Where(d => d.Id == "ZEN2100");
+        Assert.Contains(diagnostics, d => d.GetMessage().StartsWith("SendAsync Place", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, d => d.GetMessage().StartsWith("StreamAsync Events", StringComparison.Ordinal));
         var parts = plan.Split("flowchart LR");
         Assert.All(parts, part =>
         {

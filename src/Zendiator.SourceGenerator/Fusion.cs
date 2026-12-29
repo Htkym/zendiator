@@ -90,7 +90,8 @@ internal sealed partial class Fusion(Composition composition)
         if (fusion._files.Count == 0 || group[0].Testing)
             return new(new(fusion._files), new(fusion._issues));
         var adapters = new EquatableArray<Adapter>(fusion.Adapters());
-        return new(new(fusion._files), new(fusion._issues), adapters, group[0].Plan ? fusion.EmitPlan(adapters) : null);
+        var plan = group[0].Plan ? fusion.EmitPlan(adapters) : null;
+        return new(new(fusion._files), new(fusion._issues), adapters, plan);
     }
 
     private void Reject(string message, string id = "ZEN2000") =>
