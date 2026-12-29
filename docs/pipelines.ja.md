@@ -1,4 +1,4 @@
-# Zendiator 2.1 のミドルウェア、通知、テスト
+# Zendiator 2.2 のミドルウェア、通知、テスト
 
 [English](pipelines.md) · [登録と呼び出し](dispatch.ja.md) · [ストリーム](streaming.ja.md) · [応答の Union](unions.ja.md)
 
@@ -49,6 +49,10 @@ public sealed class Multiply
         => result * settings.Factor;
 }
 ```
+
+XML ドキュメントを表示できるエディターで、上の例の `SendAsync` にポインターを合わせてください。`Adjust`、`Multiply`、`Read.HandleAsync` のリンクから、それぞれの実装を開けます。`IZendiator` と `Mediator` の型付きオーバーロードには、ミドルウェア、ハンドラー、`Cascaded` の配信先、適用された最適化が表示されます。インターフェイスを明示的に実装している場合は、実装クラスとインターフェイスのメソッドへのリンクを使います。
+
+全ルートを見比べるには、[実行計画](diagnostics/configuration.ja.md#実行計画)を有効にして `obj/ZendiatorPlan.md` を開きます。表と図で HTTP の応答コードや後続の配信先も確認できます。
 
 ジェネレーターはビルド時に `IsAssignableTo<T>()` を評価し、型引数の制約を調べます。ジェネリックなミドルウェアを `c.AddOpenMiddleware(typeof(Timing<,>))` のように登録すると、ジェネレーターがルートごとに型引数を決めます。型引数が 1 つならリクエストの型、2 つならリクエストの型と結果の型を順に使います。
 
@@ -147,7 +151,7 @@ public sealed class Receipt : INotificationHandler<Placed>
 | `SequentialContinueAndAggregate` | 残りの購読者も順に呼び、例外を `AggregateException` にまとめます。 |
 | `ParallelWhenAll` | 購読者の処理を順に開始し、すべての完了を待って例外をまとめます。同期処理は呼び出したスレッドで実行します。 |
 
-並行実行する購読者は同じスコープを共有します。スコープ単位のサービスが同時に複数の呼び出しを処理できない場合は、逐次実行を選んでください。[実行順、失敗、並行実行のテスト](../tests/Zendiator.V2.Tests/NotificationTests.cs)で動作を確認できます。
+並行実行する購読者は同じスコープを共有します。たとえば、複数の購読者が同じ `DbContext` を使う場合は逐次実行を選んでください。ビルド時に並列配信と分かるルートで Scoped サービスを共有すると、[ZEN2015](diagnostics/configuration.ja.md#ライフタイムの確認) が警告します。呼び出し時に `strategy:` で変更する場合は、別途確認してください。[実行順、失敗、並行実行のテスト](../tests/Zendiator.V2.Tests/NotificationTests.cs)で動作を確認できます。
 
 ## ハンドラーをテストする
 
@@ -187,7 +191,11 @@ public sealed record Save(int Id) : IRequest<int>
 | `IRequest`、`ISyncRequest` | 正常終了後に登録済みルートへ送信します。非同期の要求には非同期の親ルートが必要です。 |
 | その他 | `UsePubSub()` を有効にして、対応する同期または非同期のトピックへ直接配信します。 |
 
-トランザクションと永続化先はアプリ側で用意します。コミット後に購読者の処理が失敗しても、元の処理は確定済みです。後続処理を再実行しても結果が重複しないようにしてください。[順序のテスト](../tests/Zendiator.V2.Tests/CascadingTests.cs)も参照できます。
+トランザクションを管理するミドルウェアを使うと、Outbox にメッセージを登録した後、購読者に通知が届く前にコミットできます。トランザクションと永続化先はアプリ側で用意します。コミット後に購読者の処理が失敗しても、元の処理は確定済みです。後続処理を再実行しても結果が重複しないようにしてください。[順序のテスト](../tests/Zendiator.V2.Tests/CascadingTests.cs)も参照できます。
+
+## 検証や変換を組み込む
+
+リクエストを検証するには [ZenValidation.Zendiator](https://www.nuget.org/packages/ZenValidation.Zendiator)、応答やストリームの要素を変換するには [ZenMapper.Zendiator](https://www.nuget.org/packages/ZenMapper.Zendiator) を使えます。動的なトピックへの配信前に値を検証する場合は [ZenValidation.Zendiator.PubSub](https://www.nuget.org/packages/ZenValidation.Zendiator.PubSub) を使います。導入前に各パッケージの対応バージョンを確認してください。
 
 ## 本番ハンドラーをテストする
 

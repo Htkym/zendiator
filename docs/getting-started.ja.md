@@ -1,4 +1,4 @@
-# Zendiator 2.1 でリクエストを処理する
+# Zendiator 2.2 でリクエストを処理する
 
 [English](getting-started.md) · [サンプル一覧](../samples/README.md) · [1.x からの更新](upgrading.ja.md)
 
@@ -9,7 +9,7 @@
 ```sh
 dotnet new console -n Greetings -f net10.0
 cd Greetings
-dotnet add package Zendiator --version 2.1.0
+dotnet add package Zendiator --version 2.2.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 

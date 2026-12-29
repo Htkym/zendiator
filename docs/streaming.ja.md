@@ -1,4 +1,4 @@
-# Zendiator 2.1 でストリームを読み取る
+# Zendiator 2.2 でストリームを読み取る
 
 [English](streaming.md) · [プロジェクトの作成](getting-started.ja.md) · [要素の選別と変換の例](../samples/Zendiator.Sample.GettingStarted/Program.cs)
 

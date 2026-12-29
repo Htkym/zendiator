@@ -1,4 +1,4 @@
-# Zendiator 2.1 compiler diagnostics and execution plans
+# Zendiator 2.2 compiler diagnostics and execution plans
 
 [日本語](configuration.ja.md) · [Registration](../dispatch.md) · [Code fixes](../../src/Zendiator.CodeFixes/README.md) · [Upgrade from 1.x](../upgrading.md)
 
@@ -33,7 +33,9 @@ Read the message at the reported registration. Check the following conditions.
 
 The analyzer found a call on a generated mediator with a concrete message but no corresponding typed route. Check the chosen `IZendiator`, the message contract and the handler assembly. An explicit selection suppresses the implicit scan of the calling assembly.
 
-If the editor offers **Register …**, review the existing handler and the registration change. **Generate handler for …** creates a skeleton. Replace `NotImplementedException` with the intended behavior. For ambiguous choices, select the handler manually with `AddHandler<T>()`.
+The editor can register an existing handler, mark a matching static `Handle` or `HandleAsync` method, or generate a skeleton. It follows `AddModule<T>()` to identify the calling composition. Replace each generated `NotImplementedException` before running the application.
+
+For ZEN2001 and ZEN0035, **Fix All** supports a document, project or solution. Review ambiguous registrations manually. The editor can withhold a scan that would select unrelated handlers.
 
 ## ZEN2002
 
@@ -42,6 +44,16 @@ Review **Migrate to Zendiator v2** before applying **Fix All**. Replace `using Z
 ## ZEN2010
 
 A validation stage returned an error that the response union cannot hold. For example, if `Before` returns `ValidationFailed?`, include `ValidationFailed` in the result union. Alternatively, narrow the middleware predicate so it runs only on compatible requests. A stream has no response union for an early validation result. See the [working C# 15 example](../unions.md).
+
+**Add … to …** adds the missing case to an editable, non-generic C# 15 response `union` in the same project. Review switches and HTTP responses after changing the union.
+
+## Lifetime checks
+
+The audit follows visible `AddScoped`, `AddTransient`, `AddSingleton` and corresponding `TryAdd` registrations on the same service collection. A `TryAdd` call leaves an earlier registration in place.
+
+- **ZEN2015** points to a subscriber sharing a scoped dependency in a parallel route when its source is available. Check the other subscribers before choosing a delivery strategy.
+- **ZEN2016** points to the effective singleton registration or declaration. Check its constructor dependencies for captured scoped services.
+- **ZEN2030** offers **Dispose subscription with using var** on a standalone subscription call in a block or at the top level. Use it when the subscription should end with the enclosing block. For longer subscriptions, keep the handle on its owner and dispose it there.
 
 ## Execution plan
 

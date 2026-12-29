@@ -9,8 +9,8 @@
 .NET 10 または .NET 11 と C# 14 以降のコンソールアプリにパッケージを追加し、`Program.cs` を次の内容に置き換えます。
 
 ```sh
-dotnet add package Zendiator --version 2.1.0
-dotnet add package Zendiator.PubSub --version 2.1.0
+dotnet add package Zendiator --version 2.2.0
+dotnet add package Zendiator.PubSub --version 2.2.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
@@ -45,7 +45,7 @@ await publisher.PublishAsync("export", 75);
 
 キー付きの場合は型引数を `<TKey, T>` にし、各メソッドの先頭引数にキーを渡します。キーに `null` は使えません。同期と非同期では購読先が分かれます。明示的に登録するには `AddTopic`、`AddKeyedTopic`、`AddSyncTopic`、`AddSyncKeyedTopic` を使います。ジェネレーターは呼び出し側のプロジェクトで型引数が確定したインターフェイスを検出し、DI に登録します。別のアセンブリからしか参照しない型は、Native AOT で使えるよう明示的に登録してください。
 
-戻り値の `PubSubSubscription` を保持し、購読が終わったら破棄します。コピーしたハンドルも同じ購読を指します。二重に破棄しても問題ありません。戻り値を受け取らずに捨てると ZEN2030 が警告します。スコープの破棄まで購読を続ける場合は `_ =` で意図を示せます。
+戻り値の `PubSubSubscription` を保持し、購読が終わったら破棄します。コピーしたハンドルも同じ購読を指します。二重に破棄しても問題ありません。戻り値を受け取らずに捨てると ZEN2030 が警告します。ブロックの終了時に購読を解除する場合は、[Zendiator.CodeFixes](../src/Zendiator.CodeFixes/README.md) で `using var` を追加できます。スコープの破棄まで購読を続ける場合は `_ =` で意図を示せます。
 
 ## 購読期間とキューの容量を決める
 

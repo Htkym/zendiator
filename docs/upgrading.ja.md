@@ -1,10 +1,16 @@
-# Zendiator 2.1 に更新する
+# Zendiator 2.2 に更新する
 
-[English](upgrading.md) · [2.1.0 リリースノート](release/2.1.0-release-notes.ja.md) · [新規プロジェクト](getting-started.ja.md)
+[English](upgrading.md) · [2.2.0 リリースノート](release/2.2.0-release-notes.ja.md) · [新規プロジェクト](getting-started.ja.md)
 
-## バージョン 2.0 からの更新
+## バージョン 2.0 または 2.1 からの更新
 
-使用中の Zendiator パッケージを 2.1.0 に揃え、生成コードを含むプロジェクトを再ビルドします。既存の登録はそのまま使えます。各実行時パッケージから、NuGet が `net10.0` または `net11.0` の DLL を選びます。
+使用中の Zendiator パッケージを 2.2.0 に揃え、生成コードを含むプロジェクトを再ビルドします。各実行時パッケージから、NuGet が `net10.0` または `net11.0` の DLL を選びます。
+
+- 引き続き `obj/ZendiatorPlan.md` を出力するには、プロジェクトで [`ZendiatorEmitExecutionPlan`](diagnostics/configuration.ja.md#実行計画) を `true` に設定します。マーカー属性だけを指定した場合はルートの診断が有効になります。
+- [HTTP ルートと認可](aspnetcore.ja.md#ルートをまとめて認可ポリシーを適用する)を確認します。ハンドラーメソッドに付けた MVC の HTTP メソッド属性も、テンプレートがあればルートを生成します。同じメソッドとパスの重複を解消し、リクエスト型やハンドラーの `[AllowAnonymous]` などの属性を確認してください。
+- `TryAddScoped`、`TryAddSingleton`、`TryAddTransient` も[ライフタイムの確認](diagnostics/configuration.ja.md#ライフタイムの確認)の対象になりました。新たに診断が出た場合は、登録順と依存関係を確認します。
+
+2.0 から更新する場合は、次の機能も利用できます。
 
 - 実行中に購読を開始する場合は [Zendiator.PubSub](pubsub.ja.md) を追加します。メディエーターの通知を転送する場合だけ `UsePubSub()` を呼びます。
 - どちらのフレームワークでも [`GenerateRequestUnion`](unions.ja.md) を使って登録済みのリクエストから型を生成できます。C# の `union` キーワードを使う場合は .NET 11 と C# 15 が必要です。
@@ -18,13 +24,13 @@ Zendiator 2.0 では公開 API と生成されるインターフェイスが変�
 
 ## パッケージ参照を更新する
 
-`Zendiator`、直接参照している `Zendiator.Abstractions`、使用中の関連パッケージを 2.1.0 に更新します。ランタイムと型定義のメジャーバージョンとマイナーバージョンを揃えてください。パッチ番号は異なっていても使えます。.NET 10 と C# 14 以降に対応しています。`union` の宣言には .NET 11 と C# 15 が必要です。
+`Zendiator`、直接参照している `Zendiator.Abstractions`、使用中の関連パッケージを 2.2.0 に更新します。ランタイムと型定義のメジャーバージョンとマイナーバージョンを揃えてください。パッチ番号は異なっていても使えます。.NET 10 と C# 14 以降に対応しています。`union` の宣言には .NET 11 と C# 15 が必要です。
 
-`AddZendiator` を呼ぶプロジェクトには `Zendiator` を追加します。このパッケージにはジェネレーターとインターセプターの設定が含まれます。メッセージやハンドラーを定義するだけのライブラリには `Zendiator.Abstractions` を使えます。[パッケージ一覧](release/2.1.0-release-notes.ja.md#更新するパッケージ)を参照してください。
+`AddZendiator` を呼ぶプロジェクトには `Zendiator` を追加します。このパッケージにはジェネレーターとインターセプターの設定が含まれます。メッセージやハンドラーを定義するだけのライブラリには `Zendiator.Abstractions` を使えます。[パッケージ一覧](../README.ja.md#nuget-パッケージ)を参照してください。
 
 ## 登録とミドルウェアを置き換える
 
-| Zendiator 1.x | Zendiator 2.1 |
+| Zendiator 1.x | Zendiator 2.2 |
 | --- | --- |
 | `using Zendiator.DependencyInjection;` | `using Zendiator;` |
 | `Handlers<TRequest>(DispatchFamily.SendAsync, typeof(THandler))` | `c.AddHandler<THandler>()`。ハンドラーの型から呼び出し方法が決まる |

@@ -9,8 +9,8 @@ Use `Zendiator.PubSub` for listeners that join and leave at runtime. A topic bel
 Create a .NET 10 or .NET 11 console project with C# 14 or later. Install the packages and replace `Program.cs`.
 
 ```sh
-dotnet add package Zendiator --version 2.1.0
-dotnet add package Zendiator.PubSub --version 2.1.0
+dotnet add package Zendiator --version 2.2.0
+dotnet add package Zendiator.PubSub --version 2.2.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 
@@ -45,7 +45,7 @@ For an unkeyed topic, use `await publisher.PublishAsync(message)`. This overload
 
 For a keyed topic, use `<TKey, T>` and pass the key first. The key must be non-null. Sync and async topics have separate listeners. Use `AddTopic`, `AddKeyedTopic`, `AddSyncTopic` or `AddSyncKeyedTopic` for explicit registration. The generator also registers closed topic interfaces referenced by the calling project. Register types used only by other assemblies explicitly for Native AOT.
 
-Keep the returned `PubSubSubscription`. A copied handle refers to the same subscription. Disposing it twice is safe. ZEN2030 warns when a statement loses the handle. Use `_ =` only when scope cleanup is intentional.
+Keep the returned `PubSubSubscription`. A copied handle refers to the same subscription. Disposing it twice is safe. ZEN2030 warns when a statement loses the handle. If the block owns the subscription, [Zendiator.CodeFixes](../src/Zendiator.CodeFixes/README.md) can add `using var`. Use `_ =` only when scope cleanup is intentional.
 
 ## Bound the lifetime and queue
 

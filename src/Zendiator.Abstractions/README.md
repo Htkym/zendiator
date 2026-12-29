@@ -1,9 +1,9 @@
-# Zendiator.Abstractions 2.1
+# Zendiator.Abstractions 2.2
 
 Use this package in a .NET 10 or .NET 11 class library that defines shared CQRS contracts or implements handlers. It supplies C# interfaces and attributes. The application that calls `AddZendiator` needs the [Zendiator runtime and source generator](https://www.nuget.org/packages/Zendiator).
 
 ```sh
-dotnet add package Zendiator.Abstractions --version 2.1.0
+dotnet add package Zendiator.Abstractions --version 2.2.0
 ```
 
 ## Define a query and its handler
@@ -40,7 +40,7 @@ Match the major and minor versions of `Zendiator` and `Zendiator.Abstractions`. 
 
 ## Share a generated request union
 
-If the library declares `[InlineUnion<TFirst, TSecond>]`, install [Zendiator](https://www.nuget.org/packages/Zendiator) in that project so its source generator runs there. For application-local unions, call `GenerateRequestUnion` in the host. [Request union guide](https://github.com/Htkym/zendiator/blob/main/docs/unions.md)
+The `InlineUnion` attribute accepts two to eight disjoint public case types. If your library declares a union such as `[InlineUnion<Add, Remove, Rename>]`, install [Zendiator](https://www.nuget.org/packages/Zendiator) in that project so its source generator runs there. For application-local unions, call `GenerateRequestUnion` in the host. [Request union guide](https://github.com/Htkym/zendiator/blob/main/docs/unions.md)
 
 ## Additional contracts
 

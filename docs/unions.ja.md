@@ -1,4 +1,4 @@
-# Zendiator 2.1 の生成型と C# 15 の Union
+# Zendiator 2.2 の生成型と C# 15 の Union
 
 [English](unions.md) · [登録と呼び出し](dispatch.ja.md) · [登録処理のサンプル](../samples/Zendiator.Sample.RequestUnions/README.md)
 
@@ -6,7 +6,7 @@
 
 ## 登録内容からリクエストの Union を生成する
 
-構成に `c.GenerateRequestUnion("OrderCommand")` を追加すると、登録したリクエストから型と送信用のオーバーロードを生成できます。.NET 10 または 11 のコンソールアプリに `Zendiator` 2.1.0 と `Microsoft.Extensions.DependencyInjection` 10.0.0 以降を追加して実行します。
+構成に `c.GenerateRequestUnion("OrderCommand")` を追加すると、登録したリクエストから型と送信用のオーバーロードを生成できます。.NET 10 または 11 のコンソールアプリに `Zendiator` 2.2.0 と `Microsoft.Extensions.DependencyInjection` 10.0.0 以降を追加して実行します。
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -42,22 +42,24 @@ public sealed class Orders : ISyncRequestHandler<Add, int>, ISyncRequestHandler<
 
 ## 共有する Union を明示的に宣言する
 
-メディエーターと別のプロジェクトで型を定義する場合は、定義側にも `Zendiator` を追加して生成器を実行します。上の 2 つの型を使う場合、名前空間の直下にジェネリックではない公開型を宣言します。
+メディエーターと別のプロジェクトで型を定義する場合は、定義側にも `Zendiator` を追加してソースジェネレーターを実行します。上の 2 つの型を使う場合、名前空間の直下にジェネリックではない公開型を宣言します。
 
 ```csharp
 [InlineUnion<Add, Remove>]
 public readonly partial struct SharedCommand;
 ```
 
+`[InlineUnion<…>]` には、互いに重ならない公開型を 2～8 個指定できます。たとえば、3 番目のケースに `Rename` を加えると `[InlineUnion<Add, Remove, Rename>]` になります。すべてのケースに対応するハンドラーが必要です。登録した型からケースを推論する場合は `GenerateRequestUnion` を使います。
+
 利用側で両ケースのハンドラーと `c.RequestUnion<SharedCommand>()` を登録します。同じプロジェクト内で宣言と登録を行うこともできます。
 
-どちらの方法でも、ケースを区別するタグと型ごとのフィールドに値を格納します。`default` では `HasValue` が偽になり、送信すると例外が発生します。参照型のケースのコンストラクターは `null` を拒否します。参照型の `TryGetValue` では、成功時の出力は非 null で、失敗時は `null` になります。暗黙変換と `TryGetValue(out T)` は値型をボックス化しません。互換用の `Value` を `object` として読むとボックス化が生じる場合があります。`UnionAttribute` や `IUnion` がない環境では、生成器が不足分をアセンブリ内部に定義します。既存の C# 15 の Union や手書きの型も引き続き使えます。
+どちらの方法でも、ケースを区別するタグと型ごとのフィールドに値を格納します。`default` では `HasValue` が偽になり、送信すると例外が発生します。参照型のケースのコンストラクターは `null` を拒否します。参照型の `TryGetValue` では、成功時の出力は非 null で、失敗時は `null` になります。暗黙変換と `TryGetValue(out T)` は値型をボックス化しません。互換用の `Value` を `object` として読むとボックス化が生じる場合があります。`UnionAttribute` や `IUnion` がない環境では、ソースジェネレーターが不足分をアセンブリ内部に定義します。既存の C# 15 の Union や手書きの型も引き続き使えます。
 
-毎回異なる値を渡して Union の作成から送信までを測ると、登録から生成した型も属性で宣言した型も、[.NET 10](benchmarks/2.1.0/report-net10.ja.md) と [.NET 11](benchmarks/2.1.0/report.ja.md) の両方で割り当ては 0 B でした。
+2.1 のベンチマークで、毎回異なる値を渡して Union の作成から送信までを測ると、登録から生成した型も属性で宣言した型も、[.NET 10](benchmarks/2.1.0/report-net10.ja.md) と [.NET 11](benchmarks/2.1.0/report.ja.md) の両方で割り当ては 0 B でした。
 
 ## ハンドラーを呼ぶ前に入力を検証する
 
-`net11.0` と C# 15 のコンソールアプリに `Zendiator` 2.1.0 と `Microsoft.Extensions.DependencyInjection` 10.0.0 を追加します。`Program.cs` を次の内容に置き換えて、入金と出金を 1 件ずつ処理します。
+`net11.0` と C# 15 のコンソールアプリに `Zendiator` 2.2.0 と `Microsoft.Extensions.DependencyInjection` 10.0.0 を追加します。`Program.cs` を次の内容に置き換えて、入金と出金を 1 件ずつ処理します。
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;

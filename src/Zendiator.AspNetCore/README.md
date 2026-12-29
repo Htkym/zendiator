@@ -1,4 +1,4 @@
-# Zendiator.AspNetCore 2.1
+# Zendiator.AspNetCore 2.2
 
 Generate ASP.NET Core Minimal API endpoints from typed Zendiator requests. Each `[MapPost]` route reads a JSON body, resolves the mediator from the request scope and passes `HttpContext.RequestAborted` to `SendAsync`.
 
@@ -9,8 +9,8 @@ Use a .NET 10 or .NET 11 web project. Add both packages to the project that call
 ```sh
 dotnet new web -n Totals -f net10.0
 cd Totals
-dotnet add package Zendiator --version 2.1.0
-dotnet add package Zendiator.AspNetCore --version 2.1.0
+dotnet add package Zendiator --version 2.2.0
+dotnet add package Zendiator.AspNetCore --version 2.2.0
 ```
 
 Replace `Program.cs` with the following code.
@@ -52,6 +52,12 @@ curl -i --json '{"count":6,"price":7}' http://127.0.0.1:5098/total
 A result-free request returns 204. On .NET 11, response union cases ending in `Created`, `ValidationFailed` or `UnauthorizedError` map to 201, 400 or 403. The last two return Problem Details. Configure access control in ASP.NET Core.
 
 [HTTP, outbox and Native AOT guide](https://github.com/Htkym/zendiator/blob/main/docs/aspnetcore.md) · [Runnable order API](https://github.com/Htkym/zendiator/blob/main/samples/Zendiator.Sample.Api/Program.cs)
+
+## Group endpoints
+
+To serve this example at `/v1/total`, replace the mapping call with `app.MapGroup("/v1").MapZendiatorEndpoints();`. The method returns the group for chaining conventions. Check `[Authorize]`, `[AllowAnonymous]` and `[Tags]` on the request and handler. The generator copies them to the endpoint.
+
+For MVC verb attributes, specify the template on the handler method, for example `[HttpPost("/total")]` from `Microsoft.AspNetCore.Mvc`. Remove `[MapPost("/total")]` from the request to avoid a duplicate route.
 
 ## Bind a route or stream events
 

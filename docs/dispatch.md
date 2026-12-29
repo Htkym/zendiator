@@ -1,4 +1,4 @@
-# Zendiator 2.1 registration, dispatch and DI lifetimes
+# Zendiator 2.2 registration, dispatch and DI lifetimes
 
 [日本語](dispatch.ja.md) · [First request](getting-started.md) · [Middleware](pipelines.md) · [Build diagnostics](diagnostics/configuration.md)
 
@@ -89,7 +89,7 @@ The array overloads allocate the result array. Each branch runs the middleware s
 
 ## Service lifetimes
 
-Register instances, factories and lifetime overrides before `AddZendiator`. The generated registration preserves existing unkeyed descriptors. Resolve a scoped mediator from an active scope and wait for all work, including stream disposal, before closing it.
+Register instances, factories and lifetime overrides before `AddZendiator`. The generated registration preserves existing unkeyed descriptors. Check [lifetime diagnostics](diagnostics/configuration.md#lifetime-checks) if your registrations combine `TryAdd` and `Add` methods. Resolve a scoped mediator from an active scope and wait for all work, including stream disposal, before closing it.
 
 | Receiver | Default behavior |
 | --- | --- |

@@ -1,4 +1,4 @@
-# Run the Zendiator 2.1 samples
+# Run the Zendiator 2.2 samples
 
 [First request](../docs/getting-started.md) · [日本語の入門ガイド](../docs/getting-started.ja.md) · [Registration reference](../docs/dispatch.md)
 
@@ -20,7 +20,7 @@ dotnet run -c Release --project samples/Zendiator.Sample.Api -- --verify
 
 ## Run a package consumer
 
-The next three projects reference `Zendiator` 2.1.0 through NuGet. Use a configured feed that contains the packages. To use a staged build, follow [Restore from a local feed](#restore-from-a-local-feed) first.
+The next three projects reference `Zendiator` 2.2.0 through NuGet. Use a configured feed that contains the packages. To use a staged build, follow [Restore from a local feed](#restore-from-a-local-feed) first.
 
 ```sh
 dotnet run -c Release --project samples/Zendiator.Sample.GettingStarted
@@ -37,7 +37,7 @@ dotnet run -c Release --project samples/Zendiator.Sample.ComposedApp
 
 ## Restore from a local feed
 
-Use PowerShell 7 with the 2.1.0 archives under `artifacts/packages`. The following commands create an isolated package cache and route Zendiator package IDs to the local feed. Use a fresh terminal for this example.
+Use PowerShell 7 with the 2.2.0 archives under `artifacts/packages`. The following commands create an isolated package cache and route Zendiator package IDs to the local feed. Use a fresh terminal for this example.
 
 ```powershell
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N')))

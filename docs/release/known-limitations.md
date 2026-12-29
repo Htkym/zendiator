@@ -1,6 +1,6 @@
-# Zendiator 2.1 compatibility and runtime limits
+# Zendiator 2.2 compatibility and runtime limits
 
-[Release notes](2.1.0-release-notes.md) · [Upgrade from 2.0 or 1.x](../upgrading.md) · [Diagnostics](../diagnostics/configuration.md)
+[Release notes](2.2.0-release-notes.md) · [Upgrade from earlier versions](../upgrading.md) · [Diagnostics](../diagnostics/configuration.md)
 
 ## Build requirements
 
@@ -24,7 +24,7 @@ The generator checks the structure of local service types. Constructor side effe
 
 - `SendObjectAsync` and `TrySendAsync` match exact, registered, boxable request types. An unregistered derived type cannot use a base entry. Conversion to `object` can box requests and results.
 - For a hand-written union, declare the type and its cases as `public`. Use disjoint, non-nullable classes or non-ref structs with compatible routes and results. An empty input throws `ArgumentException`. Custom union constructors must agree with `Value`. Build-time checks cannot prove arbitrary constructor behavior.
-- A standard C# 15 union can box a struct case. On .NET 10 and 11, [`GenerateRequestUnion` and `[InlineUnion<TFirst, TSecond>]`](../unions.md) use typed storage. Reading `Value` as `object` can still box a struct. See [C# non-boxing access](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/union#non-boxing-access-pattern) and the [measured types](../../benchmarks/Zendiator.V2Benchmarks/Scenarios.cs).
+- A standard C# 15 union can box a struct case. On .NET 10 and 11, [`GenerateRequestUnion` and `InlineUnion`](../unions.md) use typed storage. The attribute accepts two to eight cases. Reading `Value` as `object` can still box a struct. See [C# non-boxing access](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/union#non-boxing-access-pattern) and the [measured types](../../benchmarks/Zendiator.V2Benchmarks/Scenarios.cs).
 
 ## Streaming and cancellation
 
@@ -34,7 +34,7 @@ The steady-state allocation measurements cover warmed typed cursors with compati
 
 ## HTTP and telemetry
 
-The endpoint adapter maps GET, DELETE, POST, PUT, PATCH and SSE. Register each method and path once. Include each request and successful response type in the JSON context. Configure application authentication and authorization separately. The generated 403 response represents an outcome of dispatch.
+The endpoint adapter maps GET, DELETE, POST, PUT, PATCH and SSE. Register each method and path once. Include each request and successful response type in the JSON context. Check [route groups and copied attributes](../aspnetcore.md#group-endpoints-and-apply-authorization) before deployment. Configure authentication and authorization in ASP.NET Core. The generated 403 response represents an outcome of dispatch.
 
 Outbox messages use the concrete type name as a discriminator. Names must be unique under the base contract. Register the generated modifier and use [System.Text.Json metadata mode](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/polymorphism#additional-polymorphic-serialization-details). Plan a data migration before changing persisted command names.
 
@@ -48,7 +48,7 @@ Outbox messages use the concrete type name as a discriminator. Names must be uni
 
 The generator constructs closed generic middleware for known routes, including value-type requests. Application code, dependencies and serializers must also support trimming and Native AOT.
 
-Use PowerShell 7 and a staged local feed containing the 2.1.0 archives. Run the commands on the target host, from the repository root. The scripts select the host runtime identifier.
+Use PowerShell 7 and a staged local feed containing the 2.2.0 archives. Run the commands on the target host, from the repository root. The scripts select the host runtime identifier.
 
 | Host | Native prerequisites |
 | --- | --- |
@@ -57,8 +57,8 @@ Use PowerShell 7 and a staged local feed containing the 2.1.0 archives. Run the 
 | macOS | Xcode command line tools and a terminal, PowerShell and .NET SDK matching the target architecture |
 
 ```powershell
-pwsh -NoProfile -File ./scripts/Test-V2Native.ps1 -PackagesDir ./artifacts/packages -PackageVersion 2.1.0
-pwsh -NoProfile -File ./scripts/aot-matrix-test.ps1 -PackagesDir ./artifacts/packages -PackageVersion 2.1.0
+pwsh -NoProfile -File ./scripts/Test-V2Native.ps1 -PackagesDir ./artifacts/packages -PackageVersion 2.2.0
+pwsh -NoProfile -File ./scripts/aot-matrix-test.ps1 -PackagesDir ./artifacts/packages -PackageVersion 2.2.0
 ```
 
 [The .NET 11 API check](../../scripts/Test-V2Native.ps1) verifies repeated builds and the execution plan. It publishes and runs the native order API and checks outbox replay, value-type middleware, HTTP responses, tracing and metrics. A successful run prints `PASS outbox` followed by its counts.

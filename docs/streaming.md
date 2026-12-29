@@ -1,4 +1,4 @@
-# Stream results with Zendiator 2.1
+# Stream results with Zendiator 2.2
 
 [日本語](streaming.ja.md) · [Setup](getting-started.md) · [Filter and map example](../samples/Zendiator.Sample.GettingStarted/Program.cs)
 
