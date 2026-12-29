@@ -61,7 +61,7 @@ internal static partial class Discovery
     {
         var bases = Bases(type).ToList();
         var json = bases.FirstOrDefault(t => Has(t, "GenerateRequestJsonPolymorphism"));
-        return new(Name(type), type.Name, Traits(type), new(Attributes(type, compilation)),
+        return new(Name(type), type.Name, type.OriginalDefinition.GetDocumentationCommentId(), Traits(type), new(Attributes(type, compilation)),
             Option(Attribute(type, "Notification"), "Strategy"),
             bases.Any(b => b.ContainingNamespace.ToDisplayString() == "Zendiator" && b.Name is "IMultiRequest" or "ISyncMultiRequest"),
             type.IsRefLikeType, Endpoints(type),
@@ -230,6 +230,7 @@ internal static partial class Discovery
                 family = family == Family.Send ? Family.Publish : Family.PublishAsync;
             var message = MessageOf(request, compilation);
             var handler = new Handler(message, family, Name(result), Activation(type, true), method.Name,
+                method.OriginalDefinition.GetDocumentationCommentId()!,
                 new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method, compilation)), ResponseCases(result, compilation, message, out var responses), responses, 0, Traits(result),
                 ReturnsTask: method.ReturnType.Name == "Task" && family is Family.SendAsync or Family.PublishAsync);
             yield return cascade == null ? ConvertIterator(handler, method, method, compilation, token) : handler with
@@ -260,12 +261,16 @@ internal static partial class Discovery
             var cascade = Unwrap(ref result, family.Value, compilation);
             var order = Attribute(type, "HandlerOrder");
             var message = MessageOf(args[0], compilation);
+            var explicitImplementation = implementation?.ExplicitInterfaceImplementations.Length > 0;
+            var target = explicitImplementation ? member : implementation ?? member;
             var handler = new Handler(message, family.Value, Name(result), Activation(type), member.Name,
+                target.OriginalDefinition.GetDocumentationCommentId()!,
                 new(member.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(type, compilation)), ResponseCases(result, compilation, message, out var responses), responses,
                 Option(order, "Order") ?? order?.ConstructorArguments.FirstOrDefault().Value as int? ?? 0,
                 Traits(result),
                 args.Length == 3 ? Name(args[2]) : null,
-                Contract: implementation?.ExplicitInterfaceImplementations.Length > 0 ? Name(contract) : null);
+                Contract: explicitImplementation ? Name(contract) : null,
+                ExplicitReceiver: explicitImplementation ? implementation!.ContainingType.OriginalDefinition.GetDocumentationCommentId() : null);
             yield return cascade == null ? ConvertIterator(handler, type, implementation, compilation, token) : handler with
             {
                 Cascade = cascade
@@ -386,7 +391,8 @@ internal static partial class Discovery
                 awaits && m.ReturnType.Name == "Task",
                 !awaits && name is "Accept" or "Map" && StreamIterator.ContextFreeCallback(m, compilation)));
         }
-        return new(Activation(type, methods.All(m => m.Static)), new(methods.OrderByDescending(m => m.Contract != null)), predicate, Constraints(type.TypeParameters));
+        return new(Activation(type, methods.All(m => m.Static)), type.OriginalDefinition.GetDocumentationCommentId()!,
+            new(methods.OrderByDescending(m => m.Contract != null)), predicate, Constraints(type.TypeParameters));
     }
 
     private static IEnumerable<ISymbol> Scan(INamespaceOrTypeSymbol scope, Compilation compilation, List<Message> notifications)

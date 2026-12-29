@@ -87,7 +87,7 @@ internal sealed partial class Fusion
             var strategy = route.Publish ? ", PublishStrategy? strategy = null" : "";
             var parameter = union.Oblivious ? $"\n#nullable disable annotations\n{union.Type}\n#nullable enable annotations\n" : union.Type;
             var signature = $"{result} {method}({(route.Async ? "" : "in ")}{parameter} request, CancellationToken token = default{strategy})";
-            _api.AppendLine(signature + ";");
+            Declare(signature, matches);
             const string invalid = "throw global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.InvalidCase();";
             _body.AppendLine($"public {signature} {{");
             _body.AppendLine(union.HasHasValue ? "if (!request.HasValue) " + invalid :
@@ -122,7 +122,8 @@ internal sealed partial class Fusion
         if (notifications.Length != 0)
         {
             const string signature = "void Publish<TNotification>(in TNotification notification, CT token = default, PublishStrategy? strategy = null) where TNotification : global::Zendiator.INotification";
-            _api.AppendLine(signature + ";");
+            code.AppendLine();
+            Declare(signature, notifications, body: code);
             code.AppendLine("public " + signature + " {");
             foreach (var route in notifications)
             {

@@ -149,8 +149,11 @@ internal sealed partial class Fusion
                 if (subscriber.Stages.Count == 0)
                     continue;
                 var family = subscriber.Family == Family.PublishAsync ? Family.SendAsync : Family.Send;
+                var id = _routes.Count + _branch++;
                 Dispatch(new(route.Request, family, "void", new[] { subscriber }, subscriber.Stages.ToArray(),
-                    _routes.Count + _branch++), $"Subscriber{route.Index}_{i}", subscriberOnly: true);
+                    id), $"Subscriber{route.Index}_{i}", subscriberOnly: true);
+                if (_split.Contains(id))
+                    _split.Add(route.Index);
             }
         }
         if (route.Request.Multi && !route.Publish)
@@ -162,6 +165,8 @@ internal sealed partial class Fusion
         var sharedCascade = route.Cascade != null && steps.Any(s => s.Around != null);
         if (sharedCascade)
             _fields.AppendLine($"private sealed class Pending{route.Index} {{ internal {route.Cascade!.Envelope}? Value; }}");
+        var offset = _body.Length;
+        string? declaration = null;
         var start = 0;
         while (true)
         {
@@ -175,7 +180,7 @@ internal sealed partial class Fusion
             var strategy = route.Publish ? ", PublishStrategy? strategy = null" : "";
             var signature = $"{route.Return} {name}({(route.Async || wrapped ? "" : "in ")}{route.Request.Type} request, CT token = default{strategy})";
             if (!wrapped && branch == null)
-                _api.AppendLine(signature + ";");
+                declaration = signature;
             if (measured)
             {
                 var call = $"Core{route.Index}(request, token{(route.Publish ? ", strategy" : "")})";
@@ -284,6 +289,8 @@ internal sealed partial class Fusion
             Continuation(route, around.Index + 1);
             start = around.Index + 1;
         }
+        if (declaration != null)
+            Declare(declaration, [route], offset);
     }
 
     private static string SharedReceiver(Service service) =>
@@ -466,10 +473,12 @@ internal sealed partial class Fusion
                 Handlers = new[] { handler },
                 Stages = route.Stages.Concat(handler.Stages).ToArray()
             }, name);
+            if (_split.Contains(id))
+                _split.Add(route.Index);
             branches.Add(name + "(request, token)");
         }
         var signature = $"{route.Return} {route.Method}({(route.Async ? "" : "in ")}{route.Request.Type} request, CancellationToken token = default)";
-        _api.AppendLine(signature + ";");
+        Declare(signature, [route]);
         if (route.Async)
             _body.AppendLine(Pool(route.Void));
         _body.AppendLine($"public {(route.Async ? "async " : "")}{signature} {{");
@@ -478,7 +487,7 @@ internal sealed partial class Fusion
         {
             _body.AppendLine($"var result = new {route.Result}[{branches.Count}]; SendAll(request, result, token); return result; }}");
             signature = $"int SendAll(in {route.Request.Type} request, Span<{route.Result}> destination, CancellationToken token)";
-            _api.AppendLine(signature + ";");
+            Declare(signature, [route]);
             _body.AppendLine($"public {signature} {{");
             Guard(route);
             _body.AppendLine($"if (destination.Length < {branches.Count}) throw new ArgumentException(\"Destination too short.\", nameof(destination));");

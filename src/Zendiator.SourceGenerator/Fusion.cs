@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -8,7 +9,7 @@ namespace Zendiator.SourceGenerator;
 
 internal sealed partial class Fusion(Composition composition)
 {
-    private const string Generated = "[global::System.CodeDom.Compiler.GeneratedCode(\"Zendiator\", \"2.1.0\")]";
+    private static readonly string Generated = $"[global::System.CodeDom.Compiler.GeneratedCode(\"Zendiator\", \"{typeof(Fusion).Assembly.GetName().Version.ToString(3)}\")]";
     internal const string InterceptorAttribute = """
             namespace System.Runtime.CompilerServices
             {
@@ -264,6 +265,57 @@ internal sealed partial class Fusion(Composition composition)
                 }
             }
             """));
+    }
+
+    private void Declare(string signature, Route[] routes, int? offset = null, StringBuilder? body = null)
+    {
+        var links = new StringBuilder();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        string See(string id)
+        {
+            var cref = SecurityElement.Escape(id);
+            if (seen.Add(id))
+                links.AppendLine($"/// <seealso cref=\"{cref}\"/>");
+            return $"<see cref=\"{cref}\"/>";
+        }
+
+        string MessageLink(Message message) =>
+            message.Cref == null ? SecurityElement.Escape(message.Type) : See(message.Cref);
+
+        string Path(Route route)
+        {
+            var steps = new List<string>();
+            if (routes.Length > 1 || route.Publish)
+                steps.Add(MessageLink(route.Request));
+            if (!route.Request.Multi)
+                steps.AddRange(route.Stages.Select(s => See(s.Cref)));
+            var branches = new List<string>();
+            foreach (var handler in route.Handlers)
+            {
+                var branch = new List<string>();
+                if (route.Request.Multi)
+                    branch.AddRange(route.Stages.Select(s => See(s.Cref)));
+                branch.AddRange(handler.Stages.Select(s => See(s.Cref)));
+                branch.Add(handler.ExplicitReceiver == null ? See(handler.Cref) : $"{See(handler.ExplicitReceiver)}.{See(handler.Cref)}");
+                if (handler.Cascade != null)
+                    foreach (var next in handler.Cascade.Messages.OrderByDescending(m => m.Delivery == Delivery.Outbox))
+                        branch.Add($"Cascaded {next.Delivery} {MessageLink(next.Message)}");
+                branches.Add(string.Join(" → ", branch));
+            }
+            if (branches.Count > 0)
+                steps.Add(string.Join(" | ", branches));
+            else if (!composition.PubSub)
+                steps.Add("No subscribers");
+            var path = string.Join(" → ", steps);
+            var flags = string.Join(", ", Optimizations(route).Select(o => $"<c>{SecurityElement.Escape(o)}</c>"));
+            return flags.Length == 0 ? path : path + " (" + flags + ")";
+        }
+
+        var summary = string.Join("<br/>", routes.Select(Path));
+        var docs = $"/// <summary>{summary}</summary>\n{links}";
+        _api.Append(docs).AppendLine(signature + ";");
+        body ??= _body;
+        body.Insert(offset ?? body.Length, docs);
     }
 
     private void Add(Message request, Family family, string result, IEnumerable<Handler> handlers)
