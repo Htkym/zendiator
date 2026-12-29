@@ -45,6 +45,7 @@ public sealed class GenerateHandlerCodeFixProvider : CodeFixProvider
             m is { IsStatic: true, MethodKind: MethodKind.Ordinary, Arity: 0, Parameters.Length: > 0 } &&
             (m.Name is "Handle" or "HandleAsync" || Marked(m))).ToLookup(m => m.Parameters[0].Type, SymbolEqualityComparer.Default);
         var marked = types.Cast<ISymbol>().Concat(methods.SelectMany(g => g)).Where(Marked).ToArray();
+        var pending = new List<(Selection Target, ISymbol? Added, bool Scan, Action Apply)>();
         var declarations = new HashSet<MemberDeclarationSyntax>();
         var additions = new Dictionary<LambdaExpressionSyntax, HashSet<string>>();
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -120,31 +121,45 @@ public sealed class GenerateHandlerCodeFixProvider : CodeFixProvider
             if (entry != null && (selection.Lambda == null || project.GetDocument(selection.Lambda.SyntaxTree) is not { } startup || !CanChange(startup)) ||
                 mark != null && (project.GetDocument(mark.SyntaxTree) is not { } owner || !CanChange(owner)))
                 continue;
-            if (candidate == null)
-            {
-                var name = route.Request.Name + "Handler";
-                var filename = name + ".cs";
-                if (!solution.Workspace.CanApplyChange(ApplyChangesKind.AddDocument) ||
-                    compilation.GetTypeByMetadataName(NamespacePrefix(route.Request) + name) != null ||
-                    project.Documents.Any(d => d.Name.Equals(filename, StringComparison.OrdinalIgnoreCase)))
-                    continue;
-                var content = Skeleton(route.Request, handler, signature, name);
-                if (files.TryGetValue(filename, out var other) && other != content)
-                    continue;
-                files[filename] = content;
-                label = "Generate handler for " + route.Request.Name;
-            }
-            else if (mark == null && entry == null)
+            if (candidate != null && mark == null && entry == null)
                 continue;
-            if (mark != null)
-                declarations.Add(mark);
-            if (entry != null)
+            var added = candidate == null ? handler : mark != null ? candidate : null;
+            if (added != null)
+                selection.NewHandlers.Add(added);
+            pending.Add((selection, added, candidate is IMethodSymbol && !selection.LocalScan, () =>
             {
-                if (!additions.TryGetValue(selection.Lambda!, out var entries))
-                    additions[selection.Lambda!] = entries = new HashSet<string>();
-                entries.Add(entry);
-            }
-            title = label;
+                if (candidate == null)
+                {
+                    var name = route.Request.Name + "Handler";
+                    var filename = name + ".cs";
+                    if (!solution.Workspace.CanApplyChange(ApplyChangesKind.AddDocument) ||
+                        compilation.GetTypeByMetadataName(NamespacePrefix(route.Request) + name) != null ||
+                        project.Documents.Any(d => d.Name.Equals(filename, StringComparison.OrdinalIgnoreCase)))
+                        return;
+                    var content = Skeleton(route.Request, handler, signature, name);
+                    if (files.TryGetValue(filename, out var other) && other != content)
+                        return;
+                    files[filename] = content;
+                    label = "Generate handler for " + route.Request.Name;
+                }
+                if (mark != null)
+                    declarations.Add(mark);
+                if (entry != null)
+                {
+                    if (!additions.TryGetValue(selection.Lambda!, out var entries))
+                        additions[selection.Lambda!] = entries = new HashSet<string>();
+                    entries.Add(entry);
+                }
+                title = label;
+            }));
+        }
+        foreach (var (target, added, scan, apply) in pending)
+        {
+            if (scan && pending.Any(p => p.Added != null && !target.NewHandlers.Contains(p.Added)))
+                continue;
+            if (added != null && registrations.Values.Any(s => s is { LocalScan: true } && !s.NewHandlers.Contains(added)))
+                continue;
+            apply();
         }
         foreach (var group in declarations.Cast<SyntaxNode>().Concat(additions.Keys).GroupBy(n => n.SyntaxTree))
         {
@@ -208,6 +223,7 @@ public sealed class GenerateHandlerCodeFixProvider : CodeFixProvider
         private bool local;
         internal LambdaExpressionSyntax? Lambda => lambda;
         internal HashSet<ISymbol> Handlers { get; } = new(SymbolEqualityComparer.Default);
+        internal HashSet<ISymbol> NewHandlers { get; } = new(SymbolEqualityComparer.Default);
         internal bool LocalScan => local || !scan && Handlers.Count == 0;
 
         internal bool Read(SyntaxNode body, Compilation compilation, CancellationToken ct)

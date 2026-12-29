@@ -255,6 +255,78 @@ public sealed partial class CodeFixTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FixAllCannotExposeAnotherCompositionsNewHandlers(bool restrictedMethod)
+    {
+        using var workspace = new AdhocWorkspace();
+        var restricted = restrictedMethod ? "public static ValueTask<int> HandleAsync(Restricted message) => new(2);" : "";
+        var source = $$"""
+            using System.Threading.Tasks;
+            using Microsoft.Extensions.DependencyInjection;
+            using Zendiator;
+            namespace Shop;
+            [ZendiatorComposition] public class A;
+            [ZendiatorComposition] public class B;
+            public record Public : IRequest<int>;
+            public record Restricted : IRequest<int>;
+            public static class Routes
+            {
+                public static ValueTask<int> HandleAsync(Public message) => new(1);
+                {{restricted}}
+
+                public static void Add(IServiceCollection services)
+                {
+                    services.AddZendiator<A>(c => c.AddHandler<PriceHandler>());
+                    services.AddZendiator<B>(c => c.AddHandler<PriceHandler>());
+                }
+
+                public static void Run(Generated.A.IZendiator a, Generated.B.IZendiator b)
+                {
+                    a.SendAsync(new Public());
+                    b.SendAsync(new Restricted());
+                }
+            }
+            """;
+        var project = AddProject(workspace, "Isolation", source, Price.Replace("public sealed class", "[Handler] public sealed class"));
+        var diagnostics = await Diagnostics(project);
+        Assert.Equal(2, diagnostics.Length);
+        var provider = new GenerateHandlerCodeFixProvider();
+        var document = project.Documents.First();
+        var single = Assert.Single(await Actions(document, diagnostics[0], provider));
+        var context = new FixAllContext(document, provider, FixAllScope.Project, single.EquivalenceKey, provider.FixableDiagnosticIds,
+            new FixDiagnostics(diagnostics), Token);
+        var fix = await provider.GetFixAllProvider().GetFixAsync(context);
+        if (fix != null)
+            await Apply(workspace, fix);
+        var updated = workspace.CurrentSolution.GetProject(project.Id)!;
+        var compilation = (await updated.GetCompilationAsync(Token))!;
+        IEnumerable<string> Routes(string marker) => compilation.GetTypeByMetadataName($"Shop.Generated.{marker}.IZendiator")!
+            .GetMembers("SendAsync").OfType<IMethodSymbol>().Select(m => m.Parameters[0].Type.Name);
+        Assert.DoesNotContain("Restricted", Routes("A"));
+        Assert.DoesNotContain("Public", Routes("B"));
+        if (!restrictedMethod)
+            Assert.Contains("Restricted", Routes("B"));
+    }
+
+    [Fact]
+    public async Task ExplicitRegistrationDoesNotAddASkeletonToAnExistingScan()
+    {
+        using var workspace = new AdhocWorkspace();
+        var startup = Registration + """
+
+            [ZendiatorComposition] public class Other;
+            public static class Scan
+            {
+                public static void Add(IServiceCollection services) => services.AddZendiator<Other>();
+            }
+            """;
+        var project = AddProject(workspace, "Scan", startup, Price.Replace("public sealed class", "[Handler] public sealed class"), Missing);
+        var diagnostic = Assert.Single(await Diagnostics(project));
+        Assert.Empty(await Actions(project.Documents.Last(), diagnostic, new GenerateHandlerCodeFixProvider()));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task MissingHandlerFixCreatesANullableSkeletonAndRegistersItOnlyForExplicitSelection(bool scan)
