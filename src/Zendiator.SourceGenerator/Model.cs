@@ -88,7 +88,7 @@ internal sealed record Service(string Type, int? Lifetime, EquatableArray<string
     public bool Boxed => ValueType && !Shared;
 }
 
-internal sealed record Registration(Service Service, bool TryAdd);
+internal sealed record ServiceRegistration(Service Service, bool TryAdd);
 
 internal enum Delivery
 {
@@ -123,7 +123,7 @@ internal sealed record ExternalMediator(string Type, EquatableArray<string> Meth
 internal sealed record Composition(string Namespace, string? Marker, int Cache, bool Plan, bool Telemetry,
     EquatableArray<Handler> Handlers, EquatableArray<Message> Notifications, EquatableArray<Stage> Stages,
     EquatableArray<Union> Unions, bool Scan, string Intercept, bool Extension, Issue Site, EquatableArray<Issue> Issues,
-    bool Parallel = false, EquatableArray<Registration> Registrations = default, bool GenerateTestProxy = false,
+    bool Parallel = false, EquatableArray<ServiceRegistration> Registrations = default, bool GenerateTestProxy = false,
     EquatableArray<ExternalMediator> ExternalMediators = default, bool TestPubSub = false,
     bool Testing = false, EquatableArray<MiddlewareUse> Uses = default, bool AspNet = false, bool PubSub = false,
     EquatableArray<UnionSelection> UnionSelections = default);

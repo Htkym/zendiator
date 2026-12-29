@@ -10,7 +10,7 @@ namespace Zendiator.SourceGenerator;
 
 internal static partial class Discovery
 {
-    private static IEnumerable<Registration> Registrations(InvocationExpressionSyntax call, IMethodSymbol method, SemanticModel model, CancellationToken token)
+    private static IEnumerable<ServiceRegistration> Registrations(InvocationExpressionSyntax call, IMethodSymbol method, SemanticModel model, CancellationToken token)
     {
         var receiver = method.ReducedFrom != null ? ((MemberAccessExpressionSyntax)call.Expression).Expression :
             call.ArgumentList.Arguments.First().Expression;
