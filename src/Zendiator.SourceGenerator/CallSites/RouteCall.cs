@@ -8,6 +8,12 @@ namespace Zendiator.Tooling;
 
 internal static class RouteCall
 {
+    internal static SimpleNameSyntax? LostSubscription(SemanticModel model, InvocationExpressionSyntax call, CancellationToken ct) =>
+        call is { Parent: ExpressionStatementSyntax, Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Subscribe" or "SubscribeAsync" } access } &&
+        model.GetSymbolInfo(call, ct).Symbol is IMethodSymbol method &&
+        method.ReturnType.ContainingAssembly?.Name == "Zendiator.PubSub" &&
+        method.ReturnType.ToDisplayString() == "Zendiator.PubSub.PubSubSubscription" ? access.Name : null;
+
     internal static (SimpleNameSyntax Name, INamedTypeSymbol Receiver, INamedTypeSymbol Request, INamedTypeSymbol Contract)?
         Missing(SemanticModel model, InvocationExpressionSyntax call, CancellationToken ct)
     {

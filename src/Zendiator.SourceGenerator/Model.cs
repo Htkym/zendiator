@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
@@ -14,6 +15,8 @@ internal static class GeneratorDiagnostics
 
 internal sealed record Issue(string Id, string Message, string File, TextSpan Span, LinePositionSpan Lines)
 {
+    internal (string Response, string Case)? MissingCase { get; init; }
+
     public static Issue At(string id, string message, Location location) =>
         new(id, message, location.GetLineSpan().Path, location.SourceSpan, location.GetLineSpan().Span);
 
@@ -27,7 +30,9 @@ internal sealed record Issue(string Id, string Message, string File, TextSpan Sp
                 "ZEN2002" or "ZEN2015" => DiagnosticSeverity.Warning,
                 _ => DiagnosticSeverity.Error
             }),
-            trees?.Length == 1 ? Location.Create(trees[0], Span) : Location.Create(File, Span, Lines), Message));
+            trees?.Length == 1 ? Location.Create(trees[0], Span) : Location.Create(File, Span, Lines),
+            properties: MissingCase is { } missing ? ImmutableDictionary<string, string?>.Empty
+                .Add("Response", missing.Response).Add("Case", missing.Case) : null, Message));
     }
 }
 

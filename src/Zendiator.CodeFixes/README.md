@@ -1,11 +1,11 @@
-# Zendiator.CodeFixes 2.1
+# Zendiator.CodeFixes 2.2
 
-This optional Roslyn package adds C# code actions for Zendiator 2.1 registration and migration. The generator supplies the routing diagnostics. The CodeFixes package includes the MediatR analyzer. Add the code fixes as a private development dependency in each project where you want the actions.
+This optional Roslyn package fixes Zendiator registration, response unions and subscription ownership in your editor. It also includes the MediatR migration analyzer. Add the package as a private development dependency in each project where you want the actions.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="Zendiator" Version="2.1.0" />
-  <PackageReference Include="Zendiator.CodeFixes" Version="2.1.0" PrivateAssets="all" />
+  <PackageReference Include="Zendiator" Version="2.2.0" />
+  <PackageReference Include="Zendiator.CodeFixes" Version="2.2.0" PrivateAssets="all" />
 </ItemGroup>
 ```
 
@@ -15,11 +15,13 @@ Open the diagnostic in your editor and review the proposed edit.
 
 | Diagnostic | Code action | What changes |
 | --- | --- | --- |
-| `ZEN0035` | **Add Handler attribute** | Marks the class selected by `AddHandler<T>()`. Fix All covers the current document. |
-| `ZEN2001` | **Generate handler for …** or **Register …** | Creates a skeleton or selects an existing handler. The action adds an explicit registration where needed. |
+| `ZEN0035` | **Add Handler attribute** | Marks the handler selected by `AddHandler<T>()`. Use project or solution scope for declarations in other files. |
+| `ZEN2001` | **Generate handler for …**, **Register …** or **Scan handlers in …** | Reuses a matching handler or creates a skeleton. The action follows `AddModule<T>()` and updates the calling composition. |
 | `ZEN2002` | **Migrate to Zendiator v2** | Migrates the old DI import and supported middleware. Fix All can update the solution. |
+| `ZEN2010` | **Add … to …** | Adds the missing short-circuit case to a local C# 15 response `union`. Review switches over the response after applying the fix. |
+| `ZEN2030` | **Dispose subscription with using var** | Keeps a subscription until the enclosing block exits. Store the handle yourself for a longer lifetime. |
 
-A missing route needs an editable project, one matching registration and an unambiguous handler choice. Replace the generated `NotImplementedException` before running the application. If several handlers could match, choose the correct one with `AddHandler<T>()`.
+For `ZEN0035` and `ZEN2001`, **Fix All** can target a document, project or solution. A missing route needs one matching registration and an unambiguous handler choice. The action can mark a matching static `Handle` or `HandleAsync` method. If a local scan would also select unrelated handlers, review the registration manually. Replace each generated `NotImplementedException` before running the application.
 
 ## Migrate MediatR handlers
 

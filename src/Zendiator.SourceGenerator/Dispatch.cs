@@ -333,7 +333,12 @@ internal sealed partial class Fusion
             var type = outcome ? before.Result.Substring(0, before.Result.Length - 1).Substring(before.Result.IndexOf('<') + 1) : before.Result.TrimEnd('?');
             if (!route.Handlers.Any(h => h.Cases.Contains(type)))
             {
-                Reject($"Response {route.Result} must include the short-circuit case {type}.", "ZEN2010");
+                _issues.Add(composition.Site with
+                {
+                    Id = "ZEN2010",
+                    Message = $"Response {route.Result} must include the short-circuit case {type}.",
+                    MissingCase = (route.Result, type)
+                });
                 return;
             }
             var validation = "failure" + step.Index;

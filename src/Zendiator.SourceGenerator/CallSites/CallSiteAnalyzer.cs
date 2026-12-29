@@ -27,11 +27,8 @@ public sealed class CallSiteAnalyzer : DiagnosticAnalyzer
         context.RegisterSyntaxNodeAction(c =>
         {
             var call = (InvocationExpressionSyntax)c.Node;
-            if (call is { Parent: ExpressionStatementSyntax, Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Subscribe" or "SubscribeAsync" } access } &&
-                c.SemanticModel.GetSymbolInfo(call, c.CancellationToken).Symbol is IMethodSymbol method &&
-                method.ReturnType.ContainingAssembly?.Name == "Zendiator.PubSub" &&
-                method.ReturnType.ToDisplayString() == "Zendiator.PubSub.PubSubSubscription")
-                c.ReportDiagnostic(Diagnostic.Create(LostSubscription, access.Name.GetLocation()));
+            if (RouteCall.LostSubscription(c.SemanticModel, call, c.CancellationToken) is { } subscription)
+                c.ReportDiagnostic(Diagnostic.Create(LostSubscription, subscription.GetLocation()));
             if (RouteCall.Missing(c.SemanticModel, call, c.CancellationToken) is { } route)
                 c.ReportDiagnostic(Diagnostic.Create(Unregistered, route.Name.GetLocation(),
                     route.Receiver, route.Name.Identifier.ValueText, route.Request));

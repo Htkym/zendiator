@@ -5,6 +5,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Zendiator.Tooling;
 
 namespace Zendiator.SourceGenerator;
 
@@ -425,28 +426,13 @@ internal static partial class Discovery
         }
     }
 
-    private static SyntaxNode? ModuleBody(INamedTypeSymbol type, Compilation compilation, CancellationToken token)
-    {
-        if (!Has(type, "ZendiatorModule") || !compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
-            return null;
-        var methods = type.GetMembers("Configure").OfType<IMethodSymbol>().Where(m =>
-            m.IsStatic && m.DeclaredAccessibility == Accessibility.Public && m.ReturnsVoid && m.Arity == 0 &&
-            m.Parameters.Length == 1 && m.Parameters[0].RefKind == RefKind.None &&
-            m.Parameters[0].Type.ToDisplayString() == "Zendiator.ZendiatorConfiguration").ToArray();
-        if (methods.Length != 1 ||
-            methods[0].DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(token) is not MethodDeclarationSyntax declaration ||
-            !compilation.ContainsSyntaxTree(declaration.SyntaxTree))
-            return null;
-        return (SyntaxNode?)declaration.Body ?? declaration.ExpressionBody?.Expression;
-    }
-
     internal static SourceFile? ModuleInterceptor(GeneratorSyntaxContext context, CancellationToken token)
     {
         var call = (InvocationExpressionSyntax)context.Node;
         var model = context.SemanticModel;
         if (model.GetSymbolInfo(call, token).Symbol is not IMethodSymbol { Arity: 1 } method ||
             method.ContainingType.ToDisplayString() != "Zendiator.ZendiatorConfiguration" ||
-            method.TypeArguments[0] is not INamedTypeSymbol module || ModuleBody(module, model.Compilation, token) == null ||
+            method.TypeArguments[0] is not INamedTypeSymbol module || Registration.ModuleBody(module, model.Compilation, token) == null ||
             model.GetInterceptableLocation(call, token) is not { } location)
             return null;
         return new("Module" + PooledProducerGeneration.Id(location.Data) + ".g.cs", $$"""
@@ -600,7 +586,7 @@ internal static partial class Discovery
                 switch (method.Name)
                 {
                     case "AddModule" when type != null:
-                        if (ModuleBody(type, compilation, token) is not { } moduleBody)
+                        if (Registration.ModuleBody(type, compilation, token) is not { } moduleBody)
                             Reject(call, $"{type.Name} must be a local [ZendiatorModule] with one public static void Configure(ZendiatorConfiguration) method.");
                         else if (!modules.Add(type))
                             Reject(call, $"Circular module reference to {type.Name}.");

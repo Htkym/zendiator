@@ -5,7 +5,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
@@ -18,34 +17,27 @@ public sealed class MissingHandlerAttributeCodeFixProvider : CodeFixProvider
 {
     public override ImmutableArray<string> FixableDiagnosticIds => ImmutableArray.Create("ZEN0035");
 
-    public override FixAllProvider GetFixAllProvider() => FixAllProvider.Create(async (context, doc, diagnostics) =>
-        (await ApplyAsync(doc, diagnostics, true, context.CancellationToken).ConfigureAwait(false))?.GetDocument(doc.Id),
-        ImmutableArray.Create(FixAllScope.Document));
+    public override FixAllProvider GetFixAllProvider() => new HandlerFixAllProvider();
 
     public override async Task RegisterCodeFixesAsync(CodeFixContext context)
     {
         var solution = context.Document.Project.Solution;
-        var changed = await ApplyAsync(context.Document, context.Diagnostics, false, context.CancellationToken).ConfigureAwait(false);
-        if (changed != null)
-            context.RegisterCodeFix(CodeAction.Create("Add Handler attribute", ct =>
-                Task.FromResult(solution.Workspace.CurrentSolution == solution ? changed : solution.Workspace.CurrentSolution),
-                "Zendiator.AddHandlerAttribute"), context.Diagnostics);
+        var changed = await ApplyAsync(context.Document.Project, context.Diagnostics, false, context.CancellationToken).ConfigureAwait(false);
+        if (changed != solution)
+            context.RegisterCodeFix(HandlerFixAllProvider.Action(solution, changed, "Add Handler attribute", "Zendiator.AddHandlerAttribute"), context.Diagnostics);
     }
 
-    private static async Task<Solution?> ApplyAsync(Document document, ImmutableArray<Diagnostic> diagnostics, bool sameDocument, CancellationToken ct)
+    internal static async Task<Solution> ApplyAsync(Project project, ImmutableArray<Diagnostic> diagnostics, bool sameDocument, CancellationToken ct)
     {
-        var solution = document.Project.Solution;
-        if (!CanChange(document))
-            return null;
-        var model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
-        if (model == null)
-            return null;
-        var root = await model.SyntaxTree.GetRootAsync(ct).ConfigureAwait(false);
+        var solution = project.Solution;
         var targets = new HashSet<TypeDeclarationSyntax>();
         foreach (var diagnostic in diagnostics)
         {
-            if (diagnostic.Id != "ZEN0035" || diagnostic.Location.SourceTree != model.SyntaxTree)
+            if (diagnostic.Id != "ZEN0035" || diagnostic.Location.SourceTree is not { } tree ||
+                project.GetDocument(tree) is not { } document || !CanChange(document) ||
+                await document.GetSemanticModelAsync(ct).ConfigureAwait(false) is not { } model)
                 continue;
+            var root = await tree.GetRootAsync(ct).ConfigureAwait(false);
             var argument = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true);
             if (argument.Parent is not TypeArgumentListSyntax { Arguments.Count: 1, Parent: GenericNameSyntax name } ||
                 model.GetSymbolInfo(name, ct).Symbol is not IMethodSymbol
@@ -56,16 +48,14 @@ public sealed class MissingHandlerAttributeCodeFixProvider : CodeFixProvider
                     "IRequestHandler" or "ISyncRequestHandler" or "IStreamHandler" or "IStreamSourceHandler" or
                     "INotificationHandler" or "ISyncNotificationHandler") ||
                 UnmarkedDeclaration(handler, model.Compilation, ct) is not { } declaration ||
-                sameDocument && declaration.SyntaxTree != model.SyntaxTree)
+                sameDocument && declaration.SyntaxTree != tree ||
+                project.GetDocument(declaration.SyntaxTree) is not { } target || !CanChange(target))
                 continue;
             targets.Add(declaration);
         }
-        if (targets.Count == 0)
-            return null;
         foreach (var group in targets.GroupBy(t => t.SyntaxTree))
         {
-            if (solution.GetDocument(group.Key) is not { } target || !CanChange(target))
-                return null;
+            var target = project.GetDocument(group.Key)!;
             var targetRoot = await group.Key.GetRootAsync(ct).ConfigureAwait(false);
             solution = solution.WithDocumentSyntaxRoot(target.Id, targetRoot.ReplaceNodes(group, (original, current) => AddAttribute(original, current)));
         }
@@ -92,7 +82,7 @@ public sealed class MissingHandlerAttributeCodeFixProvider : CodeFixProvider
             ? null : declarations[0];
     }
 
-    internal static TypeDeclarationSyntax AddAttribute(TypeDeclarationSyntax original, TypeDeclarationSyntax current)
+    internal static T AddAttribute<T>(T original, T current) where T : MemberDeclarationSyntax
     {
         var text = original.SyntaxTree.GetText();
         var line = text.Lines.GetLineFromPosition(original.SpanStart);
@@ -104,6 +94,6 @@ public sealed class MissingHandlerAttributeCodeFixProvider : CodeFixProvider
         var marker = AttributeList(SingletonSeparatedList(Attribute(ParseName("global::Zendiator.HandlerAttribute"))))
             .WithLeadingTrivia(current.GetLeadingTrivia()).WithTrailingTrivia(EndOfLine(eol), Whitespace(indent));
         var declaration = current.WithoutLeadingTrivia();
-        return declaration.WithAttributeLists(declaration.AttributeLists.Insert(0, marker));
+        return (T)declaration.WithAttributeLists(declaration.AttributeLists.Insert(0, marker));
     }
 }

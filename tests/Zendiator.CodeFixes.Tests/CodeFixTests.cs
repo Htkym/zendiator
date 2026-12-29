@@ -98,8 +98,76 @@ public sealed partial class CodeFixTests
         using var exports = new System.Composition.Hosting.ContainerConfiguration()
             .WithAssembly(typeof(MiddlewareCodeFixProvider).Assembly).CreateContainer();
         var ids = exports.GetExports<CodeFixProvider>().SelectMany(p => p.FixableDiagnosticIds).Order().ToArray();
-        Assert.Equal(["ZEN0035", "ZEN2001", "ZEN2002", "ZEN2003"], ids);
+        Assert.Equal(["ZEN0035", "ZEN2001", "ZEN2002", "ZEN2003", "ZEN2010", "ZEN2030"], ids);
     }
+
+    [Fact]
+    public async Task LostSubscriptionFixRetainsBothHandlesWithoutShadowingALaterVariable()
+    {
+        using var workspace = new AdhocWorkspace();
+        var project = AddProject(workspace, "Events", """
+            public class Consumer
+            {
+                public int Listen(Zendiator.PubSub.ISubscriber<int> events)
+                {
+                    events.Subscribe(n => { });
+                    events.SubscribeAsync((n, ct) => default);
+                    int subscription = events.SubscriberCount;
+                    return subscription;
+                }
+            }
+            """);
+        for (int i = 2; i > 0; --i)
+        {
+            var diagnostics = await Diagnostics(project);
+            Assert.Equal(i, diagnostics.Length);
+            var diagnostic = diagnostics[0];
+            Assert.Equal("ZEN2030", diagnostic.Id);
+            var action = Assert.Single(await Actions(project.Documents.Single(), diagnostic, new RouteCodeFixProvider()));
+            await Apply(workspace, action);
+            project = workspace.CurrentSolution.GetProject(project.Id)!;
+        }
+        await Compiles(project);
+        Assert.Equal(2, (await project.Documents.Single().GetTextAsync(Token)).ToString().Split("using var ").Length - 1);
+    }
+
+#if NET11_0_OR_GREATER
+    [Theory]
+    [InlineData("Rejected?")]
+    [InlineData("UnionOutcome<Rejected>")]
+    public async Task ShortCircuitFixAddsTheExactCaseToALocalResponseUnion(string outcome)
+    {
+        using var workspace = new AdhocWorkspace();
+        var project = AddProject(workspace, "Orders", $$"""
+            using Zendiator;
+            namespace Shop;
+            public record Rejected;
+            public record Request : ISyncRequest<Reply>
+            {
+                [Handler] public static Reply Handle(Request request) => default;
+            }
+            [Middleware] public class Guard
+            {
+                public static {{outcome}} Before(Request request) => default;
+            }
+            public static class Startup
+            {
+                public static void Add(Microsoft.Extensions.DependencyInjection.IServiceCollection services) =>
+                    services.AddZendiator(c => c.UseMiddleware<Guard>());
+            }
+            """, "namespace Shop; public union Reply(int, string);");
+        var diagnostic = Assert.Single(await MarkerDiagnostics(project));
+        Assert.Equal("ZEN2010", diagnostic.Id);
+        var provider = new RouteCodeFixProvider();
+        var action = Assert.Single(await Actions(project.Documents.First(), diagnostic, provider));
+        await Apply(workspace, action);
+        var updated = workspace.CurrentSolution.GetProject(project.Id)!;
+        Assert.Contains("Reply(int, string, global::Shop.Rejected)", (await updated.Documents.Last().GetTextAsync(Token)).ToString());
+        Assert.Empty(await MarkerDiagnostics(updated));
+        Assert.Empty(await Actions(updated.Documents.First(), diagnostic, provider));
+        await Compiles(updated);
+    }
+#endif
 
     [Fact]
     public async Task OnlyMissingTypedRoutesOnGeneratedReceiversAreReported()
