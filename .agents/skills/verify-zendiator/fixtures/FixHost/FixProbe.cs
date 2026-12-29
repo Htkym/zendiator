@@ -32,12 +32,14 @@ internal static class FixProbe
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(fixPath);
         using var composition = new ContainerConfiguration().WithAssembly(assembly).CreateContainer();
         var providers = composition.GetExports<CodeFixProvider>().ToArray();
-        Check(providers.SelectMany(p => p.FixableDiagnosticIds).Order().SequenceEqual(["ZEN0035", "ZEN2001", "ZEN2002", "ZEN2003"]), "Missing v2 provider");
+        Check(providers.SelectMany(p => p.FixableDiagnosticIds).Order().SequenceEqual(["ZEN0035", "ZEN2001", "ZEN2002", "ZEN2003", "ZEN2010", "ZEN2030"]), "Missing v2 provider");
         var provider = providers.Single(p => p.FixableDiagnosticIds.Contains("ZEN0035"));
         Check(provider.GetType().Assembly == assembly, "Wrong code-fix export assembly");
         Check(provider.FixableDiagnosticIds.SequenceEqual(["ZEN0035"]), "Unexpected diagnostic ID contract");
         var scopes = provider.GetFixAllProvider()!.GetSupportedFixAllScopes().ToArray();
-        Check(scopes.SequenceEqual([FixAllScope.Document]), "Unexpected Fix All scope");
+        Check(scopes.ToHashSet().SetEquals([FixAllScope.Document, FixAllScope.Project, FixAllScope.Solution]), "Unexpected Fix All scope");
+        var missing = providers.Single(p => p.FixableDiagnosticIds.Contains("ZEN2001"));
+        Check(scopes.ToHashSet().SetEquals(missing.GetFixAllProvider()!.GetSupportedFixAllScopes()), "Missing handler Fix All scope");
 
         var csharpWorkspace = Assembly.Load("Microsoft.CodeAnalysis.CSharp.Workspaces");
         var workspaceServices = MefHostServices.Create(MefHostServices.DefaultAssemblies.Append(csharpWorkspace).Distinct());
