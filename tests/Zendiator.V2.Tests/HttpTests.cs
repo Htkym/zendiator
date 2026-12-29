@@ -2,6 +2,7 @@ using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -23,8 +24,13 @@ public enum State
     New, Done
 }
 
+[Authorize("catalog")]
+public abstract record CatalogRequest;
+
 [MapGet("/items/{id}")]
-public sealed record Find(int Id, string Text, State State, decimal? Price, int Page = 1) : IRequest<string>;
+[Authorize("reader", Roles = "staff", AuthenticationSchemes = "Cookies")]
+[Tags("Items", "Inventory")]
+public sealed record Find(int Id, string Text, State State, decimal? Price, int Page = 1) : CatalogRequest, IRequest<string>;
 
 [MapDelete("/items/{id}")]
 public readonly record struct Remove(int Id) : ISyncRequest;
@@ -55,7 +61,22 @@ public sealed class ValidateName
 }
 
 [MapSse("/events/{count}", EventType = "progress")]
+[AllowAnonymous]
 public sealed record Updates(int Count) : IStreamRequest<string>;
+
+[Authorize("notes")]
+public sealed record Note(int Id) : IRequest<string>, ISyncRequest<string>;
+
+[Handler]
+public sealed class Notes : IRequestHandler<Note, string>, ISyncRequestHandler<Note, string>
+{
+    [HttpGet("/notes/{id}"), HttpDelete("/notes/{id}")]
+    public string Handle(Note request, CancellationToken token) => $"sync:{request.Id}";
+
+    [HttpPost("/notes"), HttpPut("/notes"), HttpPatch("/notes")]
+    [Authorize(Roles = "editor")]
+    public ValueTask<string> HandleAsync(Note request, CancellationToken token) => new($"async:{request.Id}");
+}
 
 [Handler]
 public sealed class Lookup : IRequestHandler<Find, string>
@@ -119,6 +140,7 @@ public sealed class HttpTests
             c.AddHandler<Lookup>();
             c.AddHandler<Delete>();
             c.AddHandler<Edit>();
+            c.AddHandler<Notes>();
             c.AddHandler<PublishUpdates>();
             c.UseMiddleware<ValidateName>();
         });
@@ -167,6 +189,43 @@ public sealed class HttpTests
     }
 
     private static string Body(HttpContext context) => Encoding.UTF8.GetString(((MemoryStream)context.Response.Body).ToArray());
+
+    [Fact]
+    public async Task Route_groups_combine_request_metadata_with_group_conventions()
+    {
+        await using var app = Build();
+        var group = app.MapGroup("/v1");
+        group.MapZendiatorEndpoints<Web>().RequireAuthorization("group");
+        var find = Route(app, "GET", "/v1/items/{id}");
+        Assert.Equal(["Items", "Inventory"], find.Metadata.GetRequiredMetadata<ITagsMetadata>().Tags);
+        var policies = find.Metadata.GetOrderedMetadata<IAuthorizeData>();
+        Assert.Equal(["group", "catalog", "reader"], policies.Select(p => p.Policy));
+        Assert.Equal("staff", policies[2].Roles);
+        Assert.Equal("Cookies", policies[2].AuthenticationSchemes);
+        Assert.Null(find.Metadata.GetMetadata<IAllowAnonymous>());
+        var updates = Route(app, "GET", "/v1/events/{count}");
+        Assert.NotNull(updates.Metadata.GetMetadata<IAllowAnonymous>());
+    }
+
+    [Fact]
+    public async Task Mvc_verbs_invoke_the_decorated_method_and_keep_its_policies()
+    {
+        await using var app = Build();
+        foreach (var method in new[] { "GET", "DELETE" })
+        {
+            var endpoint = Route(app, method, "/notes/{id}");
+            Assert.Equal("notes", Assert.Single(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()).Policy);
+            Assert.Equal("\"sync:17\"", Body(await Invoke(app, endpoint)));
+        }
+        foreach (var method in new[] { "POST", "PUT", "PATCH" })
+        {
+            var endpoint = Route(app, method, "/notes");
+            var policies = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>();
+            Assert.Equal("notes", policies[0].Policy);
+            Assert.Equal("editor", policies[1].Roles);
+            Assert.Equal("\"async:7\"", Body(await Invoke(app, endpoint, input: """{"id":7}""")));
+        }
+    }
 
     [Fact]
     public async Task Named_routes_bind_the_path_before_the_query_and_support_optional_parameters()

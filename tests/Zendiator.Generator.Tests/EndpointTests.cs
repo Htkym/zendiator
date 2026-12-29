@@ -36,6 +36,44 @@ public sealed partial class GeneratorTests
     }
 
     [Fact]
+    public void Static_http_handlers_support_group_chaining_and_detect_duplicate_request_routes()
+    {
+        var source = Imports + """
+            public sealed record Find(int Id) : IRequest<int>
+            {
+                [Handler, Microsoft.AspNetCore.Mvc.HttpGet("/orders/{id}")]
+                public static ValueTask<int> HandleAsync(Find request) => new(request.Id);
+            }
+            public static class Routes
+            {
+                public static Microsoft.AspNetCore.Routing.RouteGroupBuilder Map(Microsoft.AspNetCore.Routing.RouteGroupBuilder group)
+                    => group.MapZendiatorEndpoints();
+            }
+            """ + Configure();
+        Compile(SyncCompilation(source, "StaticHttp"));
+        var duplicate = source.Replace("public sealed record Find", "[MapGet(\"/orders/{id}\")] public sealed record Find");
+        var driver = SyncDriver().RunGenerators(SyncCompilation(duplicate, "Duplicate"), TestContext.Current.CancellationToken);
+        Assert.Contains(driver.GetRunResult().Diagnostics, d => d.Id == "ZEN2000" && d.GetMessage().Contains("Duplicate HTTP GET", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Multi_request_cannot_borrow_anonymous_access_from_one_handler()
+    {
+        var source = SyncCompilation(Imports + """
+            [MapPost("/orders"), Microsoft.AspNetCore.Authorization.Authorize]
+            public sealed record Order : IMultiRequest<int>
+            {
+                [Handler, Microsoft.AspNetCore.Authorization.AllowAnonymous]
+                public static ValueTask<int> First(Order request) => new(1);
+                [Handler]
+                public static ValueTask<int> Second(Order request) => new(2);
+            }
+            """ + Configure(), "ConflictingMetadata");
+        var driver = SyncDriver().RunGenerators(source, TestContext.Current.CancellationToken);
+        Assert.Contains(driver.GetRunResult().Diagnostics, d => d.Id == "ZEN2000" && d.GetMessage().Contains("HTTP metadata", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Sse_and_get_cannot_share_the_same_http_method_and_pattern()
     {
         var source = SyncCompilation(Imports + """

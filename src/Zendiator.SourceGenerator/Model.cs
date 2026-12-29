@@ -39,7 +39,8 @@ internal enum Family
 }
 
 internal sealed record JsonRoot(string Type, string? Declaration);
-internal sealed record Endpoint(string Method, string Pattern, string? EventType, string? Arguments, string? Error)
+internal sealed record Endpoint(string Method, string Pattern, string? EventType, string? Arguments, string? Error,
+    string Metadata, bool OnHandler)
 {
     internal string Verb => Method == "Sse" ? "Get" : Method;
     internal bool Body => Verb is "Post" or "Patch" or "Put";

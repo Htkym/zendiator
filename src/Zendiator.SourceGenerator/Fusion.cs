@@ -125,6 +125,8 @@ internal sealed partial class Fusion(Composition composition)
             var first = same.First();
             if (same.Count() > 1 && !first.Request.Multi)
                 Reject("Multiple handlers for " + first.Request.Type + ".");
+            else if (composition.AspNet && first.Request.Multi && same.Skip(1).Any(h => !h.Request.Endpoints.Equals(first.Request.Endpoints)))
+                Reject($"All handlers for {first.Request.Type} must share HTTP metadata and routes. Declare them on the request.");
             else
                 Add(first.Request, first.Family, first.Result, same);
         }

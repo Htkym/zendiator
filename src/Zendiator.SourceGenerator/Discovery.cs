@@ -57,14 +57,14 @@ internal static partial class Discovery
         Implements(type, "Zendiator.INotification") && ctx.SemanticModel.Compilation.IsSymbolAccessibleWithin(type, ctx.SemanticModel.Compilation.Assembly)
             ? MessageOf(type, ctx.SemanticModel.Compilation) : null;
 
-    private static Message MessageOf(ITypeSymbol type, Compilation compilation)
+    private static Message MessageOf(ITypeSymbol type, Compilation compilation, INamedTypeSymbol? owner = null, IMethodSymbol? handler = null)
     {
         var bases = Bases(type).ToList();
         var json = bases.FirstOrDefault(t => Has(t, "GenerateRequestJsonPolymorphism"));
         return new(Name(type), type.Name, type.OriginalDefinition.GetDocumentationCommentId(), Traits(type), new(Attributes(type, compilation)),
             Option(Attribute(type, "Notification"), "Strategy"),
             bases.Any(b => b.ContainingNamespace.ToDisplayString() == "Zendiator" && b.Name is "IMultiRequest" or "ISyncMultiRequest"),
-            type.IsRefLikeType, Endpoints(type),
+            type.IsRefLikeType, Endpoints(type, owner, handler),
             json == null ? null : new JsonRoot(Name(json), json.DeclaringSyntaxReferences.IsEmpty ? null :
                 json.TypeKind == TypeKind.Interface ? "interface" : json.IsRecord ? "record" : "class"), Public(type),
             new(type.GetAttributes().Where(a => a.AttributeClass != null).Select(a => Name(a.AttributeClass!))),
@@ -229,7 +229,7 @@ internal static partial class Discovery
             var cascade = Unwrap(ref result, family, compilation);
             if (Implements(request, "Zendiator.INotification"))
                 family = family == Family.Send ? Family.Publish : Family.PublishAsync;
-            var message = MessageOf(request, compilation);
+            var message = MessageOf(request, compilation, type, method);
             var handler = new Handler(message, family, Name(result), Activation(type, true), method.Name,
                 method.OriginalDefinition.GetDocumentationCommentId()!,
                 new(method.Parameters.Skip(1).Select(p => Name(p.Type))), new(Attributes(method, compilation)), ResponseCases(result, compilation, message, out var responses), responses, 0, Traits(result),
@@ -261,7 +261,7 @@ internal static partial class Discovery
             var result = args.Length > 1 ? args[1] : compilation.GetSpecialType(SpecialType.System_Void);
             var cascade = Unwrap(ref result, family.Value, compilation);
             var order = Attribute(type, "HandlerOrder");
-            var message = MessageOf(args[0], compilation);
+            var message = MessageOf(args[0], compilation, type, implementation);
             var explicitImplementation = implementation?.ExplicitInterfaceImplementations.Length > 0;
             var target = explicitImplementation ? member : implementation ?? member;
             var handler = new Handler(message, family.Value, Name(result), Activation(type), member.Name,
@@ -307,16 +307,21 @@ internal static partial class Discovery
                 yield return Middleware(stage, null, compilation);
             else if (Attribute(attribute, "Middleware")?.ConstructorArguments.FirstOrDefault().Value is INamedTypeSymbol meta)
             {
-                var config = "new " + Name(attribute) + "(" + string.Join(", ", data.ConstructorArguments.Select(Constant)) + ")";
-                if (data.NamedArguments.Length != 0)
-                    config += " { " + string.Join(", ", data.NamedArguments.Select(a => "@" + a.Key + " = " + Constant(a.Value))) + " }";
                 yield return Middleware(meta, null, compilation) with
                 {
-                    Config = config,
+                    Config = AttributeExpression(data),
                     ConfigType = Name(attribute)
                 };
             }
         }
+    }
+
+    private static string AttributeExpression(AttributeData data)
+    {
+        var expression = "new " + Name(data.AttributeClass!) + "(" + string.Join(", ", data.ConstructorArguments.Select(Constant)) + ")";
+        if (data.NamedArguments.Length != 0)
+            expression += " { " + string.Join(", ", data.NamedArguments.Select(a => "@" + a.Key + " = " + Constant(a.Value))) + " }";
+        return expression;
     }
 
     private static string Constant(TypedConstant value) =>
