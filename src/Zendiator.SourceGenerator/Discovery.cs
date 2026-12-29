@@ -175,7 +175,8 @@ internal static partial class Discovery
             shared && !isStatic && ctor != null ? new(ctor.Parameters.Select(p => Activation((INamedTypeSymbol)p.Type))) : default,
             constructors.Length == 1 && ctor!.Parameters.All(p => !p.IsOptional && p.GetAttributes().IsEmpty),
             Implements(type, "System.IDisposable") || Implements(type, "System.IAsyncDisposable"), Has(type, "ThreadSafeScoped"),
-            !shared && lifetime == 1 && EmptyConstructor(type));
+            !shared && lifetime == 1 && EmptyConstructor(type),
+            type.Locations.FirstOrDefault(l => l.IsInSource) is { } location ? Issue.At("", "", location) : null);
     }
 
     private static Cascade? Unwrap(ref ITypeSymbol result, Family family, Compilation compilation)
