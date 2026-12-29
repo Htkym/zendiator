@@ -1,4 +1,4 @@
-# Zendiator 2.1 middleware, notifications and tests
+# Zendiator 2.2 middleware, notifications and tests
 
 [日本語](pipelines.ja.md) · [Registration](dispatch.md) · [Streams](streaming.md) · [Response unions](unions.md)
 
@@ -49,6 +49,10 @@ public sealed class Multiply
         => result * settings.Factor;
 }
 ```
+
+In an editor that shows XML documentation, hover over `SendAsync` in this example. Follow the links from `Adjust` and `Multiply` to `Read.HandleAsync`. The generated overloads on both `IZendiator` and `Mediator` show the selected stages, handler methods, `Cascaded` destinations and optimizations. For an explicit interface implementation, use the links to the implementing class and the interface method.
+
+To compare all routes, enable the [execution plan](diagnostics/configuration.md#execution-plan) and open `obj/ZendiatorPlan.md`. The table and diagram show HTTP status codes and follow-up deliveries.
 
 The generator evaluates `IsAssignableTo<T>()` at build time and checks generic constraints. For a generic stage, register `c.AddOpenMiddleware(typeof(Timing<,>))`. The type arguments are the request and result. A one-argument stage takes the request type.
 
@@ -145,7 +149,7 @@ Lower `HandlerOrder` values start first. Ties use the fully qualified handler ty
 | `SequentialContinueAndAggregate` | Invoke the remaining subscribers in order and report failures in an `AggregateException`. |
 | `ParallelWhenAll` | Start subscribers in order, await all pending operations and aggregate failures. Synchronous work runs inline. |
 
-Parallel subscribers share the current scope. Choose a sequential strategy when a scoped dependency cannot handle overlapping calls. See the [order, failure and concurrency tests](../tests/Zendiator.V2.Tests/NotificationTests.cs).
+Parallel subscribers share the current scope. If two subscribers use the same scoped `DbContext`, choose a sequential strategy. [ZEN2015](diagnostics/configuration.md#lifetime-checks) warns about shared scoped services on statically configured parallel routes. A per-call `strategy:` override needs a separate review. See the [order, failure and concurrency tests](../tests/Zendiator.V2.Tests/NotificationTests.cs).
 
 ## Test a handler
 
@@ -185,7 +189,11 @@ Use `Cascaded<TResponse,TFirst,TSecond>` for two messages. A null message is ski
 | `IRequest` or `ISyncRequest` | Send to the matching registered route after success. An async request requires an async parent. |
 | Other type | Enable `UsePubSub()` to publish directly to the corresponding async or sync topic. |
 
-Supply your own transaction and durable sink. If a post-commit subscriber fails, the original transaction has already committed. Make follow-up work idempotent. See [ordering tests](../tests/Zendiator.V2.Tests/CascadingTests.cs).
+For example, a transaction middleware can commit after the handler queues an outbox message and before a notification reaches its subscribers. Supply your own transaction and durable sink. If a post-commit subscriber fails, the original transaction has already committed. Make follow-up work idempotent. See [ordering tests](../tests/Zendiator.V2.Tests/CascadingTests.cs).
+
+## Add validation or mapping
+
+Use [ZenValidation.Zendiator](https://www.nuget.org/packages/ZenValidation.Zendiator) for request validation and [ZenMapper.Zendiator](https://www.nuget.org/packages/ZenMapper.Zendiator) to map responses or stream items. To validate a dynamic topic before delivery, use [ZenValidation.Zendiator.PubSub](https://www.nuget.org/packages/ZenValidation.Zendiator.PubSub). Check each adapter's version requirements before installing it.
 
 ## Test a production handler
 

@@ -1,4 +1,4 @@
-# Migrate a MediatR request to Zendiator 2.1
+# Migrate a MediatR request to Zendiator 2.2
 
 [日本語](migrating-from-mediatr.ja.md) · [Install Zendiator](getting-started.md) · [Upgrade an existing Zendiator application](upgrading.md)
 
@@ -6,7 +6,7 @@ Migrate one request and its handler together. A host can register both mediators
 
 ## Apply the Roslyn action
 
-Install `Zendiator` and `Zendiator.CodeFixes` 2.1.0. Mark the latter `PrivateAssets="all"`. In a project referencing MediatR, select **Migrate MediatR to Zendiator** on ZEN2003. Use **Fix All** for related files in a project or solution. ZEN2003 has Info severity.
+Install `Zendiator` and `Zendiator.CodeFixes` 2.2.0. Mark the latter `PrivateAssets="all"`. In a project referencing MediatR, select **Migrate MediatR to Zendiator** on ZEN2003. Use **Fix All** for related files in a project or solution. ZEN2003 has Info severity.
 
 Review the changed requests, notifications, streams, handlers, pipeline behaviors and callers. Check `HandleAsync` return types, `next.InvokeAsync` arguments and registration order. Review custom DI setup, notifications or streams that lost their concrete type and continuations stored in variables manually. Build and exercise the new routes before removing unused MediatR references.
 
@@ -44,7 +44,7 @@ For a group of features, replace `c.AddHandler<CalculateTotal>()` with `c.ScanHa
 
 ## Translate the remaining contracts
 
-| MediatR use | Zendiator 2.1 equivalent |
+| MediatR use | Zendiator 2.2 equivalent |
 | --- | --- |
 | `IRequest<T>` and `IRequestHandler<TRequest, T>` | `[Handler]` with the matching Zendiator interfaces, or `IQuery<T>` and `IQueryHandler<TQuery, T>` |
 | `IRequest` and `IRequestHandler<TRequest>` | `IRequest` and `IRequestHandler<TRequest>` with a result-free `ValueTask` |

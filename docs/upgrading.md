@@ -1,10 +1,16 @@
-# Upgrade to Zendiator 2.1
+# Upgrade to Zendiator 2.2
 
-[日本語](upgrading.ja.md) · [2.1.0 release notes](release/2.1.0-release-notes.md) · [New project](getting-started.md)
+[日本語](upgrading.ja.md) · [2.2.0 release notes](release/2.2.0-release-notes.md) · [New project](getting-started.md)
 
-## Update an application from 2.0
+## Update an application from 2.0 or 2.1
 
-Update each Zendiator package you use to 2.1.0 and rebuild the projects that generate code. Existing registrations still work. NuGet selects `net10.0` or `net11.0` for each runtime package.
+Update each Zendiator package you use to 2.2.0 and rebuild the projects that generate code. NuGet selects `net10.0` or `net11.0` for each runtime package.
+
+- To keep writing `obj/ZendiatorPlan.md`, set [`ZendiatorEmitExecutionPlan`](diagnostics/configuration.md#execution-plan) to `true` in your project. The marker attribute alone enables route diagnostics.
+- Review [HTTP routes and authorization](aspnetcore.md#group-endpoints-and-apply-authorization). The generator now maps MVC verb attributes with explicit templates on handler methods. Remove duplicate method and path pairs. Check request and handler metadata, especially `[AllowAnonymous]`.
+- Check the effective DI registrations if new [lifetime diagnostics](diagnostics/configuration.md#lifetime-checks) appear. The audit now recognizes `TryAddScoped`, `TryAddSingleton` and `TryAddTransient`.
+
+If you are upgrading from 2.0, these features are also available.
 
 - For dynamic subscriptions, add [Zendiator.PubSub](pubsub.md). Call `UsePubSub()` only when you want the mediator to forward notifications.
 - On either framework, use [`GenerateRequestUnion`](unions.md) to create a request type from registrations. The C# `union` keyword requires .NET 11 and C# 15.
@@ -18,13 +24,13 @@ Zendiator 2.0 changes the public contracts and generated interfaces. Rebuild the
 
 ## Update package references
 
-Set `Zendiator`, direct references to `Zendiator.Abstractions` and any optional Zendiator packages to 2.1.0. The runtime and contracts must match in major and minor version. Patches can differ. Use .NET 10 and C# 14 or later, or .NET 11 and C# 15 for `union` declarations.
+Set `Zendiator`, direct references to `Zendiator.Abstractions` and any optional Zendiator packages to 2.2.0. The runtime and contracts must match in major and minor version. Patches can differ. Use .NET 10 and C# 14 or later, or .NET 11 and C# 15 for `union` declarations.
 
-Keep `Zendiator` in the project containing `AddZendiator`. The package includes the generator and its interceptor configuration. Libraries that only define contracts or handlers can reference `Zendiator.Abstractions`. See [package selection](release/2.1.0-release-notes.md#package-selection).
+Keep `Zendiator` in the project containing `AddZendiator`. The package includes the generator and its interceptor configuration. Libraries that only define contracts or handlers can reference `Zendiator.Abstractions`. See [package selection](../README.md#nuget-packages).
 
 ## Replace registration and middleware
 
-| Zendiator 1.x | Zendiator 2.1 |
+| Zendiator 1.x | Zendiator 2.2 |
 | --- | --- |
 | `using Zendiator.DependencyInjection;` | `using Zendiator;` |
 | `Handlers<TRequest>(DispatchFamily.SendAsync, typeof(THandler))` | `c.AddHandler<THandler>()`. The handler contract determines the method. |

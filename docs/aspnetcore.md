@@ -16,7 +16,7 @@ For a new .NET 10 web project, start with the [complete POST example](../src/Zen
 
 ## Map a command to HTTP POST
 
-Add `Zendiator` and `Zendiator.AspNetCore` 2.1.0 to the web project. The sample puts `[MapPost("/api/orders")]` on `CreateOrder : IRequest<OrderResult>`. The static handler receives the message, the injected `OrderIds` service and the request cancellation token.
+Add `Zendiator` and `Zendiator.AspNetCore` 2.2.0 to the web project. The sample puts `[MapPost("/api/orders")]` on `CreateOrder : IRequest<OrderResult>`. The static handler receives the message, the injected `OrderIds` service and the request cancellation token.
 
 ```csharp
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -61,6 +61,24 @@ Select a named composition with `app.MapZendiatorEndpoints<TComposition>()`. Con
 | `NotFound`, `NotFoundError` | 404 |
 | `Conflict`, `ConflictError` | 409 |
 | Other payload / no result | 200 / 204 |
+
+## Group endpoints and apply authorization
+
+After configuring authentication and the `orders` policy in ASP.NET Core, replace the sample's mapping call with this one.
+
+```csharp
+app.MapGroup("/v1")
+    .MapZendiatorEndpoints<Commerce>()
+    .RequireAuthorization("orders");
+```
+
+The request now maps to `POST /v1/api/orders`. Both mapping overloads return the same `RouteGroupBuilder` when called on a group. Group conventions apply to every endpoint in the group.
+
+The generator copies `[Authorize]`, `[AllowAnonymous]`, `[Tags]` and supported OpenAPI metadata from the request, handler class and handler method. Review [anonymous access](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.authorizationendpointconventionbuilderextensions.allowanonymous?view=aspnetcore-10.0) carefully. An endpoint with `[AllowAnonymous]` bypasses authorization checks, including the group policy. A 403 response from a handler represents an application outcome. Configure access checks separately.
+
+To put the route on a handler method, use a [verb attribute](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.routing.httpmethodattribute?view=aspnetcore-10.0) from `Microsoft.AspNetCore.Mvc` with an explicit template. The generator recognizes `[HttpGet]`, `[HttpPost]`, `[HttpPut]`, `[HttpDelete]` and `[HttpPatch]` on static `[Handler]` methods and interface implementations. For example, use `[HttpPost("/api/orders")]` on `CreateOrder.HandleAsync` after removing `[MapPost]` from `CreateOrder`.
+
+For multiple handlers on one route, keep their HTTP metadata consistent. See the [route group, authorization and SSE tests](../tests/Zendiator.V2.Tests/HttpTests.cs).
 
 ## Replay an outbox message
 

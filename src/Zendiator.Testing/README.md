@@ -1,10 +1,10 @@
-# Zendiator.Testing 2.1
+# Zendiator.Testing 2.2
 
 Unit test a Zendiator request handler and its middleware without starting a host. `ZendiatorSpy` records requests in order and replaces selected nested requests. Use .NET 10 or .NET 11 with C# 14 or later.
 
 ```sh
-dotnet add package Zendiator.Testing --version 2.1.0
-dotnet add package Zendiator --version 2.1.0
+dotnet add package Zendiator.Testing --version 2.2.0
+dotnet add package Zendiator --version 2.2.0
 ```
 
 ## Replace a nested query

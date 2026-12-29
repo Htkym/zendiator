@@ -1,4 +1,4 @@
-# Zendiator 2.1 の登録と呼び出し、DI のライフタイム
+# Zendiator 2.2 の登録と呼び出し、DI のライフタイム
 
 [English](dispatch.md) · [入門ガイド](getting-started.ja.md) · [ミドルウェア](pipelines.ja.md) · [ビルド時の診断](diagnostics/configuration.ja.md)
 
@@ -89,7 +89,7 @@ public sealed class Retail : ISyncRequestHandler<Quote, int>
 
 ## DI のライフタイム
 
-独自のインスタンスやファクトリは `AddZendiator` より先に登録します。生成コードはキーのない既存の登録を維持します。スコープ単位のメディエーターはスコープ内で取得し、ストリームの破棄を含むすべての操作が終わってからスコープを閉じてください。
+独自のインスタンスやファクトリは `AddZendiator` より先に登録します。生成コードはキーのない既存の登録を維持します。`TryAdd` 系と `Add` 系のメソッドを併用する場合は、登録順と[ライフタイムの診断](diagnostics/configuration.ja.md#ライフタイムの確認)を確認してください。スコープ単位のメディエーターはスコープ内で取得し、ストリームの破棄を含むすべての操作が終わってからスコープを閉じてください。
 
 | 対象 | 既定の動作 |
 | --- | --- |

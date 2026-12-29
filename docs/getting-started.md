@@ -1,4 +1,4 @@
-# Build a request pipeline with Zendiator 2.1
+# Build a request pipeline with Zendiator 2.2
 
 [日本語](getting-started.ja.md) · [Run a larger example](../samples/README.md) · [Upgrade from 1.x](upgrading.md)
 
@@ -9,7 +9,7 @@ Build a console app that greets a user. A middleware stage removes spaces from t
 ```sh
 dotnet new console -n Greetings -f net10.0
 cd Greetings
-dotnet add package Zendiator --version 2.1.0
+dotnet add package Zendiator --version 2.2.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.0
 ```
 

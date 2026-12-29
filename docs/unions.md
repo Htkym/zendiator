@@ -1,4 +1,4 @@
-# Generated unions and C# 15 unions in Zendiator 2.1
+# Generated unions and C# 15 unions in Zendiator 2.2
 
 [日本語](unions.ja.md) · [Registration](dispatch.md) · [Runnable registration example](../samples/Zendiator.Sample.RequestUnions/README.md)
 
@@ -6,7 +6,7 @@ A request union lets one call accept several known messages. A response union li
 
 ## Generate a request union from registrations
 
-Add `c.GenerateRequestUnion("OrderCommand")` to the configuration. Zendiator generates the request type and the dispatch overload together. A console application using .NET 10 or 11 needs `Zendiator` 2.1.0 and `Microsoft.Extensions.DependencyInjection` 10.0.0 or later.
+Add `c.GenerateRequestUnion("OrderCommand")` to the configuration. Zendiator generates the request type and the dispatch overload together. A console application using .NET 10 or 11 needs `Zendiator` 2.2.0 and `Microsoft.Extensions.DependencyInjection` 10.0.0 or later.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -49,15 +49,17 @@ For a contract defined separately from the mediator, reference `Zendiator` in th
 public readonly partial struct SharedCommand;
 ```
 
+`[InlineUnion<…>]` accepts two to eight distinct, non-overlapping public case types. For example, add `Rename` as a third case with `[InlineUnion<Add, Remove, Rename>]`. Each case needs a compatible handler. To infer the cases from registrations, use `GenerateRequestUnion`.
+
 Register `c.RequestUnion<SharedCommand>()` in the consuming project with handlers for both cases. The same declaration also works beside its registration in one compilation.
 
 Both forms store a tag and a separate typed field for each case. `default` is empty, `HasValue` is false and dispatch rejects it. Constructors reject null reference cases. For reference cases, `TryGetValue` returns a non-null value on success and sets the output to `null` on failure. Implicit conversions and `TryGetValue(out T)` keep value cases unboxed. Reading the compatibility property `Value` as `object` can box a value. On frameworks without `UnionAttribute` and `IUnion`, the generator supplies internal declarations for the missing contracts. Existing C# 15 unions and hand-written inline types keep their current behavior.
 
-With a new value on every call, both generated forms measured 0 B for construction and dispatch on [.NET 10](benchmarks/2.1.0/report-net10.md) and [.NET 11](benchmarks/2.1.0/report.md).
+In 2.1, constructing and dispatching a fresh two-case union allocated 0 B for both generated forms on [.NET 10](benchmarks/2.1.0/report-net10.md) and [.NET 11](benchmarks/2.1.0/report.md).
 
 ## Validate a request before dispatch
 
-Create a console project targeting `net11.0` with C# 15. Add `Zendiator` 2.1.0 and `Microsoft.Extensions.DependencyInjection` 10.0.0. Use this `Program.cs` to process a credit and a debit.
+Create a console project targeting `net11.0` with C# 15. Add `Zendiator` 2.2.0 and `Microsoft.Extensions.DependencyInjection` 10.0.0. Use this `Program.cs` to process a credit and a debit.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;

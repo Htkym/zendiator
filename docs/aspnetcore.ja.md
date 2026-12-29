@@ -16,7 +16,7 @@ dotnet run --project samples/Zendiator.Sample.Api -c Release -- --verify
 
 ## コマンドを HTTP POST で受け付ける
 
-Web プロジェクトに `Zendiator` と `Zendiator.AspNetCore` の 2.1.0 を追加します。サンプルでは `CreateOrder : IRequest<OrderResult>` に `[MapPost("/api/orders")]` を付けています。静的ハンドラーは注文、DI が提供する `OrderIds`、リクエストのキャンセルトークンを受け取ります。
+Web プロジェクトに `Zendiator` と `Zendiator.AspNetCore` の 2.2.0 を追加します。サンプルでは `CreateOrder : IRequest<OrderResult>` に `[MapPost("/api/orders")]` を付けています。静的ハンドラーは注文、DI が提供する `OrderIds`、リクエストのキャンセルトークンを受け取ります。
 
 ```csharp
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -61,6 +61,24 @@ JSON の本文が空または不正なら 400、コンテンツの種類が JSON
 | `NotFound`, `NotFoundError` | 404 |
 | `Conflict`, `ConflictError` | 409 |
 | その他の結果 / 戻り値なし | 200 / 204 |
+
+## ルートをまとめて認可ポリシーを適用する
+
+ASP.NET Core で認証と `orders` ポリシーを設定したうえで、サンプルのエンドポイント登録を次のコードに置き換えます。
+
+```csharp
+app.MapGroup("/v1")
+    .MapZendiatorEndpoints<Commerce>()
+    .RequireAuthorization("orders");
+```
+
+注文の送信先は `POST /v1/api/orders` になります。グループに対して `MapZendiatorEndpoints` を呼ぶと、型引数の有無にかかわらず、元の `RouteGroupBuilder` が返ります。グループの設定は、その中の全エンドポイントに適用されます。
+
+ジェネレーターはリクエスト型、ハンドラーのクラス、処理メソッドから `[Authorize]`、`[AllowAnonymous]`、`[Tags]` などの属性を読み取り、エンドポイントのメタデータに反映します。特に、[匿名アクセス](https://learn.microsoft.com/ja-jp/dotnet/api/microsoft.aspnetcore.builder.authorizationendpointconventionbuilderextensions.allowanonymous?view=aspnetcore-10.0)を許可する範囲を確認してください。`[AllowAnonymous]` が付いたエンドポイントでは、グループのポリシーを含む認可チェックが省略されます。ハンドラーが 403 を返すだけでは、アクセス権の確認は行われません。
+
+メソッドにルートを指定する場合は、`Microsoft.AspNetCore.Mvc` の [HTTP メソッド属性](https://learn.microsoft.com/ja-jp/dotnet/api/microsoft.aspnetcore.mvc.routing.httpmethodattribute?view=aspnetcore-10.0)にテンプレートを明記します。`[Handler]` を付けた静的メソッドと、インターフェイスを実装するメソッドで、`[HttpGet]`、`[HttpPost]`、`[HttpPut]`、`[HttpDelete]`、`[HttpPatch]` を使えます。たとえば、`CreateOrder` から `[MapPost]` を外し、`CreateOrder.HandleAsync` に `[HttpPost("/api/orders")]` を付けます。
+
+同じルートに複数のハンドラーがある場合は、HTTP メタデータを揃えます。[ルートグループ、認可、SSE のテスト](../tests/Zendiator.V2.Tests/HttpTests.cs)も参照してください。
 
 ## Outbox のメッセージを再送する
 
