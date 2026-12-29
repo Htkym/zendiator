@@ -45,7 +45,7 @@ A validation stage returned an error that the response union cannot hold. For ex
 
 ## Execution plan
 
-To inspect one named composition, put `[ZendiatorComposition(EmitExecutionPlan = true)]` on its marker. To inspect all compositions, add this property to the project that calls `AddZendiator`.
+For route diagnostics on one composition, use `[ZendiatorComposition(EmitExecutionPlan = true)]` on its marker. To write a Markdown plan for all compositions, set this property in the project that calls `AddZendiator`.
 
 ```xml
 <PropertyGroup>
@@ -53,15 +53,15 @@ To inspect one named composition, put `[ZendiatorComposition(EmitExecutionPlan =
 </PropertyGroup>
 ```
 
-Run `dotnet build` with the package installed. Open `obj/ZendiatorPlan.md` under the project directory, or check your custom `BaseIntermediateOutputPath`. The plan contains a table and a Mermaid flowchart. The [first application](../getting-started.md) produces this row before the switch to a named registration.
+Run `dotnet build` with the package installed. Open `obj/ZendiatorPlan.md` under the project directory, or check your custom `BaseIntermediateOutputPath`. For multi-target projects, the first framework uses this path. Other frameworks use their own intermediate directories, such as `obj/Release/net11.0/`. The table and Mermaid diagram include HTTP routes, response codes and follow-up deliveries. The [first application](../getting-started.md) produces this row before the switch to a named registration.
 
-| Route | Dispatch order | Optimization |
-| --- | --- | --- |
-| SendAsync Greet | TrimName (stateless singleton) → Greeting (stateless singleton) | |
+| Route | Dispatch order | Optimization | HTTP | Cascaded |
+| --- | --- | --- | --- | --- |
+| SendAsync Greet | TrimName (stateless singleton) → Greeting (stateless singleton) | | | |
 
 Look for `sync-split`, `fused-scoped`, `pooled-cursor`, `non-boxing-union` and `pubsub-bridge`. An `iterator-fallback` entry includes the reason. The audit uses known receiver registrations, constructor dependencies and visible DI registrations. It cannot infer arbitrary factory bodies, runtime strategy overrides or thread safety from behavior.
 
-`ZEN2100` reports each route. The lifetime labels are the generator's choices. Existing DI registrations can override them. For the corresponding C# files, enable `EmitCompilerGeneratedFiles` and use a dedicated `CompilerGeneratedFilesOutputPath`. Remove stale generated files from any previous output path that the project still compiles.
+`ZEN2100` reports each route. The lifetime labels are the generator's choices. Existing DI registrations can override them. The plan setting also saves generated C# files. Use a separate `CompilerGeneratedFilesOutputPath` for each target framework if you override the default. Remove stale generated files from any previous output path that the project still compiles.
 
 If startup reports `Call AddZendiator directly with Zendiator source generation enabled.`, verify the `Zendiator` package reference in the calling project. Keep `Zendiator.Generated.Interceptors` in `InterceptorsNamespaces` if you override the package property.
 

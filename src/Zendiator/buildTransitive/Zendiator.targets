@@ -1,15 +1,29 @@
 <Project>
   <Import Project="Zendiator.Versions.targets" />
-  <Target Name="_ZendiatorPrepareGeneratedFiles" BeforeTargets="CoreCompile">
+  <Target Name="_ZendiatorPlanPath" BeforeTargets="CoreCompile;CoreClean" Condition="'$(DesignTimeBuild)' != 'true'">
     <PropertyGroup>
-      <CompilerGeneratedFilesOutputPath Condition="'$(CompilerGeneratedFilesOutputPath)' == ''">$(IntermediateOutputPath)ZendiatorGenerated</CompilerGeneratedFilesOutputPath>
+      <_ZendiatorReport>$(BaseIntermediateOutputPath)ZendiatorPlan.md</_ZendiatorReport>
+      <_ZendiatorReport Condition="'$(TargetFrameworks)' != '' and '$(TargetFramework)' != '$(TargetFrameworks.Split(`;`)[0])'">$(IntermediateOutputPath)ZendiatorPlan.md</_ZendiatorReport>
     </PropertyGroup>
-    <ItemGroup>
-      <Compile Remove="$(CompilerGeneratedFilesOutputPath)/*/*/*.cs" />
-    </ItemGroup>
+  </Target>
+  <ItemGroup Condition="'$(CompilerGeneratedFilesOutputPath)' != ''">
+    <Compile Remove="$(CompilerGeneratedFilesOutputPath)/*/*/*.cs" />
+  </ItemGroup>
+  <Target Name="_ZendiatorCleanPlan" BeforeTargets="CoreClean" DependsOnTargets="_ZendiatorPlanPath" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Delete Files="$(_ZendiatorReport)" Condition="Exists('$(_ZendiatorReport)')" />
+  </Target>
+  <Target Name="_ZendiatorRemoveDisabledPlan" AfterTargets="CoreCompile" DependsOnTargets="_ZendiatorCleanPlan"
+          Condition="'$(ZendiatorEmitExecutionPlan)' != 'true' and Exists('$(_ZendiatorReport)')" />
+  <Target Name="_ZendiatorPrepareGeneratedFiles" BeforeTargets="CreateCompilerGeneratedFilesOutputPath;CoreCompile"
+          Condition="'$(ZendiatorEmitExecutionPlan)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+      <CompilerGeneratedFilesOutputPath Condition="'$(CompilerGeneratedFilesOutputPath)' == ''">$(IntermediateOutputPath)generated</CompilerGeneratedFilesOutputPath>
+    </PropertyGroup>
     <MakeDir Directories="$(CompilerGeneratedFilesOutputPath)" />
   </Target>
-  <Target Name="_ZendiatorWritePlan" AfterTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+  <Target Name="_ZendiatorWritePlan" AfterTargets="CoreCompile"
+          Condition="'$(ZendiatorEmitExecutionPlan)' == 'true' and '$(DesignTimeBuild)' != 'true'">
     <ItemGroup>
       <_ZendiatorPlans Include="$(CompilerGeneratedFilesOutputPath)/Zendiator.SourceGenerator/**/Zendiator.Plan.g.cs" />
     </ItemGroup>
@@ -19,9 +33,11 @@
     <ItemGroup>
       <_ZendiatorPlanLines Remove="#if false;#endif" />
     </ItemGroup>
-    <Delete Files="$(BaseIntermediateOutputPath)ZendiatorPlan.md"
-            Condition="'@(_ZendiatorPlans)' != '' and '@(_ZendiatorPlanLines)' == '' and Exists('$(BaseIntermediateOutputPath)ZendiatorPlan.md')" />
-    <WriteLinesToFile File="$(BaseIntermediateOutputPath)ZendiatorPlan.md" Lines="@(_ZendiatorPlanLines)"
+    <Delete Files="$(_ZendiatorReport)" Condition="'@(_ZendiatorPlanLines)' == '' and Exists('$(_ZendiatorReport)')" />
+    <WriteLinesToFile File="$(_ZendiatorReport)" Lines="@(_ZendiatorPlanLines)"
                       Overwrite="true" WriteOnlyWhenDifferent="true" Condition="'@(_ZendiatorPlanLines)' != ''" />
+    <ItemGroup Condition="'@(_ZendiatorPlanLines)' != ''">
+      <FileWrites Include="$(_ZendiatorReport)" />
+    </ItemGroup>
   </Target>
 </Project>

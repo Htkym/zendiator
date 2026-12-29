@@ -1,6 +1,6 @@
 #:property TargetFramework=net11.0
 #:property LangVersion=15.0
-#:package Zendiator@2.1.0
+#:package Zendiator@2.2.0
 #:package Microsoft.Extensions.DependencyInjection@10.0.0
 
 using Generated.App;

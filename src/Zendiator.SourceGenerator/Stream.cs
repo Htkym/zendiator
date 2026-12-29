@@ -21,7 +21,7 @@ internal sealed partial class Fusion
         foreach (var method in new[] { "StreamAsync", "StreamSource" })
         {
             var signature = $"{enumerable} {method}({request} request, CancellationToken token = default)";
-            _api.AppendLine(signature + ";");
+            Declare(signature, [route]);
             _body.AppendLine($"public {signature} {{");
             if (route.Request.Bases.Contains("class"))
                 _body.AppendLine("ArgumentNullException.ThrowIfNull(request);");

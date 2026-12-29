@@ -45,7 +45,7 @@ internal sealed record Endpoint(string Method, string Pattern, string? EventType
     internal bool Body => Verb is "Post" or "Patch" or "Put";
 }
 internal sealed record HttpResponse(string Type, int Status, bool Validation = false);
-internal sealed record Message(string Type, string Name, EquatableArray<string> Bases, EquatableArray<Stage> Stages,
+internal sealed record Message(string Type, string Name, string? Cref, EquatableArray<string> Bases, EquatableArray<Stage> Stages,
     int? Strategy, bool Multi, bool RefLike, EquatableArray<Endpoint> Endpoints, JsonRoot? JsonBase, bool IsPublic, EquatableArray<string> AttributeTypes = default, bool UnionCase = false)
 {
     internal bool Matches(string? type)
@@ -89,19 +89,19 @@ internal enum Delivery
 internal sealed record FollowUp(Message Message, string Member, Delivery Delivery);
 internal sealed record Cascade(string Envelope, EquatableArray<FollowUp> Messages);
 
-internal sealed record Handler(Message Request, Family Family, string Result, Service Service, string Method,
+internal sealed record Handler(Message Request, Family Family, string Result, Service Service, string Method, string Cref,
     EquatableArray<string> Arguments, EquatableArray<Stage> Stages, EquatableArray<string> Cases,
     EquatableArray<HttpResponse> Responses, int Order,
     EquatableArray<string> ResultTraits, string? Cursor = null, string? Iterator = null, string? Contract = null, bool ReturnsTask = false,
     string? IteratorFallbackReason = null, bool RequirePooledStream = false, bool ContextFree = false,
-    Cascade? Cascade = null);
+    Cascade? Cascade = null, string? ExplicitReceiver = null);
 
 internal sealed record Callback(string Name, bool Static, int Arity, EquatableArray<string> Parameters,
     string Result, bool Awaits, bool Nullable, bool Disposable, bool AsyncDisposable, EquatableArray<string> Constraints, string? Contract,
     EquatableArray<bool> Injectable, EquatableArray<bool> Optional, bool ReturnsTask,
     bool ContextFree = false);
 
-internal sealed record Stage(Service Service, EquatableArray<Callback> Methods, string? Predicate,
+internal sealed record Stage(Service Service, string Cref, EquatableArray<Callback> Methods, string? Predicate,
     EquatableArray<string> Constraints, string? ConfigType = null, string? Config = null);
 internal sealed record UnionSelection(string Name, string? Predicate);
 internal sealed record Union(string Type, EquatableArray<string> Cases, bool Notification, bool Oblivious,

@@ -167,7 +167,7 @@ public sealed partial class GeneratorTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Large_composition_stays_under_fifty_kilobytes(bool scoped)
+    public void Large_composition_limits_dispatch_code_and_route_documentation_separately(bool scoped)
     {
         var input = new StringBuilder(Imports);
         var route = scoped ? TypedRoute.Replace("[Handler]", "[Handler(Lifetime = ServiceLifetime.Scoped)]") : TypedRoute;
@@ -179,7 +179,11 @@ public sealed partial class GeneratorTests
             s => s.HintName.EndsWith(".Composition.g.cs", StringComparison.Ordinal));
         var text = file.SourceText.ToString();
         Assert.Equal(151, text.Split("public ValueTask<int> SendAsync(").Length - 1);
-        Assert.InRange(Encoding.UTF8.GetByteCount(text), 1, 50_000);
+        var docBytes = file.SyntaxTree.GetRoot(TestContext.Current.CancellationToken).DescendantTrivia()
+            .Where(t => t.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia))
+            .Sum(t => Encoding.UTF8.GetByteCount(t.ToFullString()));
+        Assert.InRange(Encoding.UTF8.GetByteCount(text) - docBytes, 1, 50_000);
+        Assert.InRange(docBytes, 1, 151 * 2 * 224);
     }
 
     [Theory]

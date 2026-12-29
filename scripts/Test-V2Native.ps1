@@ -22,14 +22,10 @@ try {
     dotnet publish $project -c Release -r $rid -o "$work/native" @properties
     if ($LASTEXITCODE) { throw 'Native compilation failed.' }
     $plan = Get-Content obj/ZendiatorPlan.md -Raw
-    if ($plan -notmatch 'flowchart LR' -or $plan -notmatch 'PositiveQuantity' -or $plan -notmatch 'CreateOrder') {
+    if ($plan -notmatch 'flowchart LR' -or $plan -notmatch 'PositiveQuantity' -or $plan -notmatch 'POST /api/orders' -or $plan -notmatch '201, 400, 403') {
         throw 'Missing generated execution plan.'
     }
-    $sample = Get-Content Program.cs -Raw
-    $withoutPlan = $sample.Replace('EmitExecutionPlan = true', 'EmitExecutionPlan = false')
-    if ($sample -ceq $withoutPlan) { throw 'Execution plan marker missing.' }
-    Set-Content Program.cs $withoutPlan
-    dotnet build $project -c Release --no-restore -r $rid @properties
+    dotnet build $project -c Release --no-restore -r $rid @properties -p:ZendiatorEmitExecutionPlan=false
     if ($LASTEXITCODE) { throw 'Rebuilding with generated files failed.' }
     if (Test-Path obj/ZendiatorPlan.md) { throw 'A disabled execution plan was left on disk.' }
     $executable = if ($IsWindows) { 'Zendiator.Sample.Api.exe' } else { 'Zendiator.Sample.Api' }

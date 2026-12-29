@@ -87,7 +87,7 @@ internal sealed partial class Fusion
             var strategy = route.Publish ? ", PublishStrategy? strategy = null" : "";
             var parameter = union.Oblivious ? $"\n#nullable disable annotations\n{union.Type}\n#nullable enable annotations\n" : union.Type;
             var signature = $"{result} {method}({(route.Async ? "" : "in ")}{parameter} request, CancellationToken token = default{strategy})";
-            _api.AppendLine(signature + ";");
+            Declare(signature, matches);
             const string invalid = "throw global::Zendiator.Dispatch.ZendiatorRequestUnionGuard.InvalidCase();";
             _body.AppendLine($"public {signature} {{");
             _body.AppendLine(union.HasHasValue ? "if (!request.HasValue) " + invalid :
@@ -122,7 +122,8 @@ internal sealed partial class Fusion
         if (notifications.Length != 0)
         {
             const string signature = "void Publish<TNotification>(in TNotification notification, CT token = default, PublishStrategy? strategy = null) where TNotification : global::Zendiator.INotification";
-            _api.AppendLine(signature + ";");
+            code.AppendLine();
+            Declare(signature, notifications, body: code);
             code.AppendLine("public " + signature + " {");
             foreach (var route in notifications)
             {
@@ -263,38 +264,58 @@ internal sealed partial class Fusion
             yield return "pubsub-bridge";
     }
 
-    private void Describe(Route route)
+    private string EmitPlan(IEnumerable<Adapter> adapters)
     {
-        var steps = Services(route).Select(s =>
-            s.Type.Replace("global::", "") + (s.Static ? " (static)" : s.Shared ? " (stateless singleton)" :
-                s.Lifetime == 2 ? " (transient)" : s.Lifetime == 1 ? " (scoped)" : " (singleton)"));
-        var path = string.Join(" → ", steps);
-        var name = route.Method + " " + route.Request.Name;
-        _plan.Add($"| {name} | {path} | {string.Join(", ", Optimizations(route))} |");
-        _issues.Add(composition.Site with
-        {
-            Id = "ZEN2100",
-            Message = name + " → " + path
-        });
-    }
-
-    private string EmitPlan()
-    {
-        var text = new StringBuilder($"{composition.Namespace}\n--------------------\n\n| Route | Dispatch order | Optimization |\n| --- | --- | --- |\n");
-        foreach (var line in _plan)
-            text.AppendLine(line);
-        text.AppendLine("\n```mermaid\nflowchart LR");
+        var text = new StringBuilder($"{composition.Namespace}\n--------------------\n\n| Route | Dispatch order | Optimization | HTTP | Cascaded |\n| --- | --- | --- | --- | --- |\n");
+        var graph = new StringBuilder("\n```mermaid\nflowchart LR\n");
+        var endpoints = SelectEndpoints(adapters, null).ToLookup(x => (x.Route.Request.Type, x.Route.Method));
         foreach (var route in _routes)
         {
             var id = "R" + route.Index;
-            text.Append($"{id}[\"{route.Method} {route.Request.Name}\"]");
+            var name = route.Method + " " + route.Request.Name;
+            var steps = Services(route).Select(s =>
+                s.Type.Replace("global::", "") + (s.Static ? " (static)" : s.Shared ? " (stateless singleton)" :
+                    s.Lifetime == 2 ? " (transient)" : s.Lifetime == 1 ? " (scoped)" : " (singleton)"));
+            var path = string.Join(" → ", steps);
+            _issues.Add(composition.Site with
+            {
+                Id = "ZEN2100",
+                Message = name + " → " + path
+            });
+            graph.Append($"{id}[\"{name}\"]");
             var n = 0;
+            var last = id;
             foreach (var step in Services(route))
-                text.Append($" --> {id}S{n++}[\"{step.Type.Replace("global::", "")}\"]");
-            text.AppendLine();
+            {
+                last = $"{id}S{n++}";
+                graph.Append($" --> {last}[\"{step.Type.Replace("global::", "")}\"]");
+            }
+            graph.AppendLine();
+            var http = new List<string>();
+            foreach (var (adapter, endpoint) in endpoints[(route.Request.Type, route.Method)])
+            {
+                var status = endpoint.Method == "Sse" ? "200 (SSE)" : route.Void ? "204" :
+                    string.Join(", ", adapter.Responses.Select(r => r.Status).Distinct());
+                var pattern = endpoint.Pattern.Replace("\r", "\\r").Replace("\n", "\\n").Replace("|", "&#124;").Replace("\"", "&quot;");
+                var label = $"{endpoint.Verb.ToUpperInvariant()} {pattern} → {status}";
+                http.Add(label);
+                graph.AppendLine($"{id}H{http.Count}[\"{label}\"] --> {id}");
+            }
+            var follow = new List<string>();
+            foreach (var handler in route.Handlers)
+            {
+                if (handler.Cascade == null)
+                    continue;
+                foreach (var message in handler.Cascade.Messages)
+                {
+                    var label = $"{message.Delivery} {message.Message.Type.Replace("global::", "")}";
+                    follow.Add(label);
+                    graph.AppendLine($"{last} -.-> {id}C{follow.Count}[\"{label}\"]");
+                }
+            }
+            text.AppendLine($"| {name} | {path} | {string.Join(", ", Optimizations(route))} | {string.Join("<br>", http)} | {string.Join("<br>", follow)} |");
         }
-        text.AppendLine("```");
-        return text.ToString();
+        return text.Append(graph).AppendLine("```").ToString();
     }
 
     private void Telemetry(Route route, StringBuilder body) =>
