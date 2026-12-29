@@ -131,35 +131,35 @@ The [integration guide](docs/aspnetcore.md) shows how to replay an outbox messag
 
 The direct call and `SendAsync` return the same response union. Both allocate 24 B to box its success value. Each stream reads 1,024 synchronously available items, adds one at five stages and checks the sum. Pub/Sub measurements exclude HTTP and SSE.
 
-These Windows x64 Release measurements used logical CPUs 0–3 on an Intel Core Ultra 7 258V with other work on the host. Six pairs alternated launch order between 2.1.0 and the 2.2.0 candidate. The tables show median time, interquartile range and managed bytes per operation after warmup.
+These Windows x64 Release measurements used logical CPUs 0–3 on an Intel Core Ultra 7 258V with other work on the host. Twelve pairs alternated launch order between 2.1.0 and the 2.2.0 candidate. The tables show median time, interquartile range and managed bytes per operation after warmup.
 
 #### .NET 10.0.16
 
 | Operation | Median | Interquartile range | Allocated |
 | --- | ---: | ---: | ---: |
-| Response union, direct handler call | 2.75 ns | 2.63–2.97 ns | 24 B |
-| Same response via SendAsync | 30.43 ns | 28.52–31.01 ns | 24 B |
-| Create and send a generated request union | 1.22 ns | 1.16–1.26 ns | 0 B |
-| Create and send an InlineUnion | 1.23 ns | 1.13–1.27 ns | 0 B |
-| Five handwritten async iterators, 1,024 items | 101,848.38 ns | 99,454.36–104,174.43 ns | 936 B |
-| StreamAsync with five fused maps, 1,024 items | 5,770.12 ns | 5,570.37–6,247.04 ns | 0 B |
-| Publish to 16 subscribers, synchronous completion | 23.52 ns | 22.88–23.63 ns | 0 B |
-| Publish to four subscribers by string key | 10.42 ns | 10.02–12.10 ns | 0 B |
-| Subscribe, publish and dispose | 38.60 ns | 37.56–40.01 ns | 0 B |
+| Response union, direct handler call | 2.79 ns | 2.59–2.91 ns | 24 B |
+| Same response via SendAsync | 30.43 ns | 28.82–31.72 ns | 24 B |
+| Create and send a generated request union | 1.25 ns | 1.20–1.28 ns | 0 B |
+| Create and send an InlineUnion | 1.24 ns | 1.20–1.28 ns | 0 B |
+| Five handwritten async iterators, 1,024 items | 101,415.11 ns | 99,145.21–103,506.93 ns | 936 B |
+| StreamAsync with five fused maps, 1,024 items | 5,513.36 ns | 5,114.72–5,804.55 ns | 0 B |
+| Publish to 16 subscribers, synchronous completion | 23.74 ns | 23.55–25.44 ns | 0 B |
+| Publish to four subscribers by string key | 10.73 ns | 10.18–11.02 ns | 0 B |
+| Subscribe, publish and dispose | 38.58 ns | 37.64–40.22 ns | 0 B |
 
 #### .NET 11.0.1
 
 | Operation | Median | Interquartile range | Allocated |
 | --- | ---: | ---: | ---: |
-| Response union, direct handler call | 2.55 ns | 2.45–2.82 ns | 24 B |
-| Same response via SendAsync | 29.94 ns | 29.55–31.20 ns | 24 B |
-| Create and send a generated request union | 1.24 ns | 1.16–1.33 ns | 0 B |
-| Create and send an InlineUnion | 1.23 ns | 1.15–1.27 ns | 0 B |
-| Five handwritten async iterators, 1,024 items | 93,715.60 ns | 93,438.39–95,365.23 ns | 936 B |
-| StreamAsync with five fused maps, 1,024 items | 5,138.09 ns | 5,102.37–5,234.70 ns | 0 B |
-| Publish to 16 subscribers, synchronous completion | 22.91 ns | 22.71–23.10 ns | 0 B |
-| Publish to four subscribers by string key | 9.70 ns | 9.60–9.88 ns | 0 B |
-| Subscribe, publish and dispose | 38.48 ns | 37.97–38.97 ns | 0 B |
+| Response union, direct handler call | 2.71 ns | 2.58–3.00 ns | 24 B |
+| Same response via SendAsync | 30.34 ns | 29.78–31.85 ns | 24 B |
+| Create and send a generated request union | 1.28 ns | 1.19–1.33 ns | 0 B |
+| Create and send an InlineUnion | 1.26 ns | 1.20–1.33 ns | 0 B |
+| Five handwritten async iterators, 1,024 items | 98,590.60 ns | 93,738.57–102,150.07 ns | 936 B |
+| StreamAsync with five fused maps, 1,024 items | 5,323.52 ns | 5,149.21–5,605.69 ns | 0 B |
+| Publish to 16 subscribers, synchronous completion | 23.73 ns | 22.90–26.07 ns | 0 B |
+| Publish to four subscribers by string key | 9.89 ns | 9.73–10.24 ns | 0 B |
+| Subscribe, publish and dispose | 39.44 ns | 38.53–42.93 ns | 0 B |
 
 [Stream and Pub/Sub workloads](benchmarks/Zendiator.V21Benchmarks/) · [Response union handler](benchmarks/UnionComparison/Messages.cs)
 
