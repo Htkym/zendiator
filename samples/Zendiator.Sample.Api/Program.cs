@@ -102,7 +102,7 @@ namespace Orders
     [GenerateRequestJsonPolymorphism]
     public partial interface IOutbox;
 
-    [ZendiatorComposition(EmitExecutionPlan = true)]
+    [ZendiatorComposition]
     public sealed class Commerce;
 
     public sealed class OrderIds

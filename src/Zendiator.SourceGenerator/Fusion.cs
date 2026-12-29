@@ -59,7 +59,6 @@ internal sealed partial class Fusion(Composition composition)
     private bool _groupFused;
     private readonly HashSet<string> _container = new();
     private bool _blocks;
-    private readonly List<string> _plan = new();
     private int _configs;
     private bool _requiresScope;
 
@@ -89,7 +88,8 @@ internal sealed partial class Fusion(Composition composition)
             fusion._files.Clear();
         if (fusion._files.Count == 0 || group[0].Testing)
             return new(new(fusion._files), new(fusion._issues));
-        return new(new(fusion._files), new(fusion._issues), new(fusion.Adapters()), group[0].Plan ? fusion.EmitPlan() : null);
+        var adapters = new EquatableArray<Adapter>(fusion.Adapters());
+        return new(new(fusion._files), new(fusion._issues), adapters, group[0].Plan ? fusion.EmitPlan(adapters) : null);
     }
 
     private void Reject(string message, string id = "ZEN2000") =>
@@ -185,8 +185,6 @@ internal sealed partial class Fusion(Composition composition)
                 _routes[i] = Stream(route);
             else
                 Dispatch(route);
-            if (composition.Plan)
-                Describe(route);
         }
         foreach (var union in _unions.GroupBy(u => u.Type))
         {

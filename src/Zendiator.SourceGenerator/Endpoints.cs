@@ -106,7 +106,7 @@ internal sealed partial class Fusion
         }
     }
 
-    private static void EmitEndpoints(Adapter[] adapters, List<SourceFile> files, List<Issue> issues)
+    private static List<(Adapter Route, Endpoint Endpoint)> SelectEndpoints(IEnumerable<Adapter> adapters, List<Issue>? issues)
     {
         var routes = new List<(Adapter Route, Endpoint Endpoint)>();
         foreach (var group in adapters.Where(a => a.Request.Endpoints.Count > 0).GroupBy(a => (a.Namespace, a.Request.Type)))
@@ -117,7 +117,7 @@ internal sealed partial class Fusion
                     .OrderByDescending(a => a.Method.EndsWith("Async", StringComparison.Ordinal)).FirstOrDefault();
                 if (endpoint.Error != null || route == null)
                 {
-                    issues.Add(group.First().Site with
+                    issues?.Add(group.First().Site with
                     {
                         Message = endpoint.Error ?? $"No compatible handler for Map{endpoint.Method} on {group.Key.Type}."
                     });
@@ -126,6 +126,12 @@ internal sealed partial class Fusion
                 routes.Add((route, endpoint));
             }
         }
+        return routes;
+    }
+
+    private static void EmitEndpoints(Adapter[] adapters, List<SourceFile> files, List<Issue> issues)
+    {
+        var routes = SelectEndpoints(adapters, issues);
         if (routes.Count == 0)
             return;
         var ambiguous = false;

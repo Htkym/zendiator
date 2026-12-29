@@ -270,6 +270,9 @@ try {
         Copy-Item -LiteralPath "$PSScriptRoot/../fixtures/Testing.cs" -Destination "$testing/Program.cs"
         [xml] $project = Get-Content -LiteralPath "$repo/samples/Zendiator.Sample.GettingStarted/Zendiator.Sample.GettingStarted.csproj" -Raw
         $null = Add-PackageReference $project ($project.SelectSingleNode('/Project/ItemGroup[PackageReference]')) 'Zendiator.Testing'
+        $plan = $project.CreateElement('ZendiatorEmitExecutionPlan')
+        $plan.InnerText = 'true'
+        $null = $project.SelectSingleNode('/Project/PropertyGroup').AppendChild($plan)
         $project.Save("$testing/Testing.csproj")
         Invoke-Sample 'testing' "$testing/Testing.csproj" @('Invoice 42, one tax replacement')
         Require-Output "$testing/obj/ZendiatorPlan.md" @('PriceHandler', 'Invoice', 'flowchart LR')

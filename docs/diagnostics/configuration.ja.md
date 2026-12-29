@@ -25,7 +25,7 @@
 
 ## 実行計画
 
-名前付き構成を 1 つ調べるには、マーカーに `[ZendiatorComposition(EmitExecutionPlan = true)]` を指定します。全構成を調べるには、`AddZendiator` を呼ぶプロジェクトに次の設定を追加します。
+名前付き構成を 1 つだけ診断するには、マーカーに `[ZendiatorComposition(EmitExecutionPlan = true)]` を指定します。全構成の実行計画をファイルに出力するには、`AddZendiator` を呼ぶプロジェクトに次の設定を追加します。
 
 ```xml
 <PropertyGroup>
@@ -33,7 +33,7 @@
 </PropertyGroup>
 ```
 
-`dotnet build` の後に `obj/ZendiatorPlan.md` を開きます。`BaseIntermediateOutputPath` を変更した場合はその配下を確認します。表の `Dispatch order` 列と Mermaid 図で呼び出し順を確認できます。
+`dotnet build` の後に `obj/ZendiatorPlan.md` を開きます。`BaseIntermediateOutputPath` を変更した場合はその配下を確認します。複数のフレームワークを指定した場合、先頭以外は `obj/Release/net11.0/` など各ターゲットの中間出力先に保存されます。表と Mermaid 図で呼び出し順、HTTP ルート、応答コード、後続の配信先を確認できます。生成した C# ファイルも保存されます。
 
 | `Optimization` 列 | 意味 |
 | --- | --- |

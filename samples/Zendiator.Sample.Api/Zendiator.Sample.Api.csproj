@@ -8,7 +8,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InterceptorsNamespaces>$(InterceptorsNamespaces);Zendiator.Generated.Interceptors</InterceptorsNamespaces>
-    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <ZendiatorEmitExecutionPlan>true</ZendiatorEmitExecutionPlan>
   </PropertyGroup>
   <ItemGroup Condition="'$(ZendiatorPackageVersion)' == ''">
     <ProjectReference Include="../../src/Zendiator.AspNetCore/Zendiator.AspNetCore.csproj" />
