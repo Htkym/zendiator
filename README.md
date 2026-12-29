@@ -161,48 +161,48 @@ These Windows x64 Release measurements used logical CPUs 0–3 on an Intel Core 
 | Publish to four subscribers by string key | 9.89 ns | 9.73–10.24 ns | 0 B |
 | Subscribe, publish and dispose | 39.44 ns | 38.53–42.93 ns | 0 B |
 
-[Stream and Pub/Sub workloads](benchmarks/Zendiator.V21Benchmarks/) · [Response union handler](benchmarks/UnionComparison/Messages.cs)
+[Stream and Pub/Sub workloads](benchmarks/Zendiator.V21Benchmarks/) · [Response union handler](benchmarks/UnionComparison/Messages.cs) · [Control code and individual measurements](docs/benchmarks/2.2.0/direct.md)
 
-### Six-library comparison for 2.1.0
+### Six-library comparison for 2.2.0
 
-These BenchmarkDotNet tables retain the published 2.1.0 results. Each cell shows mean time and managed bytes per operation. A dagger (†) marks ties for the lowest allocation before rounding. A dash (—) marks an unavailable workload.
+BenchmarkDotNet ran each available case in six fresh processes, alternating the library order. Each cell shows mean time and managed bytes per operation. A dagger (†) marks ties for the lowest allocation before rounding. A dash (—) marks an unavailable workload.
 
-#### .NET 10.0.16 · Zendiator 2.1.0
+#### .NET 10.0.16 · Zendiator 2.2.0
 
-| Workload | Zendiator 2.1.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
+| Workload | Zendiator 2.2.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| SendAsync, no middleware | 1.79 ns / 0 B† | 10.53 ns / 0 B† | 53.38 ns / 200 B | 49.93 ns / 64 B | 33.61 ns / 0 B† | 36.23 ns / 0 B† |
-| SendAsync, 5 stages | 5.13 ns / 0 B† | 21.24 ns / 0 B† | 164.30 ns / 1,016 B | 103.42 ns / 544 B | 48.75 ns / 0 B† | 216.81 ns / 0 B† |
-| Resolve again and send, 0 stages | 30.32 ns / 0 B† | 47.65 ns / 0 B† | 75.92 ns / 200 B | 96.91 ns / 64 B | 66.17 ns / 0 B† | 75.28 ns / 0 B† |
-| Resolve again and send, 5 stages | 41.83 ns / 0 B† | 57.86 ns / 0 B† | 207.12 ns / 1,016 B | 142.27 ns / 544 B | 73.33 ns / 0 B† | 218.12 ns / 0 B† |
-| New scope, one send, dispose, 5 stages | 86.30 ns / 344 B | 147.51 ns / 568 B | 250.08 ns / 1,400 B | 204.40 ns / 920 B | 627.56 ns / 1,712 B | 384.78 ns / 856 B |
-| PublishAsync, 16 subscribers, sync completion | 180.19 ns / 0 B† | — | 1,146.39 ns / 4,784 B | 240.21 ns / 0 B† | 201.25 ns / 0 B† | 3,073.01 ns / 0 B† |
-| Stream 1,024 items, sync, 5 stages | 29,383.46 ns / 0 B | 118,850.69 ns / 1,104 B | 208,922.17 ns / 3,592 B | 105,822.76 ns / 1,688 B | 107,883.94 ns / 1,104 B | 126,825.39 ns / 1,808 B |
-| Stream 1,024 items, async, 5 stages | 147,520.90 ns / 0 B | 481,810.08 ns / 1,584 B | 834,398.20 ns / 4,552 B | 523,167.07 ns / 2,168 B | 599,379.34 ns / 1,584 B | 537,400.43 ns / 2,378.67 B |
-| Stop at 1 of 16 items, sync, 5 stages | 115.66 ns / 0 B | 328.61 ns / 1,104 B | 907.08 ns / 3,592 B | 465.95 ns / 1,688 B | 364.49 ns / 1,104 B | 703.27 ns / 1,808 B |
-| Stop at 1 of 16 items, async, 5 stages | 1,383.01 ns / <0.01 B | 2,897.60 ns / 1,583.00 B | 4,770.92 ns / 4,542.27 B | 3,577.60 ns / 2,164.55 B | 2,595.84 ns / 1,582.34 B | 3,836.58 ns / 2,364.15 B |
-| Short-circuit at stage 1 of 3, warm | 2.44 ns / 0 B† | 6.21 ns / 0 B† | 114.41 ns / 584 B | 95.96 ns / 352 B | 35.20 ns / 0 B† | 135.62 ns / 312 B |
-| Async hooks, first success in scope | 822.86 ns / 792 B | 928.62 ns / 864 B | 1,978.65 ns / 1,648 B | 1,634.15 ns / 1,168 B | 1,148.23 ns / 920 B | 1,680.13 ns / 1,152 B |
-| Async hooks, warm success | 27.40 ns / 0 B† | 63.91 ns / 0 B† | 219.76 ns / 800 B | 154.98 ns / 352 B | 91.20 ns / 0 B† | 259.31 ns / 384 B |
-| Async hooks, outer failure on first call | 6,221.84 ns / 1,656 B | 11,726.39 ns / 4,168.20 B | 12,651.39 ns / 3,744.29 B | 8,186.59 ns / 3,576.21 B | 8,338.17 ns / 3,328 B | 13,482.79 ns / 5,232.28 B |
+| SendAsync, no middleware | 1.40 ns / 0 B† | 9.01 ns / 0 B† | 41.04 ns / 200 B | 41.60 ns / 64 B | 30.00 ns / 0 B† | 31.33 ns / 0 B† |
+| SendAsync, 5 stages | 4.59 ns / 0 B† | 17.46 ns / 0 B† | 144.88 ns / 1,016 B | 93.15 ns / 544 B | 43.53 ns / 0 B† | 163.66 ns / 0 B† |
+| Resolve again and send, 0 stages | 28.18 ns / 0 B† | 40.22 ns / 0 B† | 64.95 ns / 200 B | 75.28 ns / 64 B | 57.26 ns / 0 B† | 73.30 ns / 0 B† |
+| Resolve again and send, 5 stages | 37.18 ns / 0 B† | 51.34 ns / 0 B† | 178.70 ns / 1,016 B | 128.71 ns / 544 B | 65.86 ns / 0 B† | 201.11 ns / 0 B† |
+| New scope, one send, dispose, 5 stages | 79.94 ns / 344 B | 138.03 ns / 568 B | 232.30 ns / 1,400 B | 185.99 ns / 920 B | 619.62 ns / 1,712 B | 328.53 ns / 856 B |
+| PublishAsync, 16 subscribers, sync completion | 150.63 ns / 0 B† | — | 1,007.71 ns / 4,784 B | 215.69 ns / 0 B† | 176.42 ns / 0 B† | 781.38 ns / 0 B† |
+| Stream 1,024 items, sync, 5 stages | 27,222.64 ns / 0 B | 98,172.79 ns / 1,104 B | 197,288.32 ns / 3,592 B | 99,053.57 ns / 1,688 B | 100,834.31 ns / 1,104 B | 121,024.79 ns / 1,808 B |
+| Stream 1,024 items, async, 5 stages | 187,034.96 ns / 0 B | 613,641.26 ns / 1,584 B | 1,082,049.64 ns / 4,552 B | 619,302.48 ns / 2,168 B | 614,634.40 ns / 1,584 B | 677,810.63 ns / 2,368 B |
+| Stop at 1 of 16 items, sync, 5 stages | 130.12 ns / 0 B | 409.78 ns / 1,104 B | 934.90 ns / 3,592 B | 404.28 ns / 1,688 B | 412.20 ns / 1,104 B | 811.23 ns / 1,808 B |
+| Stop at 1 of 16 items, async, 5 stages | 1,133.60 ns / <0.01 B | 2,523.60 ns / 1,582.67 B | 4,439.86 ns / 4,542.84 B | 2,112.80 ns / 2,166.52 B | 2,908.62 ns / 1,582.45 B | 4,148.59 ns / 2,365.42 B |
+| Short-circuit at stage 1 of 3, warm | 3.05 ns / 0 B† | 6.98 ns / 0 B† | 100.52 ns / 584 B | 93.61 ns / 352 B | 31.21 ns / 0 B† | 119.05 ns / 312 B |
+| Async hooks, first success in scope | 703.10 ns / 792 B | 805.80 ns / 864 B | 1,679.59 ns / 1,648 B | 1,292.23 ns / 1,168 B | 934.82 ns / 920 B | 1,270.80 ns / 1,152 B |
+| Async hooks, warm success | 24.38 ns / 0 B† | 52.49 ns / 0 B† | 233.59 ns / 800 B | 140.55 ns / 352 B | 72.79 ns / 0 B† | 210.55 ns / 384 B |
+| Async hooks, outer failure on first call | 5,367.25 ns / 1,656 B | 10,256.14 ns / 4,168.28 B | 8,982.05 ns / 3,744.19 B | 8,336.52 ns / 3,576.30 B | 7,867.03 ns / 3,328 B | 11,785.24 ns / 5,232.27 B |
 
-#### .NET 11.0.1 · Zendiator 2.1.0
+#### .NET 11.0.1 · Zendiator 2.2.0
 
-| Workload | Zendiator 2.1.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
+| Workload | Zendiator 2.2.0 | Immediate.Handlers 4.4.0 | MediatR 15.0.0 | Mediator 3.0.2 | DispatchR.Mediator 2.3.1 | Foundatio.Mediator 1.3.3 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| SendAsync, no middleware | 1.36 ns / 0 B† | 10.36 ns / 0 B† | 44.99 ns / 192 B | 54.62 ns / 56 B | 37.97 ns / 0 B† | 35.62 ns / 0 B† |
-| SendAsync, 5 stages | 5.69 ns / 0 B† | 19.63 ns / 0 B† | 172.44 ns / 968 B | 111.41 ns / 496 B | 43.21 ns / 0 B† | 180.18 ns / 0 B† |
-| Resolve again and send, 0 stages | 31.33 ns / 0 B† | 42.81 ns / 0 B† | 72.58 ns / 192 B | 87.54 ns / 56 B | 64.77 ns / 0 B† | 68.26 ns / 0 B† |
-| Resolve again and send, 5 stages | 33.83 ns / 0 B† | 49.79 ns / 0 B† | 200.79 ns / 968 B | 134.07 ns / 496 B | 72.68 ns / 0 B† | 214.25 ns / 0 B† |
-| New scope, one send, dispose, 5 stages | 89.59 ns / 344 B | 152.53 ns / 568 B | 283.86 ns / 1,352 B | 234.89 ns / 872 B | 594.29 ns / 1,712 B | 488.81 ns / 856 B |
-| PublishAsync, 16 subscribers, sync completion | 173.53 ns / 0 B† | — | 1,110.20 ns / 4,392 B | 248.59 ns / 0 B† | 223.77 ns / 0 B† | 838.73 ns / 0 B† |
-| Stream 1,024 items, sync, 5 stages | 28,539.49 ns / 0 B | 107,362.56 ns / 1,104 B | 215,704.55 ns / 3,496 B | 106,393.65 ns / 1,640 B | 103,153.34 ns / 1,104 B | 121,634.46 ns / 1,768 B |
-| Stream 1,024 items, async, 5 stages | 196,487.17 ns / 0 B | 495,036.38 ns / 1,584 B | 791,215.54 ns / 4,456 B | 509,513.70 ns / 2,120 B | 485,066.70 ns / 1,584 B | 539,332.80 ns / 2,328 B |
-| Stop at 1 of 16 items, sync, 5 stages | 118.17 ns / 0 B | 343.13 ns / 1,104 B | 887.49 ns / 3,496 B | 431.31 ns / 1,640 B | 357.72 ns / 1,104 B | 691.22 ns / 1,768 B |
-| Stop at 1 of 16 items, async, 5 stages | 2,007.58 ns / <0.01 B | 4,609.61 ns / 1,583.35 B | 7,207.80 ns / 4,452.52 B | 4,760.79 ns / 2,119.24 B | 4,140.28 ns / 1,583.39 B | 6,265.85 ns / 2,326.95 B |
-| Short-circuit at stage 1 of 3, warm | 2.08 ns / 0 B† | 5.71 ns / 0 B† | 107.29 ns / 552 B | 98.23 ns / 320 B | 36.33 ns / 0 B† | 133.13 ns / 288 B |
-| Async hooks, first success in scope | 878.47 ns / 792 B | 931.27 ns / 864 B | 1,867.95 ns / 1,616 B | 1,058.41 ns / 1,136 B | 1,022.42 ns / 920 B | 925.08 ns / 1,128 B |
-| Async hooks, warm success | 27.97 ns / 0 B† | 55.30 ns / 0 B† | 209.28 ns / 768 B | 151.40 ns / 320 B | 78.78 ns / 0 B† | 229.73 ns / 360 B |
-| Async hooks, outer failure on first call | 5,237.74 ns / 1,656 B | 10,479.06 ns / 4,168.10 B | 8,557.44 ns / 3,712.20 B | 7,598.02 ns / 3,544.13 B | 7,962.07 ns / 3,328 B | 12,880.81 ns / 5,208.22 B |
+| SendAsync, no middleware | 1.02 ns / 0 B† | 9.59 ns / 0 B† | 44.09 ns / 192 B | 46.35 ns / 56 B | 34.20 ns / 0 B† | 33.92 ns / 0 B† |
+| SendAsync, 5 stages | 3.92 ns / 0 B† | 16.91 ns / 0 B† | 166.26 ns / 968 B | 99.26 ns / 496 B | 40.71 ns / 0 B† | 173.83 ns / 0 B† |
+| Resolve again and send, 0 stages | 28.81 ns / 0 B† | 40.31 ns / 0 B† | 76.01 ns / 192 B | 79.00 ns / 56 B | 62.83 ns / 0 B† | 74.82 ns / 0 B† |
+| Resolve again and send, 5 stages | 34.97 ns / 0 B† | 49.81 ns / 0 B† | 227.80 ns / 968 B | 148.92 ns / 496 B | 76.23 ns / 0 B† | 250.83 ns / 0 B† |
+| New scope, one send, dispose, 5 stages | 123.58 ns / 344 B | 166.08 ns / 568 B | 365.93 ns / 1,352 B | 258.87 ns / 872 B | 746.81 ns / 1,712 B | 627.50 ns / 856 B |
+| PublishAsync, 16 subscribers, sync completion | 186.60 ns / 0 B† | — | 1,114.61 ns / 4,392 B | 285.43 ns / 0 B† | 251.40 ns / 0 B† | 922.69 ns / 0 B† |
+| Stream 1,024 items, sync, 5 stages | 31,935.04 ns / 0 B | 113,862.93 ns / 1,104 B | 234,686.89 ns / 3,496 B | 119,142.20 ns / 1,640 B | 125,101.82 ns / 1,104 B | 131,144.05 ns / 1,768 B |
+| Stream 1,024 items, async, 5 stages | 481,391.85 ns / 1.71 B | 829,162.13 ns / 1,584 B | 1,364,223.72 ns / 4,456 B | 892,390.52 ns / 2,120 B | 1,057,772.12 ns / 1,584 B | 836,226.39 ns / 2,337.33 B |
+| Stop at 1 of 16 items, sync, 5 stages | 131.58 ns / 0 B | 432.90 ns / 1,104 B | 940.58 ns / 3,496 B | 498.78 ns / 1,640 B | 380.46 ns / 1,104 B | 748.64 ns / 1,768 B |
+| Stop at 1 of 16 items, async, 5 stages | 2,002.35 ns / <0.01 B | 2,912.28 ns / 1,583.02 B | 10,875.92 ns / 4,447.25 B | 7,889.57 ns / 2,118.24 B | 3,084.31 ns / 1,583.07 B | 3,852.83 ns / 2,325.25 B |
+| Short-circuit at stage 1 of 3, warm | 2.31 ns / 0 B† | 6.73 ns / 0 B† | 119.77 ns / 552 B | 106.99 ns / 320 B | 35.95 ns / 0 B† | 172.57 ns / 288 B |
+| Async hooks, first success in scope | 868.61 ns / 792 B | 925.42 ns / 864 B | 1,801.52 ns / 1,616 B | 1,131.05 ns / 1,136 B | 1,051.38 ns / 920 B | 1,044.27 ns / 1,128 B |
+| Async hooks, warm success | 26.37 ns / 0 B† | 52.17 ns / 0 B† | 229.75 ns / 768 B | 163.26 ns / 320 B | 85.15 ns / 0 B† | 253.72 ns / 360 B |
+| Async hooks, outer failure on first call | 5,683.44 ns / 1,656 B | 10,879.90 ns / 4,168.30 B | 8,772.54 ns / 3,712.28 B | 7,822.47 ns / 3,544.21 B | 8,433.53 ns / 3,328 B | 12,165.82 ns / 5,208.32 B |
 
-[.NET 10 and .NET 11 results and methodology](benchmarks/README.md) · [Unrounded measurements](docs/benchmarks/2.1.0/comparison.json) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Htkym/zendiator/issues) · [MIT license](LICENSE)
+[.NET 10 and .NET 11 results and methodology](benchmarks/README.md) · [Unrounded measurements](docs/benchmarks/2.2.0/comparison.json) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Htkym/zendiator/issues) · [MIT license](LICENSE)
