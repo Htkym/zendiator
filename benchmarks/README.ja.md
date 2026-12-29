@@ -1,10 +1,12 @@
 # Zendiator のベンチマーク
 
-[English](README.md) · [.NET 10 の結果](../docs/benchmarks/2.1.0/report-net10.ja.md) · [測定値](../docs/benchmarks/2.1.0/measurements-net10.json) · [.NET 11 の結果](../docs/benchmarks/2.1.0/report.ja.md) · [測定値](../docs/benchmarks/2.1.0/measurements.json)
+[English](README.md) · [2.2.0 の比較データ](../docs/benchmarks/2.2.0/comparison.json) · [直接呼び出しとイテレーターの測定手順](../docs/benchmarks/2.2.0/direct.md)
 
 ## バージョン 2.1.0 と 2.0.0 の比較
 
-Windows x64 で .NET SDK 11.0.100 と .NET ランタイム 10.0.16、11.0.0 を使います。各ランタイムで同じ上限を適用し、結果を別々に集計します。リポジトリのルートから実行し、CPU を使う他の処理が並行している場合はその条件も記録してください。比較対象は `v2.0.0` のクリーンなチェックアウトです。出力先には新しいディレクトリを指定します。
+[.NET 10 の結果](../docs/benchmarks/2.1.0/report-net10.ja.md) · [測定値](../docs/benchmarks/2.1.0/measurements-net10.json) · [.NET 11 の結果](../docs/benchmarks/2.1.0/report.ja.md) · [測定値](../docs/benchmarks/2.1.0/measurements.json)
+
+Windows x64 で .NET SDK 11.0.100 と .NET ランタイム 10.0.16、11.0.0 を使います。各ランタイムで同じ上限を適用し、結果を別々に集計します。CPU を使う他の処理が並行している場合は、その条件も記録してください。`v2.1.0` をチェックアウトしたクリーンな作業ツリーのルートで、次のコマンドを実行します。比較用の `v2.0.0` には別の作業ツリーを使います。出力先には新しいディレクトリを指定します。
 
 ```powershell
 git worktree add --detach ../zendiator-base v2.0.0

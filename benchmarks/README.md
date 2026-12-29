@@ -1,10 +1,12 @@
 # Zendiator benchmarks
 
-[日本語](README.ja.md) · [.NET 10 results](../docs/benchmarks/2.1.0/report-net10.md) · [Raw data](../docs/benchmarks/2.1.0/measurements-net10.json) · [.NET 11 results](../docs/benchmarks/2.1.0/report.md) · [Raw data](../docs/benchmarks/2.1.0/measurements.json)
+[日本語](README.ja.md) · [2.2.0 comparison](../docs/benchmarks/2.2.0/comparison.json) · [Direct calls and iterators](../docs/benchmarks/2.2.0/direct.md)
 
 ## Compare 2.1.0 with 2.0.0
 
-Use Windows x64, .NET SDK 11.0.100 and runtimes 10.0.16 and 11.0.0. Check the same limits separately on each runtime. Record any competing CPU load. Run from the repository root with a clean checkout of `v2.0.0` and a new output directory.
+[.NET 10 results](../docs/benchmarks/2.1.0/report-net10.md) · [Raw data](../docs/benchmarks/2.1.0/measurements-net10.json) · [.NET 11 results](../docs/benchmarks/2.1.0/report.md) · [Raw data](../docs/benchmarks/2.1.0/measurements.json)
+
+Use Windows x64, .NET SDK 11.0.100 and runtimes 10.0.16 and 11.0.0. Check the same limits separately on each runtime. Record any competing CPU load. Run from the root of a clean `v2.1.0` checkout. The command below creates a separate `v2.0.0` worktree for the baseline. Choose a new output directory.
 
 ```powershell
 git worktree add --detach ../zendiator-base v2.0.0
