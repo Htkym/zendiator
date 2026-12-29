@@ -15,7 +15,10 @@ internal static class GeneratorDiagnostics
 
 internal sealed record Issue(string Id, string Message, string File, TextSpan Span, LinePositionSpan Lines)
 {
-    internal (string Response, string Case)? MissingCase { get; init; }
+    internal (string Response, string Case)? MissingCase
+    {
+        get; init;
+    }
 
     public static Issue At(string id, string message, Location location) =>
         new(id, message, location.GetLineSpan().Path, location.SourceSpan, location.GetLineSpan().Span);
