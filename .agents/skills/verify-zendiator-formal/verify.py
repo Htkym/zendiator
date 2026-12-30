@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -13,7 +14,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-JAR_SHA = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+SPOCK_VERSION = "0.21.0"
+SPOCK_SHAS = {
+    ("windows", "x86_64"): "b815681d3657a20a821b57c3f7e942f92411cb49c88e79d705825ac91e19b3ed",
+    ("linux", "x86_64"): "9a9f407fe1debe87283792157a75b4f1303cb07229cdb9b3522f9c7da3d7565e",
+    ("linux", "aarch64"): "ec0144b529917f64875a4a0ec9e1a4a56fe490cf6160307b74339dfcd02c7f10",
+    ("darwin", "x86_64"): "152235122d14e49027315edd6bc7251853d006e68902f7ab79b0e2893731459a",
+    ("darwin", "aarch64"): "bbe3ca87daa778252c56ded17ce9ad728102930c6a59a229964962c1034b5985",
+}
 ASSETS = {name: [f"lib/{tfm}/{name}.dll" for tfm in ("net10.0", "net11.0")]
           for name in ("Zendiator", "Zendiator.Abstractions", "Zendiator.PubSub", "Zendiator.Testing", "Zendiator.AspNetCore")}
 ASSETS["Zendiator"].append("analyzers/dotnet/cs/Zendiator.SourceGenerator.dll")
@@ -81,19 +89,107 @@ def extract_packages(feed, manifest_sha, commit, target):
     return packages
 
 
-def tla(value):
+def resolve_spock():
+    system = platform.system().lower()
+    machine = platform.machine().lower()
+    arch = "x86_64" if machine in ("amd64", "x86_64") else ("aarch64" if machine in ("arm64", "aarch64") else machine)
+    expected = SPOCK_SHAS.get((system, arch))
+    if not expected:
+        raise ValueError(f"Unsupported platform for pinned Spock {SPOCK_VERSION}: {system}/{arch}")
+    name = "spock.exe" if os.name == "nt" else "spock"
+    env_spock = os.environ.get("SPOCK")
+    if env_spock:
+        candidate = Path(env_spock)
+    else:
+        pinned = Path.home() / ".agents/tools/spock" / name
+        if pinned.is_file():
+            candidate = pinned
+        else:
+            found = shutil.which(name)
+            candidate = Path(found) if found else pinned
+    if not candidate.is_file():
+        raise ValueError(f"Spock {SPOCK_VERSION} executable not found: {candidate}")
+    actual = sha(candidate)
+    if actual != expected:
+        raise ValueError(f"Use the pinned Spock {SPOCK_VERSION} binary documented in SKILL.md (expected {expected}, got {actual})")
+    return candidate.resolve(), actual
+
+
+def spock_value(value):
     if isinstance(value, bool):
-        return "TRUE" if value else "FALSE"
+        return "true" if value else "false"
     if isinstance(value, str):
         return json.dumps(value)
-    if isinstance(value, dict):
-        return "[" + ", ".join(k + " |-> " + tla(v) for k, v in value.items()) + "]"
     if isinstance(value, list):
-        return "<<" + ", ".join(tla(v) for v in value) + ">>"
+        return "[" + ", ".join(spock_value(v) for v in value) + "]"
     raise ValueError(f"Unsupported observation: {value!r}")
 
 
-def model_check(out, probe, model, java, jar):
+def render_union_observations(obs):
+    registrations = obs["configurations"]
+    calls = obs["calls"]
+    reg_items = ",\n        ".join(spock_value(r) for r in registrations)
+    call_items = ",\n        ".join(
+        "CallObservation {\n"
+        f"            form: {spock_value(c['form'])},\n"
+        f"            token_kind: {spock_value(c['tokenKind'])},\n"
+        f"            mode: {spock_value(c['mode'])},\n"
+        f"            events: {spock_value(c['events'])},\n"
+        f"            outcome: {spock_value(c['outcome'])},\n"
+        f"            pending: {spock_value(c['pending'])},\n"
+        "        }"
+        for c in calls
+    )
+    return (
+        "struct CallObservation {\n"
+        "    form: String,\n"
+        "    token_kind: String,\n"
+        "    mode: String,\n"
+        "    events: Seq<String>,\n"
+        "    outcome: String,\n"
+        "    pending: Bool,\n"
+        "}\n\n"
+        "fn registrations() -> Seq<String> {\n"
+        f"    [\n        {reg_items},\n    ]\n"
+        "}\n\n"
+        "fn calls() -> Seq<CallObservation> {\n"
+        f"    [\n        {call_items},\n    ]\n"
+        "}\n"
+    )
+
+
+def render_stream_observations(obs):
+    stream_items = ",\n        ".join(
+        "StreamObservation {\n"
+        f"            api: {spock_value(s['api'])},\n"
+        f"            flow: {spock_value(s['flow'])},\n"
+        f"            delayed: {spock_value(s['delayed'])},\n"
+        f"            cleanup_fault: {spock_value(s['cleanupFault'])},\n"
+        f"            events: {spock_value(s['events'])},\n"
+        f"            outcome: {spock_value(s['outcome'])},\n"
+        f"            pending: {spock_value(s['pending'])},\n"
+        f"            repeat: {spock_value(s['repeat'])},\n"
+        "        }"
+        for s in obs
+    )
+    return (
+        "struct StreamObservation {\n"
+        "    api: String,\n"
+        "    flow: String,\n"
+        "    delayed: Bool,\n"
+        "    cleanup_fault: Bool,\n"
+        "    events: Seq<String>,\n"
+        "    outcome: String,\n"
+        "    pending: Bool,\n"
+        "    repeat: String,\n"
+        "}\n\n"
+        "fn streams() -> Seq<StreamObservation> {\n"
+        f"    [\n        {stream_items},\n    ]\n"
+        "}\n"
+    )
+
+
+def model_check(out, probe, model, spock):
     location = out / model
     location.mkdir()
     raw = location / "observations.json"
@@ -105,25 +201,50 @@ def model_check(out, probe, model, java, jar):
         return {"status": "FAIL", "probeExit": code}, code
     obs = json.loads(raw.read_bytes())
     if model == "stream":
-        module, measurements = "StreamClose", "StreamObservations"
-        definitions = "Streams == " + tla(obs)
+        module, measurements = "StreamClose", "stream_observations"
+        body = render_stream_observations(obs)
         domain = {"streamCases": len(obs)}
     else:
-        module, measurements = "RequestUnions", "Observations"
-        registrations = obs["configurations"]
-        definitions = "Registrations == " + tla(registrations) + "\nCalls == " + tla(obs["calls"])
-        domain = {"registrations": len(registrations), "dispatches": len(obs["calls"])}
-    (location / (measurements + ".tla")).write_text(f"---- MODULE {measurements} ----\n{definitions}\n====\n", encoding="utf-8")
-    for extension in (".tla", ".cfg"):
-        shutil.copyfile(HERE / (module + extension), location / (module + extension))
-    jvm = [java, "-XX:+UseParallelGC", "-Xmx256m", "-cp", str(jar.resolve()), "tlc2.TLC", "-workers", "1",
-           "-config", module + ".cfg", module + ".tla"]
-    code = run(jvm, location, location / "tlc.log")
-    log = (location / "tlc.log").read_text(encoding="utf-8", errors="replace")
-    counts = re.search(r"([\d,]+) states generated, ([\d,]+) distinct states found", log)
-    status = "PASS" if code == 0 and counts and "No error has been found" in log else "FAIL"
-    return {"status": status, "tlcExit": code, "states": int(counts[2].replace(",", "")) if counts else None,
-            "observationsSha256": sha(raw), "tlcLogSha256": sha(location / "tlc.log"), **domain}, code or int(status != "PASS")
+        module, measurements = "RequestUnions", "observations"
+        body = render_union_observations(obs)
+        domain = {"registrations": len(obs["configurations"]), "dispatches": len(obs["calls"])}
+    (location / (measurements + ".spock")).write_text(body, encoding="utf-8")
+    shutil.copyfile(HERE / (module + ".spock"), location / (module + ".spock"))
+    cmd = [str(spock), "check", "--json", "--exact", "--no-cache", "--no-config", "--workers", "1",
+           "--root", str(location), str(location / (module + ".spock"))]
+    code = run(cmd, location, location / "spock.log")
+    log = (location / "spock.log").read_text(encoding="utf-8", errors="replace")
+    rows = []
+    for line in log.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            parsed = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict) and parsed.get("model") == "fixed":
+            rows.append(parsed)
+    report = rows[0] if len(rows) == 1 else None
+    passed = (
+        code == 0
+        and report is not None
+        and report.get("passed") is True
+        and report.get("expectation_matched") is True
+        and report.get("outcome", {}).get("kind") == "ok"
+        and not report.get("unchecked")
+    )
+    status = "PASS" if passed else "FAIL"
+    return {
+        "status": status,
+        "spockExit": code,
+        "states": report.get("distinct") if report else None,
+        "generated": report.get("generated") if report else None,
+        "depth": report.get("depth") if report else None,
+        "observationsSha256": sha(raw),
+        "spockLogSha256": sha(location / "spock.log"),
+        **domain,
+    }, code or int(status != "PASS")
 
 
 def main():
@@ -139,11 +260,7 @@ def main():
         parser.error("Supply --packages, --manifest-sha256 and --source-commit together")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    jar = Path(os.environ.get("TLA2TOOLS", Path.home() / ".agents/tools/tlc-1.7.4/tla2tools.jar"))
-    if sha(jar) != JAR_SHA:
-        raise ValueError("Use the TLC 1.7.4 JAR documented in SKILL.md")
-    java_home = os.environ.get("JAVA_HOME")
-    java = str(Path(java_home) / "bin" / ("java.exe" if os.name == "nt" else "java")) if java_home else "java"
+    spock, spock_sha = resolve_spock()
     sdk = HERE
     compiled = out / "artifacts"
     build = [str(HERE / "Probe.csproj"), "-c", "Release", "--artifacts-path", str(compiled), "-m:1",
@@ -181,7 +298,7 @@ def main():
     receipts = {}
     status_code = 0
     for model in (("union", "stream") if args.model == "all" else (args.model,)):
-        receipts[model], code = model_check(out, probe, model, java, jar)
+        receipts[model], code = model_check(out, probe, model, spock)
         status_code = status_code or code
     generated = {}
     for path in (compiled / "obj/Probe").rglob("*.g.cs"):
@@ -193,7 +310,7 @@ def main():
     receipt = {"status": "PASS" if status_code == 0 else "FAIL", "models": receipts,
                "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                "sdk": subprocess.check_output(["dotnet", "--version"], cwd=HERE, text=True).strip(),
-               "tlcJarSha256": JAR_SHA, "generatorSha256": sha(generator), "runtimeAssemblySha256": runtime,
+               "spockVersion": SPOCK_VERSION, "spockSha256": spock_sha, "generatorSha256": sha(generator), "runtimeAssemblySha256": runtime,
                "generatedForwarder": {"path": str(emit), "sha256": sha(emit)}, "generatedStreamOwners": generated,
                "probeSha256": sha(probe), "packages": packages, "packageManifestSha256": args.manifest_sha256,
                "packageSourceCommit": args.source_commit}
