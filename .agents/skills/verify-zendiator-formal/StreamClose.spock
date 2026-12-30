@@ -1,0 +1,208 @@
+use stream_observations;
+
+const APIS: Set<String> = {"enumeration", "sink"};
+const FLOWS: Set<String> = {
+    "cold",
+    "preCancelled",
+    "empty",
+    "early",
+    "full",
+    "openFault",
+    "moveFault",
+    "cancelNext",
+    "cancelMove",
+    "cancelStop",
+};
+const OPENING: Seq<String> = ["session", "outer", "Byte", "Int16", "Int32", "Int64", "open"];
+const OPENING_LABELS: Set<String> = {
+    "session",
+    "outer",
+    "Byte",
+    "Int16",
+    "Int32",
+    "Int64",
+    "open",
+};
+const ITEM_LABELS: Set<String> = {"10", "20"};
+
+fn select_events(events: Seq<String>, allowed: Set<String>) -> Seq<String> {
+    if events.len() == 0 {
+        []
+    } else {
+        let rest = select_events(events.tail(), allowed);
+        if events.head() in allowed { [events.head()] ++ rest } else { rest }
+    }
+}
+
+fn expected_items(flow: String) -> Seq<String> {
+    if flow == "full" {
+        ["10", "20"]
+    } else if flow in {"early", "moveFault", "cancelNext", "cancelMove", "cancelStop"} {
+        ["10"]
+    } else {
+        []
+    }
+}
+
+fn expected_opening(has_session: Bool) -> Seq<String> {
+    if has_session { OPENING } else { [] }
+}
+
+struct State {
+    case_id: Int,
+    pos: Int,
+}
+
+impl State {
+    action init() -> State {
+        let id = one_of(1..=stream_observations::streams().len());
+        State { case_id: id, pos: 0, }
+    }
+
+    action next(self) -> State {
+        require self.pos < self.events().len();
+        Self {
+            ..self,
+            pos: self.pos + 1,
+        }
+    }
+
+    fn current(self) -> stream_observations::StreamObservation {
+        stream_observations::streams()[self.case_id - 1]
+    }
+
+    fn events(self) -> Seq<String> {
+        self.current().events
+    }
+
+    fn count(self, label: String) -> Int {
+        let ev = self.events();
+        {j for j in 0..self.pos if ev[j] == label}.len()
+    }
+
+    fn at_end(self) -> Bool {
+        self.pos == self.events().len()
+    }
+
+    fn has_session(self) -> Bool {
+        !(self.current().flow in {"cold", "preCancelled"})
+    }
+
+    fn has_leaf(self) -> Bool {
+        self.has_session() && self.current().flow != "openFault"
+    }
+
+    fn stream_inputs(self) -> Bool {
+        let streams = stream_observations::streams();
+        streams.len() == 80
+        && {
+            (
+                streams[j].api,
+                streams[j].flow,
+                streams[j].delayed,
+                streams[j].cleanup_fault,
+            ) for j in 0..streams.len()
+        } == {(a, f, d, cf) for a in APIS, f in FLOWS, d in {false, true}, cf in {false, true}}
+    }
+
+    fn ownership(self) -> Bool {
+        let ev = self.events();
+        self.count("acquire") <= self.count("open")
+        && self.count("open") <= self.count("session")
+        && self.count("close") <= self.count("acquire")
+        && self.count("acquire") <= 1
+        && self.count("release") <= self.count("session")
+        && self.count("session") <= 1
+        && self.count("ready") == (if self.pos == 0 { 0 } else { 1 })
+        && self.count("wrongToken") == 0
+        && (
+            if self.pos > 0 && ev[self.pos - 1] in {"move", "10", "20"} {
+                self.count("acquire") == 1 && self.count("close") == 0
+            } else {
+                true
+            }
+        )
+        && (
+            if self.count("release") == 1 {
+                self.count("close") == self.count("acquire")
+            } else {
+                true
+            }
+        )
+        && (
+            if self.count("again") == 1 {
+                self.count("release") == self.count("session")
+                && self.count("close") == self.count("acquire")
+            } else {
+                true
+            }
+        )
+        && (
+            if self.at_end() {
+                self.count("acquire") == self.count("close")
+                && self.count("session") == self.count("release")
+            } else {
+                true
+            }
+        )
+    }
+
+    fn termination(self) -> Bool {
+        if !self.at_end() {
+            true
+        } else {
+            let c = self.current();
+            let ev = c.events;
+            let has_session = self.has_session();
+            let has_leaf = self.has_leaf();
+            let items = select_events(ev, ITEM_LABELS);
+            let wanted = expected_items(c.flow);
+            let outcome = if c.cleanup_fault && has_leaf {
+                "cleanupFault"
+            } else if c.flow in {"moveFault", "openFault"} {
+                "sourceFault"
+            } else if c.flow in {"preCancelled", "cancelNext", "cancelMove"} {
+                "cancelled"
+            } else {
+                "ok"
+            };
+            let repeat_ok = if c.api == "sink" {
+                c.repeat == "na"
+            } else if c.cleanup_fault && has_leaf {
+                c.repeat in {"ok", "cleanupFault"}
+            } else {
+                c.repeat == "ok"
+            };
+            let move_ok = if c.flow in {"cold", "preCancelled", "openFault"} {
+                self.count("move") == 0
+            } else if c.flow == "full" {
+                self.count("move") == 3
+            } else if c.flow in {"moveFault", "cancelMove"} {
+                self.count("move") == 2
+            } else if c.flow == "cancelNext" {
+                self.count("move") in 1..=2
+            } else {
+                self.count("move") == 1
+            };
+            c.outcome == outcome
+            && items == wanted
+            && c.pending == (c.delayed && has_leaf)
+            && select_events(ev, OPENING_LABELS) == expected_opening(has_session)
+            && self.count("acquire") == (if has_leaf { 1 } else { 0 })
+            && self.count("again") == (if c.api == "enumeration" { 1 } else { 0 })
+            && repeat_ok
+            && move_ok
+        }
+    }
+}
+
+model fixed {
+    init = State::init;
+    next = State::next;
+    terminal = State::at_end;
+    invariants = [
+        State::stream_inputs,
+        State::ownership,
+        State::termination,
+    ];
+}
